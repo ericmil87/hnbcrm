@@ -75,13 +75,9 @@ mcp-publisher publish           # run from mcp-server/
 
 Not published yet. Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
-Existing tools keep their parameters; their descriptions now state what the API refuses to an agent key (every AI member key, and human keys created as agent):
-
-- `crm_request_handoff`: while the handoff waits for a person, the agent cannot write to the customer (409 `human_owns_conversation` with `handoffPending: true`), so tell the customer before calling it. `crm_assume_conversation`, the `agent_policy` next step, the server instructions and the triage prompt say the same.
-- `crm_accept_handoff` and `crm_reject_handoff`: an act of a person (403 `human_ack_required`), except when another member addressed the handoff to that AI member; accepting is still refused while the lead belongs to a person other than the requester.
-- `crm_assign_lead`: an agent cannot change or clear the owner of a lead that belongs to another person (409 `human_owns_conversation`).
-- `crm_archive_conversation`: an agent cannot archive or unarchive a conversation a person took over, nor unarchive one while a handoff waits for a person (409 `human_owns_conversation`).
-- `crm_send_message` and `crm_start_conversation`: the refusal also covers the other 1:1 conversations of the same lead, and a handoff waiting for a person. Without `content`, an agent key cannot use `crm_start_conversation` to switch the number of, or unarchive, a conversation in either case.
+- The answer says what was never measured: `notMeasured` lists the fields whose collection was off or had not started in the period. Those zeros and nulls mean "not measured", not zero; `measuredSince` has the first measured day of each source (`null` = never, or its collection is off for the account).
+- An agent key (every AI member key, and human keys created as agent) sees the whole team, another member and hand-written loss reasons only with `reports: full` on the key; with `reports: view` a human key gets what a salesperson sees about themselves, and an AI member key gets 403 (an AI has no numbers of its own here).
+- `crm_move_lead` takes `lossReasonKey` (optional, one of the fixed loss reason keys; stored only on lost stages), so losses closed by an agent are grouped in the loss report. The backend already accepted it.
 
 ## Release 0.10.3 (126 tools)
 
@@ -345,7 +341,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
-| `crm_get_team_report` | Team numbers, now or for a period, with the access rules of the Team screens |
+| `crm_get_team_report` | Team numbers, now or for a period, and tasks by person and AI agent (`view=tasks`, `view=tasks_period`), with the access rules of the Team screens |
 | `crm_list_field_definitions` | List the organization's custom fields (keys, types, options) |
 
 ### Activities (2 tools)

@@ -13,6 +13,9 @@ const withQuery = (path: string, params: URLSearchParams) => {
   return query ? `${path}?${query}` : path;
 };
 
+/** O campo e o grupo da lista `balde=field`. */
+export const FIELD_PARAMS = { key: "campo", group: "opcao" } as const;
+
 /** Os números da equipe: "Agora" e "No período". */
 export const teamNumbersPath = `${TAB_ROUTES.team}/agora`;
 
@@ -24,7 +27,16 @@ export function memberSheetPath(memberId: string, { now, period }: { now?: numbe
 }
 
 export type MemberListPathOptions =
-  | { bucket: ListBucket; stageId?: string; now?: number; period?: undefined }
+  | {
+      bucket: ListBucket;
+      /** Com `stage`. */
+      stageId?: string;
+      /** Com `field`: o campo e a chave do grupo que vieram de `team.getMemberFields`. */
+      fieldKey?: string;
+      fieldGroup?: string;
+      now?: number;
+      period?: undefined;
+    }
   | {
       bucket: PeriodBucket;
       now?: number;
@@ -34,15 +46,21 @@ export type MemberListPathOptions =
        */
       period: PeriodRange & { from?: "team" | "member" };
       stageId?: undefined;
+      fieldKey?: undefined;
+      fieldGroup?: undefined;
     };
 
 /**
  * Lista. `memberKey`: id da pessoa ou "all", "none", "shared"; e ainda "ai" na foto de agora, "device" no período.
  * Sem `period`, o balde é o da foto (`getMemberLeads`/`getMemberTasks`); com ele, o de `getPeriodLeads`.
  */
-export function memberListPath(memberKey: string, { bucket, stageId, now, period }: MemberListPathOptions): string {
+export function memberListPath(memberKey: string, { bucket, stageId, fieldKey, fieldGroup, now, period }: MemberListPathOptions): string {
   const params = new URLSearchParams({ balde: bucket });
   if (stageId) params.set("etapa", stageId);
+  if (fieldKey && fieldGroup) {
+    params.set(FIELD_PARAMS.key, fieldKey);
+    params.set(FIELD_PARAMS.group, fieldGroup);
+  }
   if (period) {
     params.set(RANGE_PARAMS.from, period.fromDay);
     params.set(RANGE_PARAMS.to, period.toDay);

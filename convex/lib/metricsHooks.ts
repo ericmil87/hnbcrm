@@ -20,6 +20,7 @@
  * O dia do `dayStamp` é UTC: o doc da conta (fuso) não está carregado em nenhuma porta de
  * mensagem, e lê-lo só para isso custaria uma leitura por mensagem (docs/architecture/dashboard.md).
  */
+import { v, type Infer } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
@@ -235,15 +236,17 @@ export async function bumpLeadCreated(
 }
 
 /** Um fechamento a creditar: o responsável e o número do lead no momento em que ele fechou. */
-export type MemberClosure = {
-  closedType: "won" | "lost";
-  assignedTo?: Id<"teamMembers">;
-  channelConfigId?: Id<"channelConfigs">;
-  value: number;
-  currency: string;
+export const memberClosureValidator = v.object({
+  closedType: v.union(v.literal("won"), v.literal("lost")),
+  /** Responsável e número do lead no momento do fechamento. */
+  assignedTo: v.optional(v.id("teamMembers")),
+  channelConfigId: v.optional(v.id("channelConfigs")),
+  value: v.number(),
+  currency: v.string(),
   /** De quem é, já resolvido pelo registro de atribuição (`leads.closedOwnerId`). Ausente = a tarefa resolve. */
-  creditOverride?: TeamCredit;
-};
+  creditOverride: v.optional(v.union(v.id("teamMembers"), v.literal("shared"), v.literal("none"))),
+});
+export type MemberClosure = Infer<typeof memberClosureValidator>;
 /** Fechamentos por tarefa. Um lote maior vira várias tarefas, espaçadas para não disputarem a mesma linha. */
 export const CLOSURES_PER_TASK = 200;
 const CLOSURE_TASK_SPACING_MS = 250;

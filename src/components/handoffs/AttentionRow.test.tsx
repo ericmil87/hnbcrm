@@ -36,7 +36,7 @@ describe("AttentionRow", () => {
     setup();
     expect(screen.getByText("Maria Souza")).toBeInTheDocument();
     expect(screen.getByText("Objeto perdido na clínica")).toBeInTheDocument();
-    expect(screen.getByText("há 2h")).toBeInTheDocument();
+    expect(screen.getByText("há 2 h")).toBeInTheDocument();
     expect(screen.getByText(/guarda-chuva/)).toHaveClass("line-clamp-1");
     expect(screen.queryByText("Ações sugeridas")).not.toBeInTheDocument();
   });

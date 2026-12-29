@@ -25,8 +25,9 @@ import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { DEFAULT_LOST_REASONS } from "./lib/lostReasons";
 import { FOLLOW_UP_REASON_CODES, describeFollowUpReason, resolveFollowUpOutcome } from "./lib/followUpOps";
-import { SIM_FOLLOW_UP_TEAM_ACTION } from "./attendant";
+import { describeAttendantAction, SIM_FOLLOW_UP_TEAM_ACTION } from "./attendant";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -2278,6 +2279,14 @@ describe("data do evento alvo (v0.64)", () => {
 // humano aprovaria e receberia um erro escrito para o modelo); com motivo, o
 // rótulo do card mostra o motivo.
 describe("modo sugestão: moveThisLead para etapa de perda", () => {
+  test("o cartão só mostra a chave do motivo quando o destino é de perda", () => {
+    const stages = [{ name: "Ganho", isClosedLost: false }, { name: "Perdido", isClosedLost: true }];
+    const label = (args: object) => describeAttendantAction("moveThisLead", JSON.stringify(args), undefined, stages);
+    expect(label({ stageName: "Ganho", lossReasonKey: "price" })).toBe('Mover o lead para "Ganho"');
+    expect(label({ stageName: "Ganho", lossReasonKey: "price", reason: "fechou hoje" })).toBe('Mover o lead para "Ganho" — motivo: fechou hoje');
+    expect(label({ stageName: "perdido ", lossReasonKey: "price" })).toBe('Mover o lead para "perdido " — motivo: Preço');
+  });
+
   async function runSuggestTurn(t: TestConvex<typeof schema>, responses: StubResponse[]) {
     const seed = await seedFollowUpOrg(t, { followUps: { mode: "draft" } });
     await t.run(async (ctx) =>
@@ -2321,7 +2330,9 @@ describe("modo sugestão: moveThisLead para etapa de perda", () => {
       ((draft?.metadata?.aiDraft as { proposedActions?: { name: string; label: string }[] } | undefined)
         ?.proposedActions ?? []);
     const lead = await t.run(async (ctx) => ctx.db.get(seed.leadId));
-    return { seed, toolResult, actions, lead };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const moveTool = (secondBody.tools ?? []).find((x: any) => x.function.name === "moveThisLead")?.function;
+    return { seed, toolResult, actions, lead, moveTool };
   }
 
   test("sem reason: erro instrutivo volta ao modelo e nenhuma ação é proposta", async () => {
@@ -2346,6 +2357,22 @@ describe("modo sugestão: moveThisLead para etapa de perda", () => {
     expect(move?.label).toBe('Mover o lead para "Perdido" — motivo: achou caro');
     // Proposta não move nada: quem move é a aprovação humana.
     expect(lead!.stageId).toBe(seed.stageId);
+  });
+
+  test("chave de motivo: só é oferecida com REPORTS_V2 ligada; desconhecida não impede a proposta", async () => {
+    const responses = (lossReasonKey: string): StubResponse[] => [
+      { kind: "tool", name: "moveThisLead", args: { stageName: "Perdido", reason: "achou caro", lossReasonKey } },
+      { kind: "tool", name: "replyToCustomer", args: { text: "Entendo, obrigado pelo retorno!" } },
+    ];
+    const off = await runSuggestTurn(setup(), responses("caro"));
+    expect(Object.keys(off.moveTool.parameters.properties)).toEqual(["stageName", "reason"]);
+    expect(off.moveTool.description).toContain("(lead perdido) o campo reason é obrigatório.");
+    expect(off.actions.find((a) => a.name === "moveThisLead")?.label).toBe('Mover o lead para "Perdido" — motivo: achou caro');
+
+    vi.stubEnv("REPORTS_V2", "on");
+    const on = await runSuggestTurn(setup(), responses("price"));
+    expect(on.moveTool.parameters.properties.lossReasonKey.enum).toEqual([...DEFAULT_LOST_REASONS]);
+    expect(on.actions.find((a) => a.name === "moveThisLead")?.label).toBe('Mover o lead para "Perdido" — motivo: Preço · achou caro');
   });
 });
 

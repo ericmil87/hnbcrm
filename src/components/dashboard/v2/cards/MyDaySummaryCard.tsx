@@ -14,12 +14,15 @@ import { conversationPath, isStarting } from "../self";
 export function MyDaySummaryCard({ organizationId, memberId, labels }: CardProps) {
   const { now } = useCardData();
   const result = useCardQuery(api.team.getMemberSnapshot, memberId ? { organizationId, memberId, now } : "skip");
-  // A mesma leitura de "Esperando sua resposta" (uma só para os dois cartões).
+  // Quem espera há mais tempo já vem na ficha. Só o servidor de antes (sem `waitingItems`) ainda pede a lista, a mesma
+  // de "Esperando sua resposta" (uma leitura para os dois cartões).
+  const legacy = result.data !== undefined && result.data.waitingItems === undefined;
   const waiting = useCardQuery(
     api.team.getMemberLeads,
-    memberId && result.data && result.data.member.waiting.count > 0 ? { organizationId, memberKey: memberId, bucket: "waiting", now } : "skip",
+    legacy && memberId && result.data && result.data.member.waiting.count > 0 ? { organizationId, memberKey: memberId, bucket: "waiting", now } : "skip",
   );
-  return <MyDaySummaryView status={statusOf(result)} data={result.data} first={waiting.data?.items[0]} labels={labels} onRetry={result.retry} />;
+  const first = result.data?.waitingItems ? result.data.waitingItems[0] : waiting.data?.items[0];
+  return <MyDaySummaryView status={statusOf(result)} data={result.data} first={first} labels={labels} onRetry={result.retry} />;
 }
 
 export interface MyDaySummaryViewProps {

@@ -2,7 +2,7 @@ import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/m
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
 import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
-import { presetRange, type DayRange } from "./reportPeriod";
+import { periodDays, presetRange, type DayRange } from "./reportPeriod";
 import { enumParam, type ParamCodec } from "./searchParamState";
 import { choiceParams, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
 
@@ -16,15 +16,20 @@ export type DashboardLayer = (typeof DASHBOARD_LAYERS)[number];
 /** `?camada=` (só o celular tem abas); a primeira não aparece na URL. */
 export const LAYER_PARAM = enumParam<DashboardLayer>(DASHBOARD_LAYERS, "needs");
 
-const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending"]);
+const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending", "tasks_mine"]);
 /** O dia de hoje e as fotos de agora: nada aqui obedece ao período. */
 const TODAY: ReadonlySet<string> = new Set([
   "today_so_far",
+  "agenda_today",
+  "agenda_upcoming",
+  "catalog_sales",
+  "recent_activity",
   "team_now",
   "my_leads_by_stage",
   "waiting_by_member",
   "funnel_now",
   "open_conversations",
+  "tasks_team",
 ]);
 
 /** Cartão que não está nas duas primeiras camadas é de período. */
@@ -37,12 +42,12 @@ export interface LayoutItemLike {
   widgetId: string;
 }
 
-/**
- * Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. Os dois de equipe no período
- * leem `team.getTeamPeriod`, livre em qualquer plano.
- */
+/** Também estão em Relatórios, mas leem `convex/team.ts` (a foto e o período da equipe) ou `taskReports.getPeriod`, livres em qualquer plano. */
+const FREE_IN_PANEL: ReadonlySet<string> = new Set(["team_response_time", "team_received_closed", "tasks_period", "funnel_now"]);
+
+/** Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. */
 export function needsReportsModule(widgetId: string): boolean {
-  if (!isWidgetId(widgetId) || widgetId === "team_response_time" || widgetId === "team_received_closed") return false;
+  if (!isWidgetId(widgetId) || FREE_IN_PANEL.has(widgetId)) return false;
   return WIDGET_CATALOG[widgetId].surfaces.includes("relatorios");
 }
 
@@ -65,26 +70,33 @@ export function layerRuns<T extends LayoutItemLike>(items: readonly T[]): LayerR
 
 // ── Período ─────────────────────────────────────────────────────────────────
 
+/** Os atalhos que a ficha e a tabela da equipe também têm. */
+const SHARED_PERIODS = ["7", "30", "month"] as const;
 /**
- * "Hoje" fica de fora: num dia quase ninguém chega a 5 respostas, o que entrou hoje mal teve tempo de fechar
- * e a mediana exige 7 dias. O dia já tem o cartão "Hoje até agora".
+ * Em "Hoje" quase ninguém chega a 5 respostas e a mediana da equipe exige 7 dias: os cartões mostram o que há e
+ * dizem quando falta base. Por isso não é o padrão.
  */
-export const DASHBOARD_PERIODS = ["7", "30", "month"] as const;
+export const DASHBOARD_PERIODS = ["today", ...SHARED_PERIODS] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
+const TODAY_VALUE = "hoje";
 const DEFAULT_KEY: DashboardPeriod = "30";
-/** `?periodo=`, com os mesmos valores da ficha e da tabela da equipe. */
+/** `?periodo=`, com os mesmos valores da ficha, da tabela da equipe e de Relatórios. */
 export const PERIOD_PARAM: ParamCodec<DashboardPeriod> = {
   parse: (raw) => {
+    if (raw === TODAY_VALUE) return "today";
     const { preset } = parseChoice(new URLSearchParams({ [RANGE_PARAMS.preset]: raw ?? "" }));
     return preset === "custom" ? DEFAULT_KEY : preset;
   },
-  serialize: (preset) => (preset === DEFAULT_KEY ? null : choiceParams({ preset })[RANGE_PARAMS.preset]),
+  serialize: (preset) => {
+    if (preset === "today") return TODAY_VALUE;
+    return preset === DEFAULT_KEY ? null : choiceParams({ preset })[RANGE_PARAMS.preset];
+  },
 };
 
-/** Sem o módulo Relatórios a ficha só lê 7 ou 30 dias (`isFreeWindow` no servidor), inclusive para a gestão: "Mês" abriria outra janela. */
+/** Sem o módulo Relatórios a ficha só lê 7 ou 30 dias (`isFreeWindow` no servidor), inclusive para a gestão: "Hoje" e "Este mês" abririam outra janela. */
 export const periodChoices = (reportsOn: boolean): readonly DashboardPeriod[] => (reportsOn ? DASHBOARD_PERIODS : ["7", "30"]);
 
-/** Últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
+/** Hoje, os últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
 export const periodRange = (preset: DashboardPeriod, now: number, timeZone: string): DayRange => presetRange(preset, localDayHour(now, timeZone).day);
 
 /**
@@ -92,11 +104,17 @@ export const periodRange = (preset: DashboardPeriod, now: number, timeZone: stri
  * período termina em `today`; qualquer outro vai com as datas.
  */
 export function periodChoiceOf({ from, to }: DayRange, today: string): PeriodChoice {
-  const preset = to === today ? DASHBOARD_PERIODS.find((key) => presetRange(key, today).from === from) : undefined;
+  const preset = to === today ? SHARED_PERIODS.find((key) => presetRange(key, today).from === from) : undefined;
   return preset ? { preset } : { preset: "custom", fromDay: from, toDay: to };
 }
 
-export const isMonthToDate = ({ from, to }: DayRange): boolean => from === `${to.slice(0, 7)}-01`;
+/** O atalho que dá nome ao período: o escolhido; sem ele, o que as datas sugerem. */
+export function periodNamed({ from, to, preset }: DayRange & { preset?: DashboardPeriod }): DashboardPeriod {
+  if (preset) return preset;
+  if (from === `${to.slice(0, 7)}-01`) return "month";
+  const days = periodDays({ from, to });
+  return days === 1 ? "today" : days === 7 ? "7" : "30";
+}
 
 // ── Números ─────────────────────────────────────────────────────────────────
 

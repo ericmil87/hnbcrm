@@ -8,9 +8,8 @@ import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { DayProgressChart, StatNumber } from "@/components/ui/charts";
 import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { useNow } from "@/hooks/useNow";
-import { formatLocale } from "@/i18n/formatLocale";
 import { chartHours, cumulative, normalDay, normalDayRange, todayNumbers, type NormalDay, type TodayNumbers } from "@/lib/dashboardV2";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatWeekday } from "@/lib/format";
 import { api } from "../../../../../convex/_generated/api";
 import type { MetricKey } from "../../../../../convex/lib/metricsCatalog";
 import { localDayHour, utcDaysForLocalRange } from "../../../../../convex/lib/metricsRead";
@@ -100,17 +99,13 @@ function gapText(gap: NormalGap): string | null {
   }
 }
 
-/** "terça-feira" no idioma da tela. Meio-dia UTC: nenhum fuso muda o dia. */
-const weekdayName = (day: string) =>
-  new Intl.DateTimeFormat(formatLocale(), { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-
 export function TodaySoFarView({ status, measured, numbers, normal, gap = "few_days", clock, labels, onRetry }: TodaySoFarViewProps) {
   const { title, definition } = cardCopy("today_so_far", labels);
   const contacts = labels.contact.many;
   const count = numbers ? formatCount(numbers.conversations) : "";
   const hourText = `${clock.hour}h`;
   const expected = normal ? formatCount(normal.expected) : "";
-  const weekday = weekdayName(clock.day);
+  const weekday = formatWeekday(clock.day);
   const days = normal?.days ?? 0;
   const ai = numbers ? formatCount(numbers.aiConversations) : "";
   const window = numbers ? chartHours(numbers.hours, normal, clock.hour) : null;

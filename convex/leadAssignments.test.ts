@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
 import { trackT } from "./lib/pendingJobs.test-helper";
-import { assignLeadCore, firstReplyPatch, recordInitialAssignment, type LeadAssignVia } from "./lib/leadAssign";
+import { assignLeadCore, firstReplyPatch, initialAssignmentFields, recordInitialAssignment, type LeadAssignVia } from "./lib/leadAssign";
 import { insertImportedLead } from "./lib/importJobOps";
 import { moveLeadToStageCore } from "./lib/leadStageMove";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
@@ -591,14 +591,14 @@ describe("lead arquivado", () => {
     expect(await openRows(s)).toEqual([]);
     expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
 
-    await t.run((ctx) =>
-      recordInitialAssignment(ctx, {
-        organizationId: s.organizationId, leadId: s.leadId, assignedTo: s.caio.memberId, via: "inbound",
-        stage: { isClosedWon: false, isClosedLost: false }, now: T0 + 5 * MIN,
-      })
-    );
+    await t.run(async (ctx) => {
+      const base = { organizationId: s.organizationId, stage: { isClosedWon: false, isClosedLost: false }, now: T0 + 5 * MIN };
+      const initial = await initialAssignmentFields(ctx, { ...base, assignedTo: s.caio.memberId });
+      expect(initial).toEqual({ assignedAt: T0 + 5 * MIN });
+      const lead = { assignedTo: s.caio.memberId, archivedAt: T0, value: 0, currency: "BRL" };
+      await recordInitialAssignment(ctx, { ...base, leadId: s.leadId, lead, initial, via: "inbound" });
+    });
     expect(await rowsOf(s.leadId)).toHaveLength(2);
-    expect(await leadOf(s)).toMatchObject({ assignedAt: T0 + 5 * MIN });
     expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
   });
 
@@ -694,6 +694,100 @@ describe("fechamento", () => {
     expect(lead).not.toHaveProperty("pendingAssignmentId");
     expect(await rowsOf(leadId)).toEqual([]);
   });
+
+  test("nasce fechado: o ganho entra nos números por pessoa, com qualquer responsável; com a env desligada, nada", async () => {
+    const s = await seed();
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    const create = (assignedTo?: Id<"teamMembers">) =>
+      as(s.admin).mutation(api.leads.createLead, {
+        organizationId: s.organizationId, title: "Já ganho", contactId: s.contactId, boardId: s.boardId, stageId: s.wonStageId, value: 70,
+        ...(assignedTo ? { assignedTo } : {}),
+      });
+    const totals = () =>
+      t.run(async (ctx) => (await ctx.db.query("metricsMemberDaily").collect()).map((r) => [r.memberKey, r.won, r.wonValue?.BRL]));
+    // Sem o registro de atribuição também conta: são envs separadas.
+    await create(s.bia.memberId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await totals()).toEqual([[s.bia.memberId, 1, 70]]);
+    enable();
+    await create(s.bia.memberId);
+    await create();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await totals()).toEqual([[s.bia.memberId, 2, 140], ["none", 1, 70]]);
+
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "");
+    await create(s.bia.memberId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await totals()).toEqual([[s.bia.memberId, 2, 140], ["none", 1, 70]]);
+  });
+
+  test("lead que nasce atribuído: `assignedAt` vem no insert, sem reler o lead; um patch só, com a linha", async () => {
+    const s = await seed();
+    enable();
+    await t.run(async (ctx) => {
+      const { ctx: watched, calls } = spied(ctx);
+      const base = { organizationId: s.organizationId, stage: { isClosedWon: false, isClosedLost: false }, now: T0 };
+      const initial = await initialAssignmentFields(watched, { ...base, assignedTo: s.bia.memberId });
+      const lead = { assignedTo: s.bia.memberId, value: 0, currency: "BRL" };
+      await recordInitialAssignment(watched, { ...base, leadId: s.leadId, lead, initial, via: "inbound" });
+      expect(calls).toEqual([`get:${s.bia.memberId}`, "insert:leadAssignments", `patch:${s.leadId}`]);
+    });
+  });
+
+  test("lote de 100: uma verba de leitura para todos; o que não coube tem o crédito decidido depois, sem virar shared", async () => {
+    const s = await seed();
+    enable();
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    later(60);
+    const leadIds = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...template } = (await ctx.db.get(s.leadId))!;
+      const ids: Id<"leads">[] = [];
+      for (let i = 0; i < 100; i++) {
+        const leadId = await ctx.db.insert("leads", { ...template, assignedTo: s.admin.memberId, assignedAt: T0, lastHumanMessageAt: T0 + 30 * MIN });
+        ids.push(leadId);
+        await ctx.db.insert("leadAssignments", {
+          organizationId: s.organizationId, leadId, memberId: s.admin.memberId, assignedAt: T0, via: "handoff_reply", creditFallback: "admin",
+        });
+        const conversationId = await ctx.db.insert("conversations", {
+          organizationId: s.organizationId, leadId, channel: "whatsapp", status: "active", messageCount: 0, createdAt: T0, updatedAt: T0,
+        });
+        // A resposta do admin é a mais ANTIGA: para achá-la é preciso ler as 20.
+        for (let k = 0; k < 20; k++) {
+          await ctx.db.insert("messages", withMessageSearch({
+            organizationId: s.organizationId, conversationId, direction: "outbound" as const, senderType: "human" as const,
+            senderId: k === 0 && i !== 98 ? s.admin.memberId : s.bia.memberId, content: "x", contentType: "text" as const, isInternal: false,
+            createdAt: T0 + (k + 1) * MIN,
+          }));
+        }
+      }
+      return ids;
+    });
+    // Fecha OUTRO admin: se fosse o próprio, o crédito seria dele sem ler mensagem.
+    expect(await as(s.admin2).mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.lostStageId })).toEqual({ moved: 100 });
+    const ownersNow = () => t.run(async (ctx) => Promise.all(leadIds.map(async (id) => (await ctx.db.get(id))!.closedOwnerId ?? null)));
+    const owners = await ownersNow();
+    const credited = owners.filter((o) => o === s.admin.memberId).length;
+    expect(credited).toBeGreaterThan(50);
+    expect(credited * 21).toBeLessThanOrEqual(1_500);
+    // Provisório nos que não couberam, e ainda sem somar a ninguém.
+    expect(owners.slice(credited).every((o) => o === "shared")).toBe(true);
+    // Reaberto antes da decisão: o lead não é tocado, mas a perda aconteceu e conta.
+    await as(s.admin2).mutation(api.leads.moveLeadToStage, { leadId: leadIds[99], stageId: s.openStageId });
+    // Mensagem do admin DEPOIS do fechamento não muda de quem ele era.
+    await t.run(async (ctx) => {
+      const conversation = (await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", leadIds[98])).first())!;
+      await ctx.db.insert("messages", withMessageSearch({
+        organizationId: s.organizationId, conversationId: conversation._id, direction: "outbound" as const, senderType: "human" as const,
+        senderId: s.admin.memberId, content: "x", contentType: "text" as const, isInternal: false, createdAt: Date.now() + 1,
+      }));
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const settled = await ownersNow();
+    expect(settled.slice(0, 98).every((o) => o === s.admin.memberId)).toBe(true);
+    expect(settled.slice(98)).toEqual(["shared", null]);
+    const lost = await t.run(async (ctx) => (await ctx.db.query("metricsMemberDaily").collect()).map((r) => [r.memberKey, r.lost]));
+    expect(new Map(lost as [string, number][])).toEqual(new Map<string, number>([[s.admin.memberId, 99], ["shared", 1]]));
+  }, 60_000);
 
   test("desfazer com o lead já fechado não reabre a linha nem a espera", async () => {
     const s = await seed();

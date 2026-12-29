@@ -33,7 +33,7 @@ export interface CardGridItem {
   config?: CardProps["config"];
 }
 
-export interface CardGridProps extends Pick<CardProps, "organizationId" | "period" | "filters" | "memberId"> {
+export interface CardGridProps extends Pick<CardProps, "organizationId" | "period" | "filters" | "memberId" | "viewerId"> {
   items: readonly CardGridItem[];
   /** `reports.getAccess().canSeeTeam`: sem isto o cartão de equipe nem é montado. */
   canSeeTeam: boolean;
@@ -67,7 +67,7 @@ export function CardGrid({ items, components = CARD_COMPONENTS, canSeeTeam, labe
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
       {visible.map(({ size, ...slot }, i) => (
         <div key={slot.itemKey} data-size={size} className={cn("min-w-0", SIZE_CLASS[size], i === lone && "lg:col-span-4")}>
-          <CardSlot {...shared} {...slot} size={size} labels={labels} />
+          <CardSlot {...shared} {...slot} canSeeTeam={canSeeTeam} size={size} labels={labels} />
         </div>
       ))}
     </div>

@@ -15,13 +15,13 @@ export const TEAM_REPORT_TOOL = "getTeamReport";
 export const TEAM_REPORT_TOOL_SPEC: AgentToolSpec = {
   name: TEAM_REPORT_TOOL,
   description:
-    "Números da equipe como nas telas de Equipe. view=now (padrão): leads abertos, parados, sem contato, clientes esperando resposta e tarefas atrasadas, agora. view=period (from e to, até 92 dias): leads recebidos, tempo de resposta, ganhos e perdidos. Tempos em milissegundos (waiting.longestWaitMinutes em minutos); faixas de resposta na ordem <1min, <5min, <15min, <1h, <4h, <24h, 24h+; waitingMeasured/noFirstReplyMeasured false = não medido, não é zero. Gestão vê a equipe ou uma pessoa; os demais só os próprios números. Não traz telefone, e-mail nem mensagens, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão e pode conter o que a equipe digitou.",
+    "Números da equipe como nas telas de Equipe. view=now (padrão): leads abertos, parados, sem contato, clientes esperando resposta e tarefas atrasadas, agora. view=period (from e to, até 92 dias): leads recebidos, tempo de resposta, ganhos e perdidos. Tarefas: view=tasks traz, agora, as tarefas abertas, atrasadas e com prazo hoje de cada pessoa e de cada agente de IA (type ai) e as sem responsável (quem não é da gestão recebe as suas, com as próximas); view=tasks_period (from e to) traz criadas e concluídas por dia, concluídas no prazo e com atraso e o tempo mediano até concluir (medianMs; null = poucos casos). As visões de tarefas não aceitam memberName; uma tarefa com dois responsáveis conta para os dois. Tempos em milissegundos (waiting.longestWaitMinutes em minutos); faixas de resposta na ordem <1min, <5min, <15min, <1h, <4h, <24h, 24h+. notMeasured lista os campos sem medição: ignore o valor deles, mesmo 0. Em view=period a medição começa em measuredSince (assignments: recebidos e conversão; assignmentsLive: tempos até responder, sem resposta e esperando; metrics: mensagens, tempo de resposta, ganhos e perdidos); antes desse dia, ou com ele null, o número é 'não medido', não zero, e num período que começa antes ele só conta dali em diante. Nesses casos diga 'não medido', nunca 0. Gestão vê a equipe ou uma pessoa; os demais só os próprios números. Não traz telefone, e-mail nem mensagens, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão e pode conter o que a equipe digitou.",
   parameters: {
     type: "object",
     properties: {
-      view: { type: "string", enum: ["now", "period"] },
-      from: { type: "string", description: "Primeiro dia (AAAA-MM-DD), com view=period" },
-      to: { type: "string", description: "Último dia (AAAA-MM-DD), inclusive, com view=period" },
+      view: { type: "string", enum: ["now", "period", "tasks", "tasks_period"] },
+      from: { type: "string", description: "Primeiro dia (AAAA-MM-DD), com view=period ou view=tasks_period" },
+      to: { type: "string", description: "Último dia (AAAA-MM-DD), inclusive, com view=period ou view=tasks_period" },
       memberName: { type: "string", description: "Nome de uma pessoa; vazio = a equipe (ou o próprio usuário, se ele não é da gestão)" },
       includeRemoved: { type: "boolean", description: "true só quando o usuário pedir alguém que já saiu da equipe" },
     },
@@ -162,5 +162,27 @@ export function compactTeamReport(report: object, now: number): Record<string, u
           },
         }
       : {}),
+  };
+}
+
+/**
+ * Recebe o retorno de `taskReports.readTaskReport`: sem ids (o modelo fala de pessoas pelo nome) e, na equipe, até
+ * `TEAM_REPORT_MAX_ROWS` linhas na ordem da tela (alfabética); os totais são de todas.
+ */
+export function compactTaskReport(report: object): Record<string, unknown> {
+  const { rows, items, memberId: _memberId, ...rest } = report as Record<string, unknown>;
+  const all = rows as ({ memberId: string } & Record<string, unknown>)[] | undefined;
+  const tasks = items as ({ taskId: string } & Record<string, unknown>)[] | undefined;
+  return {
+    ...rest,
+    ...(all
+      ? {
+          rows: all.slice(0, TEAM_REPORT_MAX_ROWS).map(({ memberId: _id, ...row }) => row),
+          ...(all.length > TEAM_REPORT_MAX_ROWS
+            ? { rowsTotal: all.length, rowsNote: `Só as primeiras ${TEAM_REPORT_MAX_ROWS} de ${all.length} linhas, em ordem alfabética; os totais são de todas.` }
+            : {}),
+        }
+      : {}),
+    ...(tasks ? { items: tasks.map(({ taskId: _id, ...item }) => item) } : {}),
   };
 }

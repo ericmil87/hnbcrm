@@ -9,10 +9,12 @@ import {
   WIDGET_CATALOG,
   widgetNeedsTeamAccess,
   type CardConfig,
+  type CardPermission,
   type CardSize,
   type ReportPageKey,
   type WidgetId,
 } from "../../convex/lib/widgetCatalog";
+import type { PermissionCategory } from "../../convex/lib/permissions";
 
 /**
  * `current` = a tela de antes, exatamente como é. `not_yet` e `loading` = a tela de antes é de hotelaria e a conta não
@@ -65,31 +67,54 @@ export function reportsNavVisible(
 
 /** O que a conta tem, para o `requires` do catálogo. */
 export interface AccountFacts {
-  modules: Pick<OrgModules, "units" | "departments" | "attribution" | "scheduling">;
+  modules: Pick<OrgModules, "units" | "departments" | "attribution" | "scheduling" | "catalog">;
   ai: boolean;
   members: number;
   sources: number;
   numbers: number;
   /** Há campo de seleção no lead. */
   selectField: boolean;
+  /** Extensão Loja do catálogo; ausente = desligada. */
+  shop?: boolean;
+  /** Permissões de quem olha; ausente = não esconde (o servidor é a barreira). */
+  can?: (category: PermissionCategory, level: string) => boolean;
+}
+
+/** Loja ligada nesta conta? A regra de `shopExtensionOn` do servidor; só vale com o módulo do catálogo ligado. */
+export function shopOn(settings: { catalog?: { extensions?: { shop?: boolean }; released?: boolean } } | undefined): boolean {
+  return settings?.catalog?.extensions?.shop ?? settings?.catalog?.released !== true;
+}
+
+function hasCardPermission(permission: CardPermission, can: AccountFacts["can"]): boolean {
+  const [category, level] = permission.split(":") as [PermissionCategory, string];
+  return can === undefined || can(category, level);
 }
 
 /**
  * O cartão faz sentido nesta conta? `needsValue` e `adSpend` não escondem: dependem do período, e o
  * cartão vira convite para anotar.
  */
-export function meetsRequirements(widgetId: WidgetId, facts: AccountFacts): boolean {
+export type MissingRequirement = "goal" | "units" | "departments" | "attribution" | "scheduling" | "catalog" | "shop" | "own_permission" | "ai" | "members" | "sources" | "numbers" | "custom_field";
+
+/** O primeiro que falta à conta para o cartão; `null` = nada falta. */
+export function missingRequirement(widgetId: WidgetId, facts: AccountFacts): MissingRequirement | null {
   const needs = WIDGET_CATALOG[widgetId].requires;
-  if (!needs) return true;
-  if (needs.goal) return false;
-  if (needs.module && !facts.modules[needs.module]) return false;
-  if (needs.ai && !facts.ai) return false;
-  if (needs.minMembers && facts.members < needs.minMembers) return false;
+  if (!needs) return null;
+  if (needs.goal) return "goal";
+  if (needs.module && !facts.modules[needs.module]) return needs.module;
+  if (needs.shop && !facts.shop) return "shop";
+  if (needs.permission && !hasCardPermission(needs.permission, facts.can)) return "own_permission";
+  if (needs.ai && !facts.ai) return "ai";
+  if (needs.minMembers && facts.members < needs.minMembers) return "members";
   // Com Origem e investimento ligado, a origem vem da atribuição, não do cadastro de origens.
-  if (needs.minSources && facts.sources < needs.minSources && !facts.modules.attribution) return false;
-  if (needs.minNumbers && facts.numbers < needs.minNumbers) return false;
-  if (needs.customField && !facts.selectField) return false;
-  return true;
+  if (needs.minSources && facts.sources < needs.minSources && !facts.modules.attribution) return "sources";
+  if (needs.minNumbers && facts.numbers < needs.minNumbers) return "numbers";
+  if (needs.customField && !facts.selectField) return "custom_field";
+  return null;
+}
+
+export function meetsRequirements(widgetId: WidgetId, facts: AccountFacts): boolean {
+  return missingRequirement(widgetId, facts) === null;
 }
 
 export interface LayoutPageItem {

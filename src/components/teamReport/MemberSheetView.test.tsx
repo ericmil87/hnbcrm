@@ -76,7 +76,7 @@ describe("frase-resumo", () => {
   it("primeira mensagem sem medição diz não medido, sem 0 nem link", () => {
     const { container } = show(ana, { snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) });
     const item = screen.getByText("Sem primeira mensagem").closest("li")!;
-    expect(item).toHaveTextContent("não medido");
+    expect(item).toHaveTextContent("Não medido");
     expect(item).not.toHaveTextContent("0");
     expect(item.querySelector("a")).toBeNull();
     expect(text(container)).not.toContain("0Sem primeira");
@@ -91,7 +91,7 @@ describe("frase-resumo", () => {
     zero.unmount();
     const member = person("Bia", { open: 3 });
     const blind = show(member, { snapshot: memberSnapshot(member, { waitingMeasured: false }) });
-    expect(text(blind.container)).toContain("Tempo de espera: não medido nesta conta.");
+    expect(text(blind.container)).toContain("Tempo de espera: não medido.");
     expect(text(blind.container)).not.toMatch(/Ninguém (está )?esperando/);
   });
 
@@ -143,7 +143,9 @@ describe("ficha", () => {
   it("Acesso e permissões só com o link; Baixar e Imprimir chamam a tela", () => {
     const { onDownload, onPrint, unmount } = show(ana);
     expect(screen.queryByRole("link", { name: "Acesso e permissões" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
+    // No celular o botão de imprimir sai de cena.
+    expect(screen.getByRole("button", { name: "Imprimir" })).toHaveClass("hidden", "md:inline-flex");
     fireEvent.click(screen.getByRole("button", { name: "Imprimir" }));
     expect(onDownload).toHaveBeenCalledOnce();
     expect(onPrint).toHaveBeenCalledOnce();
@@ -169,7 +171,7 @@ describe("ficha", () => {
 
   it("Baixar fica desligado enquanto falta dado", () => {
     show(ana, { downloadPending: true });
-    expect(screen.getByRole("button", { name: "Baixar (CSV)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
   });
 
   it("mostra os 3 primeiros clientes esperando pelo nome e o link para todos", () => {
@@ -219,8 +221,8 @@ describe("planilhas", () => {
     const lines = rows({ waiting: [], snapshot: memberSnapshot(ana, { waitingMeasured: false }) });
     expect(lines).toContain("Indicador;Agora");
     expect(lines).toContain("Em atendimento;41");
-    expect(lines).toContain("Esperando resposta;não medido");
-    expect(rows({ snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) })).toContain("Sem primeira mensagem;não medido");
+    expect(lines).toContain("Esperando resposta;Não medido");
+    expect(rows({ snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) })).toContain("Sem primeira mensagem;Não medido");
   });
 
   it("ficha: horário no fuso da conta, + em tarefas cortadas e os avisos da tela no fim", () => {

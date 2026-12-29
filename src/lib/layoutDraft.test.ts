@@ -38,6 +38,8 @@ describe("ordem", () => {
     const down = moveStep(page, shown, "sales", 1);
     expect(keys(down).filter((k) => k !== "from_the_future")).toEqual(["new_leads", "sales_value", "sales", "response_time"]);
     expect(down).toHaveLength(page.length);
+    // Descer e subir de volta devolve a ordem salva, com o que a tela não desenha no mesmo lugar.
+    expect(moveStep(down, down.filter((i) => i.key !== "from_the_future"), "sales", -1)).toEqual(page);
     expect(moveStep(page, shown, "new_leads", -1)).toEqual(page);
     expect(moveStep(page, shown, "response_time", 1)).toEqual(page);
   });
@@ -162,6 +164,12 @@ describe("galeria", () => {
     expect(ids("painel")).toContain("needs_you");
     expect(ids("painel")).not.toContain("unit_performance");
     expect([...ids("painel"), ...ids("relatorios")].filter((id) => id === "custom_card" || id.startsWith("member_"))).toEqual([]);
+  });
+
+  it("as tarefas têm a própria pergunta na galeria", () => {
+    const group = (surface: "painel" | "relatorios") => galleryGroups([], surface, () => true).find((g) => g.group === "tasks")?.cards.map((c) => c.widgetId);
+    expect(group("painel")).toEqual(["tasks_mine", "tasks_team", "tasks_period"]);
+    expect(group("relatorios")).toEqual(["tasks_period"]);
   });
 
   it("obedece a quem pode ver, e todo cartão oferecido é aceito pelo servidor", () => {

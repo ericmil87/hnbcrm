@@ -1,8 +1,9 @@
 /** A tela de Relatórios sem nenhuma leitura: cabeçalho, período, filtros, abas e a nota da conversão. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Download, Info, LayoutDashboard, Printer, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { Download, Info, LayoutDashboard, Link2, Printer, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { CustomizeButton } from "@/components/customize/CustomizeButton";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -15,6 +16,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TabPanel } from "@/components/ui/Tabs";
 import { formatRelative } from "@/lib/format";
 import {
+  fixedPeriodLink,
   PERIOD_PRESETS,
   periodProblem,
   previousRange,
@@ -67,6 +69,8 @@ export interface ReportsViewProps {
   onPrint: () => void;
   /** Ausente = nada para baixar ainda. */
   onDownload?: () => void;
+  /** Por que não há o que baixar: os cartões ainda carregam, ou nenhum tem número. */
+  downloadBlocked?: "loading" | "empty";
   /** Nota de primeira abertura. */
   showConversionNote: boolean;
   onDismissNote: () => void;
@@ -93,13 +97,13 @@ function presetLabel(preset: PeriodPreset): string {
     "30": t`30 dias`,
     "90": t`90 dias`,
     month: t`Este mês`,
-    custom: t`Intervalo`,
+    custom: t`Datas`,
   };
   return labels[preset];
 }
 
 export function ReportsView(props: ReportsViewProps) {
-  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, wide, isEmpty, onCustomize, onAddCards, focusCustomize, children } = props;
+  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, downloadBlocked, wide, isEmpty, onCustomize, onAddCards, focusCustomize, children } = props;
   const [sheetOpen, setSheetOpen] = useState(false);
   const active = filters.filter((f) => f.value !== "");
   const applied = active.map((f) => `${f.label}: ${f.options.find((o) => o.value === f.value)?.label ?? ""}`).join(" · ");
@@ -107,6 +111,21 @@ export function ReportsView(props: ReportsViewProps) {
   const period = rangeText(range);
   const before = rangeText(previousRange(range));
   const stamp = props.updatedAt === null ? null : formatRelative(props.updatedAt, props.now);
+  const reason =
+    onDownload || isEmpty || !downloadBlocked
+      ? null
+      : downloadBlocked === "loading"
+        ? t`A planilha fica disponível quando os números terminarem de carregar.`
+        : t`Não há números para baixar neste período.`;
+  // Os filtros e a página já estão no endereço; o período vai como as datas que estão na tela.
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(fixedPeriodLink(window.location.href, range));
+      toast.success(t`Link copiado`);
+    } catch {
+      toast.error(t`Não foi possível copiar o link.`);
+    }
+  };
 
   return (
     <div data-print-page className="w-full max-w-[1920px] space-y-4 md:space-y-5">
@@ -114,11 +133,23 @@ export function ReportsView(props: ReportsViewProps) {
         title={VOCAB.reports.title}
         className="flex-row items-center justify-between"
         actions={
-          <div className="flex items-center gap-2 print:hidden">
+          <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+            <Button variant="secondary" className="min-h-11 min-w-11" aria-label={t`Copiar link deste período`} onClick={copyLink}>
+              <Link2 size={18} aria-hidden="true" />
+              <span className="hidden lg:inline">
+                <Trans>Copiar link deste período</Trans>
+              </span>
+            </Button>
             <Button variant="secondary" iconOnly className="min-h-11 min-w-11" aria-label={t`Imprimir ou salvar em PDF`} onClick={onPrint}>
               <Printer size={18} aria-hidden="true" />
             </Button>
-            <Button variant="secondary" className="min-h-11" onClick={onDownload} disabled={!onDownload}>
+            <Button
+              variant="secondary"
+              className="min-h-11"
+              onClick={onDownload}
+              disabled={!onDownload}
+              aria-describedby={reason ? "relatorios-planilha-motivo" : undefined}
+            >
               <Download size={18} aria-hidden="true" />
               <span className="sr-only sm:not-sr-only">
                 <Trans>Baixar planilha</Trans>
@@ -141,7 +172,14 @@ export function ReportsView(props: ReportsViewProps) {
         wide={wide}
       />
 
-      <div className="flex flex-col gap-3 print:hidden">
+      {reason && (
+        <p id="relatorios-planilha-motivo" className="text-right text-xs text-text-muted print:hidden">
+          {reason}
+        </p>
+      )}
+
+      {/* No celular o período e os filtros acompanham a rolagem, logo abaixo da barra do app. */}
+      <div className={cn("flex flex-col gap-3 print:hidden", !wide && "sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 bg-surface-base py-2 md:top-16")}>
         <div className="flex flex-wrap items-center gap-2">
           {wide ? (
             <SegmentedControl
@@ -226,7 +264,7 @@ function PagePanel({ id, wide, children }: { id: string; wide: boolean; children
   );
 }
 
-/** Abrir "Intervalo" começa do período que já está na tela. */
+/** Abrir "Datas" começa do período que já está na tela. */
 function nextChoice(preset: PeriodPreset, range: DayRange): PeriodChoice {
   return preset === "custom" ? { preset, range } : { preset };
 }
@@ -305,7 +343,7 @@ function CustomRange({ range, today, onChoiceChange }: Pick<ReportsViewProps, "r
         <Input
           id="relatorios-de"
           type="date"
-          label={t`Início`}
+          label={t`De`}
           value={draft.from}
           max={draft.to || today}
           min={draft.to ? shiftDay(draft.to, -91) : undefined}
@@ -315,7 +353,7 @@ function CustomRange({ range, today, onChoiceChange }: Pick<ReportsViewProps, "r
         <Input
           id="relatorios-ate"
           type="date"
-          label={t`Fim`}
+          label={t`Até`}
           value={draft.to}
           min={draft.from}
           max={today}

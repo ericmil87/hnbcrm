@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import { isBusinessLead } from "./contactRelation";
+import { fieldGroup } from "./fieldSplit";
 import { currencyKey } from "./memberMetrics";
 import { HANDOFF_DIM_UNKNOWN, REPLY_TIME_BUCKETS, type ReplyTimeBucketKey } from "./metricsCatalog";
 import { localDayHour, totalsByLocalDay } from "./metricsRead";
@@ -94,15 +95,6 @@ export function matchesFilters(
     (!filters.sourceId || lead.sourceId === filters.sourceId) &&
     (!filters.memberId || leadOwner(lead, people) === filters.memberId)
   );
-}
-
-function fieldGroup(raw: unknown, options: readonly string[]): GroupId {
-  if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "") || (Array.isArray(raw) && raw.length === 0)) {
-    return { key: "empty", kind: "empty", label: null };
-  }
-  const value = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : null;
-  const option = options.find((o) => o.trim() === value);
-  return option === undefined ? { key: "other", kind: "other", label: null } : { key: `opt:${option}`, kind: "option", label: option };
 }
 
 function groupOf(lead: SplitLead, at: number, c: SplitContext): GroupId {

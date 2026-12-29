@@ -8,6 +8,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, EMPTY } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
+import { notMeasured } from "@/lib/notMeasured";
 import { memberListPath } from "@/lib/teamLinks";
 import type { ListBucket } from "@/lib/teamSnapshotView";
 import { api } from "../../../../../convex/_generated/api";
@@ -71,7 +72,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
   }
   const waitingTotal = formatCappedCount(waiting.count, truncated.waiting);
   if (!waitingMeasured) {
-    rows.push({ key: "waiting", value: EMPTY, zero: true, label: t`Esperando resposta`, hint: t`ainda não medido nesta conta` });
+    rows.push({ key: "waiting", value: EMPTY, zero: true, label: t`Esperando resposta`, hint: notMeasured() });
   } else if (team) {
     rows.push({
       key: "waiting",
@@ -97,7 +98,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
   const noFirstReplyLabel = phraseByGender(labels.contact, { m: t`Recebidos sem primeira mensagem`, f: t`Recebidas sem primeira mensagem` });
   rows.push(
     data.noFirstReplyMeasured === false
-      ? { key: "no_first_reply", value: EMPTY, zero: true, label: noFirstReplyLabel, hint: t`ainda não medido nesta conta` }
+      ? { key: "no_first_reply", value: EMPTY, zero: true, label: noFirstReplyLabel, hint: notMeasured() }
       : {
           key: "no_first_reply",
           value: formatCappedCount(needsYou.noFirstReply, truncated.leads),
@@ -115,6 +116,14 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
     label: phraseByGender(labels.contact, { m: t`Parados na etapa`, f: t`Paradas na etapa` }),
     hint: t`há mais de 7 dias`,
     href: list("all", "stalled"),
+  });
+  rows.push({
+    key: "no_contact",
+    value: formatCappedCount(totals.noContact, truncated.leads),
+    zero: totals.noContact === 0,
+    label: t`Sem contato`,
+    hint: t`além do prazo de cada etapa`,
+    href: list("all", "no_contact"),
   });
   rows.push({
     key: "tasks",

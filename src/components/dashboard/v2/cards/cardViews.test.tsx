@@ -67,13 +67,13 @@ describe("todo cartão tem carregando, erro e sem permissão", () => {
 describe("fotos de agora", () => {
   it("não medido não é zero", () => {
     renderWithRouter(<NeedsYouView status="ready" data={teamSnapshot(REAL_ESTATE_12, NOW, { waitingMeasured: false })} requests={0} labels={labels} />);
-    expect(screen.getByText("ainda não medido nesta conta")).toBeInTheDocument();
+    expect(screen.getByText("Não medido")).toBeInTheDocument();
     expect(text()).not.toContain("Esperando há mais de 2 h");
   });
 
   it("registro de atribuição desligado: não medido em vez de 0, sem link", () => {
     renderWithRouter(<NeedsYouView status="ready" data={teamSnapshot(EMPTY_ACCOUNT, NOW, { noFirstReplyMeasured: false })} requests={0} labels={labels} />);
-    expect(screen.getByText("ainda não medido nesta conta")).toBeInTheDocument();
+    expect(screen.getByText("Não medido")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /sem primeira mensagem/ })).not.toBeInTheDocument();
   });
 
@@ -252,6 +252,29 @@ describe("hoje até agora", () => {
 });
 
 describe("números do período", () => {
+  it("Hoje: o cartão não diz mês nem 30 dias", () => {
+    renderWithRouter(<MyMonthView status="ready" data={mine()} period={{ from: "2026-06-02", to: "2026-06-02" }} labels={labels} />);
+    expect(screen.getByRole("region", { name: "Meu dia até agora" })).toBeInTheDocument();
+    expect(text()).toMatch(/Hoje até agora/);
+    expect(text()).not.toContain("30 dias");
+  });
+
+  it("vale o atalho escolhido, não as datas: dias 1º, 7 e 30", () => {
+    const cases = [
+      ["2026-06-01", "today", "Meu dia até agora", "Hoje até agora"],
+      ["2026-06-01", "month", "Meu mês", "Comparado com o dia anterior."],
+      ["2026-06-07", "7", "Minha semana", "Últimos 7 dias"],
+      ["2026-06-07", "month", "Meu mês", "Comparado com os 7 dias anteriores."],
+      ["2026-06-30", "30", "Meu mês", "Últimos 30 dias"],
+    ] as const;
+    for (const [to, preset, name, phrase] of cases) {
+      const view = renderWithRouter(<MyMonthView status="ready" data={mine()} period={{ from: "2026-06-01", to, preset }} labels={labels} />);
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+      expect(text()).toContain(phrase);
+      view.unmount();
+    }
+  });
+
   it("porcentagem só com base de 20", () => {
     const big = renderWithRouter(<TeamReceivedClosedView status="ready" data={team()} labels={labels} />);
     expect(text()).toMatch(/Da equipe toda: \d+ de \d+ \(\d+%\)\./);
@@ -307,6 +330,11 @@ describe("números do período", () => {
     const enough = renderWithRouter(<MyMonthView {...props} comparison={{ enough: true, median, truncated: false } as never} />);
     expect(screen.getAllByText(/mediana da equipe/)).toHaveLength(4);
     enough.unmount();
+    // Contadores não medidos na mediana (`null`): nenhuma comparação neles, e não "0".
+    const partial = { ...median, messages: null, won: null, replyBucket: null };
+    const unmeasured = renderWithRouter(<MyMonthView {...props} comparison={{ enough: true, median: partial, truncated: false } as never} />);
+    expect(screen.getAllByText(/mediana da equipe/)).toHaveLength(2);
+    unmeasured.unmount();
     renderWithRouter(<MyMonthView {...props} comparison={{ enough: false, median: null, truncated: false } as never} />);
     expect(screen.queryByText(/mediana da equipe/)).not.toBeInTheDocument();
   });
@@ -371,10 +399,10 @@ describe("números do período", () => {
     expect(month.match(/antes: /g)).toHaveLength(3);
 
     const never = show(null);
-    expect(never[1]).toContain("Ainda não medido nesta conta.");
+    expect(never[1]).toContain("Não medido");
     expect(never[1]).not.toMatch(/Renata Falcão|Mediana/);
-    expect(never[2].match(/ainda não medido nesta conta/g)).toHaveLength(1);
-    expect(show("2026-06-10")[1]).toContain("Ainda não havia medição neste período.");
+    expect(never[2].match(/Não medido/g)).toHaveLength(1);
+    expect(show("2026-06-10")[1]).toContain("Não medido nestas datas");
 
     const old = show();
     expect(old[1]).toContain("(antes,");

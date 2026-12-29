@@ -8,6 +8,7 @@
  *   new_leads: lazyCard(() => import("./NewLeadsCard").then((m) => ({ default: m.NewLeadsCard }))),
  */
 import { createElement, lazy, type ComponentType, type LazyExoticComponent } from "react";
+import type { DashboardPeriod } from "@/lib/dashboardV2";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { isWidgetId, type CardConfig, type CardSize, type WidgetId } from "../../../convex/lib/widgetCatalog";
@@ -16,6 +17,8 @@ import { isWidgetId, type CardConfig, type CardSize, type WidgetId } from "../..
 export interface CardPeriodRange {
   from: string;
   to: string;
+  /** Atalho escolhido no Painel. As datas não dizem qual foi: no dia 1º, "Hoje" e "Este mês" são o mesmo dia. */
+  preset?: DashboardPeriod;
 }
 
 /** Filtros da página; ausente = sem filtro. Cartão que não aceita um filtro diz isso no subtítulo. */
@@ -55,6 +58,10 @@ export interface CardProps {
   config?: CardConfig & { title?: string };
   /** Ficha: de quem são os números. */
   memberId?: Id<"teamMembers">;
+  /** Quem olha vê a equipe (`reports.getAccess().canSeeTeam`); ausente = só os próprios números. */
+  canSeeTeam?: boolean;
+  /** Quem olha, onde `memberId` não diz (Relatórios). */
+  viewerId?: Id<"teamMembers">;
 }
 
 export type CardComponent = ComponentType<CardProps> | LazyExoticComponent<ComponentType<CardProps>>;
@@ -63,6 +70,8 @@ export type CardComponents = Partial<Record<WidgetId, CardComponent>>;
 export type LazyCardComponent = ComponentType<CardProps> & {
   /** Depois de uma falha, a próxima montagem busca o arquivo de novo. Chamado no "Tentar de novo". */
   reset: () => void;
+  /** Busca o arquivo do cartão sem montar nada (os testes de página inteira chamam antes de desenhar). */
+  preload: () => Promise<unknown>;
 };
 
 /**
@@ -90,6 +99,7 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
         failed = false;
         current = create();
       },
+      preload: () => load(),
     }
   );
 }
@@ -106,7 +116,16 @@ export const CARD_COMPONENTS: CardComponents = {
   my_also_pending: lazyCard(() => import("@/components/dashboard/v2/cards/MyAlsoPendingCard").then((m) => ({ default: m.MyAlsoPendingCard }))),
   my_leads_by_stage: lazyCard(() => import("@/components/dashboard/v2/cards/MyLeadsByStageCard").then((m) => ({ default: m.MyLeadsByStageCard }))),
   my_month: lazyCard(() => import("@/components/dashboard/v2/cards/MyMonthCard").then((m) => ({ default: m.MyMonthCard }))),
+  agenda_today: lazyCard(() => import("@/components/dashboard/v2/cards/AgendaTodayPanelCard").then((m) => ({ default: m.AgendaTodayPanelCard }))),
+  agenda_upcoming: lazyCard(() => import("@/components/dashboard/v2/cards/UpcomingEventsCard").then((m) => ({ default: m.UpcomingEventsCard }))),
+  recent_activity: lazyCard(() => import("@/components/dashboard/v2/cards/RecentActivityCard").then((m) => ({ default: m.RecentActivityCard }))),
+  // Só com o módulo do catálogo: `requires` no registro. O arquivo é do módulo e baixa sob demanda.
+  catalog_sales: lazyCard(() => import("@/components/catalog/orders/CatalogSalesCard").then((m) => ({ default: m.CatalogSalesCard }))),
   team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
+  // Tarefas
+  tasks_mine: lazyCard(() => import("./tasks/MyTasksCard").then((m) => ({ default: m.MyTasksCard }))),
+  tasks_team: lazyCard(() => import("./tasks/TeamTasksCard").then((m) => ({ default: m.TeamTasksCard }))),
+  tasks_period: lazyCard(() => import("./tasks/TasksPeriodCard").then((m) => ({ default: m.TasksPeriodCard }))),
   // Relatórios
   what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),
   lead_outcome: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LeadOutcomeCard }))),
@@ -118,7 +137,7 @@ export const CARD_COMPONENTS: CardComponents = {
   daily_movement: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.DailyMovementCard }))),
   daily_sales_value: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.DailySalesValueCard }))),
   loss_reasons: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LossReasonsCard }))),
-  funnel_now: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.FunnelNowCard }))),
+  funnel_now: lazyCard(() => import("@/components/reports/cards/FunnelNowCard").then((m) => ({ default: m.FunnelNowCard }))),
   conversations: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.ConversationsCard }))),
   open_conversations: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.OpenConversationsCard }))),
   contact_kinds: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.ContactKindsCard }))),

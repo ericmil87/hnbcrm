@@ -56,6 +56,26 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como está o movimento de hoje?`,
     definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Conversas, ${contacts} novos, respostas da IA e ${deals} de hoje, comparados com um dia normal.`, f: t`Conversas, ${contacts} novas, respostas da IA e ${deals} de hoje, comparados com um dia normal.` })),
   }),
+  agenda_today: () => ({
+    title: t`Agenda de hoje`,
+    question: t`Quem vem hoje?`,
+    definition: t`Os próximos horários de hoje na Agenda e o que ainda depende de alguém: para aprovar, sem lugar ou sem desfecho.`,
+  }),
+  agenda_upcoming: () => ({
+    title: t`Próximos compromissos`,
+    question: t`O que vem nos próximos dias?`,
+    definition: t`Reuniões, ligações e outros compromissos do calendário, de hoje aos próximos 6 dias. Cancelados e já encerrados não entram.`,
+  }),
+  catalog_sales: ({ deals }) => ({
+    title: capitalizeLabel(t`${deals} pelo catálogo`),
+    question: t`Quanto o catálogo rendeu este mês?`,
+    definition: t`Pedidos do catálogo fechados neste mês e o valor deles. Não muda com o período.`,
+  }),
+  recent_activity: () => ({
+    title: t`Atividade recente`,
+    question: t`O que mudou na conta?`,
+    definition: t`As últimas mudanças registradas na auditoria: quem fez, o quê e quando.`,
+  }),
   team_now: () => ({
     title: t`Equipe agora`,
     question: t`Quem está com cliente esperando?`,
@@ -174,7 +194,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   funnel_now: ({ l, contacts }) => ({
     title: t`Funil agora`,
     question: capitalizeLabel(phraseByGender(l.contact, { m: t`Onde estão os ${contacts} em aberto?`, f: t`Onde estão as ${contacts} em aberto?` })),
-    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa. Não muda com o período.` })),
+    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa, com o valor anotado neles. Quem não vê a equipe vê só os seus. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa, com o valor anotado nelas. Quem não vê a equipe vê só as suas. Não muda com o período.` })),
   }),
   monthly_goal: () => ({
     title: t`Meta do mês`,
@@ -306,6 +326,21 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como cada unidade se saiu?`,
     definition: capitalizeLabel(t`${contacts}, ${deals}, valor e retorno de cada unidade.`),
   }),
+  tasks_mine: () => ({
+    title: t`Minhas tarefas`,
+    question: t`O que eu tenho para fazer?`,
+    definition: t`Tarefas abertas em que você é responsável: as atrasadas, as de hoje e as próximas. "Para hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado.`,
+  }),
+  tasks_team: () => ({
+    title: t`Tarefas da equipe`,
+    question: t`Como está a carga de tarefas de cada um?`,
+    definition: t`Tarefas abertas de cada pessoa e de cada agente de IA, e as que estão sem responsável. A tarefa com dois responsáveis conta para os dois e uma vez no total. "Hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado. A ordem é alfabética.`,
+  }),
+  tasks_period: () => ({
+    title: t`Tarefas no período`,
+    question: t`A equipe está dando conta das tarefas?`,
+    definition: t`Tarefas criadas e concluídas em cada dia, quantas foram concluídas até o prazo e quanto tempo costumam levar da criação à conclusão. O prazo é o que a tarefa tem hoje. Tarefa excluída não entra na conta.`,
+  }),
   custom_card: () => ({
     title: t`Cartão criado por você`,
     question: t`O que você quer medir?`,
@@ -327,6 +362,7 @@ const GROUPS: Record<CardGroup, (w: Words) => string> = {
   custom: () => t`O que os seus campos mostram?`,
   units: () => t`Como está cada unidade?`,
   person: () => t`Como está esta pessoa?`,
+  tasks: () => t`Como andam as tarefas?`,
 };
 
 /** Pergunta de cada categoria da galeria. */

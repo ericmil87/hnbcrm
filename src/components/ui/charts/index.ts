@@ -1,5 +1,6 @@
 /** Primitivos de gráfico do app: SVG/HTML próprio, sem biblioteca, cores só por token. */
 export { BarList, type BarItem } from "./BarList";
+export { ChartTable, type ChartTableProps } from "./ChartTable";
 export { CHART_COLORS, TONE_CLASS, type ChartTone } from "./colors";
 export { ColumnBars, type ColumnBarsProps, type ColumnItem } from "./ColumnBars";
 export { DayProgressChart, type DayProgressChartProps } from "./DayProgressChart";

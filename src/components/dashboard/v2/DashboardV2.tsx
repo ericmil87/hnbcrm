@@ -29,7 +29,7 @@ export interface DashboardV2Props {
   organizationId: Id<"organizations">;
   memberId: Id<"teamMembers">;
   canSeeTeam: boolean;
-  /** Módulo Relatórios ligado: libera "Mês". */
+  /** Módulo Relatórios ligado: libera "Hoje" e "Este mês". */
   reportsOn: boolean;
 }
 
@@ -91,7 +91,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   );
   const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
 
-  const range = periodRange(periodKey, now, account.timeZone);
+  const range = { ...periodRange(periodKey, now, account.timeZone), preset: periodKey };
   const page = layout.saved?.pages[0];
 
   const editing = layout.saved ?? lastSaved;
@@ -101,7 +101,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
         <DashboardCustomizer
           layout={editing}
           page={editing.pages[0]}
-          card={{ organizationId, memberId, labels: account.labels, period: range, filters: NO_FILTERS }}
+          card={{ organizationId, memberId, canSeeTeam, labels: account.labels, period: range, filters: NO_FILTERS }}
           shown={items}
           people={count ?? Infinity}
           reportsOn={reportsOn}

@@ -3,10 +3,12 @@ import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { LAYOUT_TEMPLATES, TEMPLATE_SEGMENTS } from "../../convex/lib/widgetCatalog";
 import {
   meetsRequirements,
+  missingRequirement,
   pageTitle,
   reportsNavVisible,
   reportsScreen,
   requestedPage,
+  shopOn,
   shownItems,
   type AccountFacts,
 } from "./reportsScreen";
@@ -15,7 +17,7 @@ const access = (over: Partial<ReportsAccessResult> = {}) =>
   ({ enabled: true, access: "team", canSeeTeam: true, reports: "on", memberId: "m1", ...over }) as ReportsAccessResult;
 
 const simple: AccountFacts = {
-  modules: { units: false, departments: false, attribution: false, scheduling: false },
+  modules: { units: false, departments: false, attribution: false, scheduling: false, catalog: false },
   ai: false,
   members: 1,
   sources: 0,
@@ -95,6 +97,45 @@ describe("cartões que cabem na conta", () => {
     // Sem valor anotado o cartão aparece como convite.
     expect(meetsRequirements("sales_value", simple)).toBe(true);
     expect(meetsRequirements("monthly_goal", simple)).toBe(false);
+  });
+
+  it("agenda de hoje: módulo e permissão; compromissos do calendário: só a permissão", () => {
+    const can: AccountFacts["can"] = (category, level) => category === "agenda" && level === "view_own";
+    const scheduling = { ...simple, modules: { ...simple.modules, scheduling: true } };
+    expect(meetsRequirements("agenda_today", { ...simple, can })).toBe(false);
+    expect(meetsRequirements("agenda_today", { ...scheduling, can })).toBe(true);
+    expect(meetsRequirements("agenda_today", { ...scheduling, can: () => false })).toBe(false);
+    expect(meetsRequirements("agenda_upcoming", { ...simple, can })).toBe(true);
+    expect(meetsRequirements("agenda_upcoming", { ...simple, can: () => false })).toBe(false);
+    expect(meetsRequirements("recent_activity", { ...simple, can })).toBe(false);
+    // O motivo na galeria: a permissão que falta aqui não é a de relatórios.
+    expect(missingRequirement("recent_activity", { ...simple, can })).toBe("own_permission");
+    expect(missingRequirement("agenda_today", { ...simple, can })).toBe("scheduling");
+  });
+
+  it("tarefas: sem ler tarefas (tasks: none) os três cartões não entram, com o motivo de acesso", () => {
+    const team = { ...simple, members: 3 };
+    const noTasks = (category: string) => category !== "tasks";
+    for (const id of ["tasks_mine", "tasks_team", "tasks_period"] as const) {
+      expect(meetsRequirements(id, { ...team, can: () => true }), id).toBe(true);
+      expect(meetsRequirements(id, { ...team, can: noTasks }), id).toBe(false);
+      expect(missingRequirement(id, { ...team, can: noTasks }), id).toBe("own_permission");
+    }
+    // Com a permissão e uma pessoa só, o motivo da equipe continua o das pessoas.
+    expect(missingRequirement("tasks_team", { ...simple, members: 1, can: () => true })).toBe("members");
+  });
+
+  it("vendas do catálogo: módulo, extensão Loja e permissão de relatórios", () => {
+    const on = { ...simple, modules: { ...simple.modules, catalog: true }, shop: true, can: () => true };
+    expect(meetsRequirements("catalog_sales", on)).toBe(true);
+    expect(meetsRequirements("catalog_sales", { ...on, modules: simple.modules })).toBe(false);
+    expect(meetsRequirements("catalog_sales", { ...on, shop: false })).toBe(false);
+    expect(meetsRequirements("catalog_sales", { ...on, can: () => false })).toBe(false);
+    // Sem escolha gravada: ligada só em quem já tinha o catálogo antes de a liberação existir.
+    expect(shopOn({})).toBe(true);
+    expect(shopOn({ catalog: { released: true } })).toBe(false);
+    expect(shopOn({ catalog: { released: true, extensions: { shop: true } } })).toBe(true);
+    expect(shopOn({ catalog: { extensions: { shop: false } } })).toBe(false);
   });
 });
 

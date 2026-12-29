@@ -2,7 +2,7 @@
  * Leituras dos cartões de Relatórios. Cartões com a mesma consulta fazem uma leitura só, por isso todos
  * passam por estes hooks, com os mesmos argumentos.
  *
- * De onde sai cada número: medidas de lead por `reports.getLeadSplit`; o resto (conversas, unidade,
+ * De onde sai cada número: medidas de lead por `reports.getLeadSplit` (pedidas em lote, `reports.getLeadSplits`); o resto (conversas, unidade,
  * departamento, anúncio, motivo) pela mesma `centralAnalytics.getCentralDashboard` da tela de antes.
  * Com filtro de unidade, que a divisão não aceita, as medidas de lead também saem da Central.
  *
@@ -16,6 +16,7 @@ import { localDayHour, safeMetricsTimezone } from "../../../../convex/lib/metric
 import type { OrgModules } from "@/hooks/useOrgModules";
 import { useCardData, useCardQuery, type CardQueryResult } from "@/components/cards/CardDataProvider";
 import type { CardFilters, CardProps, CardStatus } from "@/components/cards/registry";
+import { isLeadMetric, loadLeadSplit } from "@/lib/leadSplitBatch";
 import { isPermissionError } from "@/lib/reportsScreen";
 import { measurementOf, sameCurrency, samePointInPrevious, type ComparePoint } from "@/lib/reportCompare";
 import { mainCurrency, totalIn, type MoneyTotal } from "@/lib/reportNumbers";
@@ -119,6 +120,7 @@ export function useLeadSplit(
   { range = period, fieldKey, asOf, when = true }: { range?: DayRange; fieldKey?: string; asOf?: number; when?: boolean } = {}
 ) {
   const { now } = useCardData();
+  // Em lote com os outros recortes pedidos agora (`lib/leadSplitBatch.ts`): os leads do período são lidos uma vez.
   return useCardQuery(
     api.reports.getLeadSplit,
     when
@@ -133,13 +135,12 @@ export function useLeadSplit(
           ...(asOf === undefined ? {} : { asOf }),
           ...leadFilters(filters),
         }
-      : "skip"
+      : "skip",
+    { load: loadLeadSplit }
   );
 }
 
-const LEAD_METRICS: readonly CardMetric[] = ["new_leads", "sales", "sales_value", "sales_conversion", "lost_leads"];
-/** Conta leads (e não os contadores diários da conta). */
-export const isLeadMetric = (metric: CardMetric) => LEAD_METRICS.includes(metric);
+export { isLeadMetric };
 
 /** Número de um período fechado contra outro fechado, ou o anterior inteiro contra um que ainda corre. */
 const wholePoint = (account: Account | undefined): ComparePoint => (account?.running ? "whole" : "closed");

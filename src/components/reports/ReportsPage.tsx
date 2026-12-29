@@ -26,7 +26,8 @@ import { periodWrites, readPeriod, resolveChoice, type PeriodChoice } from "@/li
 import { cardIdentity, type CreatedCard, type LayoutItem } from "@/lib/layoutDraft";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { dismissConversionNote, isConversionNoteDismissed, wantsCohortNote } from "@/lib/reportsPrefs";
-import { pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
+import { missingRequirement, pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
+import { widgetNeedsTeamAccess } from "../../../convex/lib/widgetCatalog";
 import { writeParams } from "@/lib/searchParamState";
 import { VOCAB } from "@/lib/vocab";
 import { selectFields, type FieldDef } from "./cards/data";
@@ -266,11 +267,12 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             targets={manages && page.kind !== "member" ? ["mine", "team"] : ["mine"]}
             // Quem monta uma página da conta monta para todos; salva só para si, os outros a veriam vazia.
             initialTarget={manages && page.kind === "org" && page.source === "org" ? "team" : "mine"}
-            card={{ organizationId, period, filters: cardFilters, labels }}
+            card={{ organizationId, period, filters: cardFilters, labels, canSeeTeam, viewerId: memberId as Id<"teamMembers"> }}
             live={new Set(active.items.map(cardIdentity))}
             applies={applies}
             segment={layout.template?.segment}
             offers={(widgetId, team) => applies({ key: widgetId, widgetId, size: "M" }, team)}
+            blockedBy={(widgetId, team) => (!team && widgetNeedsTeamAccess(widgetId) ? "team_only" : missingRequirement(widgetId, facts))}
             create={{
               account: { ai: facts.ai, sources: facts.sources, fields },
               pages: pages.map(({ page: p, id }) => ({ id, label: pageTitle(p), items: p.items as LayoutItem[] })),
@@ -324,6 +326,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
         onRefresh={refresh}
         onPrint={() => window.print()}
         onDownload={canDownload ? download : undefined}
+        downloadBlocked={canDownload ? undefined : sorted.every((s) => s && !s.loading) ? "empty" : "loading"}
         showConversionNote={cohortNote && noteOpen && hasOutcome}
         onDismissNote={() => {
           dismissConversionNote(memberId);
@@ -338,6 +341,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             organizationId={organizationId}
             items={active.items}
             canSeeTeam={canSeeTeam}
+            viewerId={memberId as Id<"teamMembers">}
             period={period}
             filters={cardFilters}
             labels={labels}

@@ -12,6 +12,7 @@
  *    projectToolResult() antes de devolvê-lo ao modelo;
  *  - `parameters` não pode conter campos de escopo injetados pelo runtime.
  */
+import type { LostReasonKey } from "./lostReasons";
 import type { PermissionCategory } from "./permissions";
 import { SCHED_ATTENDANT_TOOLS } from "./schedAttendantTools";
 import { SCHED_COPILOT_READ_TOOLS, SCHED_COPILOT_WRITE_TOOLS } from "./schedCopilotTools";
@@ -1452,4 +1453,49 @@ export function projectToolResult(
 
 export function toolSpecByName(name: string): AgentToolSpec | undefined {
   return ALL_AGENT_TOOLS.find((t) => t.name === name);
+}
+
+/** Textos do motivo de perda quando a chave é oferecida, por tool. Sem a chave, os do registro ficam como estão. */
+const LOSS_KEY_TEXTS: Record<string, { from: string; to: string; reason: string }> = {
+  moveThisLead: {
+    from: "o campo reason é obrigatório.",
+    to: "informe o motivo: reason, lossReasonKey ou, melhor, os dois.",
+    reason:
+      "Motivo curto do fechamento (até 200 caracteres). Em estágio de perda, OBRIGATÓRIO se não houver lossReasonKey (ex.: 'achou caro', 'comprou com outro'); opcional nos demais. Nunca inclua telefone, link ou documento.",
+  },
+  moveLead: {
+    from: "o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
+    to: "informe o motivo: reason, lossReasonKey ou, melhor, os dois (pergunte ao usuário se ele não disse).",
+    reason: "Motivo curto do ganho/perda (em estágio de perda, obrigatório se não houver lossReasonKey)",
+  },
+};
+
+/**
+ * `lossReasonKey` nas tools que fecham lead (atendente e Copiloto), só para a conta com `REPORTS_V2` ligada
+ * (`reportsAccess.lossReasonsOffered`): sem `keys`, a MESMA lista, e o corpo da requisição ao modelo não muda.
+ * O executor aceita a chave de qualquer jeito.
+ */
+export function withLossReasonKey(tools: AgentToolSpec[], keys: readonly LostReasonKey[] | undefined): AgentToolSpec[] {
+  if (!keys) return tools;
+  return tools.map((tool) => {
+    const texts = LOSS_KEY_TEXTS[tool.name];
+    if (!texts) return tool;
+    const properties = tool.parameters.properties as Record<string, unknown>;
+    return {
+      ...tool,
+      description: tool.description.replace(texts.from, texts.to),
+      parameters: {
+        ...tool.parameters,
+        properties: {
+          ...properties,
+          reason: { type: "string", description: texts.reason },
+          lossReasonKey: {
+            type: "string",
+            enum: [...keys],
+            description: `Chave do motivo de perda (só em estágio de perda; agrupa o relatório). Use a que melhor descreve: ${keys.join(", ")}. Nenhuma serve: other, com o detalhe em reason.`,
+          },
+        },
+      },
+    };
+  });
 }

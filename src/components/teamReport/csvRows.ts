@@ -1,14 +1,16 @@
+import { notMeasured } from "@/lib/notMeasured";
 import { t } from "@lingui/core/macro";
 import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import type { CsvCell } from "@/lib/csv";
+import { byCount, groupLabel } from "@/components/reports/cards/labels";
 import { formatDateTime } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
+import { shownFields, type MemberFields } from "@/lib/memberFields";
 import { firstReplyMeasured, sheetMedian, type LeadItem, type ListBucket, type MemberSnapshot, type TaskItem } from "@/lib/teamSnapshotView";
 import {
   cohortText,
   conversionText,
   conversionRatio,
-  messagesTotal,
   periodComparison,
   rangeText,
   shownMeanMs,
@@ -17,7 +19,7 @@ import {
   weekReceived,
   type MemberPeriodResult,
   type PeriodCounts,
-  type PeriodMedian,
+  type ComparisonMedian,
   type PeriodSource,
 } from "@/lib/teamPeriodView";
 import { bucketTitle, overdueText } from "./copy";
@@ -74,10 +76,10 @@ export function memberSheetRows(args: {
     ...member.openValue.map(({ currency, total }): CsvCell[] => [t`Valor em aberto (${currency})`, total]),
     ...(measured
       ? [line("waiting", member.waiting.count, median?.waiting), line("waiting_old", member.waiting.olderThanWindow, undefined)]
-      : [[bucketTitle("waiting", labels), t`não medido`]]),
+      : [[bucketTitle("waiting", labels), notMeasured()]]),
     firstReplyMeasured(snapshot)
       ? line("no_first_reply", member.noFirstReply, median?.noFirstReply)
-      : [bucketTitle("no_first_reply", labels), t`não medido`],
+      : [bucketTitle("no_first_reply", labels), notMeasured()],
     line("stalled", member.stalled, median?.stalled),
     line("no_contact", member.noContact, median?.noContact),
     line("tasks", member.overdueTasksTruncated ? overdueText(member) : member.overdueTasks, median?.overdueTasks),
@@ -97,6 +99,16 @@ export function memberSheetRows(args: {
       ...gaps,
     ]),
   ];
+}
+
+/** "Pelos seus campos": os campos que a tela mostra, com todas as opções. Vazio quando a tela não tem o cartão. */
+export function memberFieldRows({ data, chosen, labels }: { data: MemberFields; chosen: readonly string[] | null; labels: ResolvedLabels }): CsvCell[][] {
+  if (!data.total) return [];
+  return shownFields(data, chosen).flatMap((field): CsvCell[][] => [
+    [],
+    [field.name, t`Em atendimento`],
+    ...[...field.groups].sort(byCount).map((g): CsvCell[] => [groupLabel(g, "custom_field", labels), g.count]),
+  ]);
 }
 
 /** Da foto de agora ou do período: as duas listas têm estes campos. */
@@ -147,7 +159,7 @@ export function memberPeriodRows({
   labels,
 }: {
   result: MemberPeriodResult;
-  median: PeriodMedian | null;
+  median: ComparisonMedian | null;
   medianTruncated?: boolean;
   labels: ResolvedLabels;
 }): CsvCell[][] {
@@ -163,7 +175,7 @@ export function memberPeriodRows({
     const old = before[source];
     return [
       title,
-      state[source].measured ? read(member) : t`não medido`,
+      state[source].measured ? read(member) : notMeasured(),
       ...(previous ? [old && read(old)] : []),
       ...(median ? [state[source].measured ? (team ?? null) : null] : []),
     ];
@@ -205,21 +217,18 @@ export function memberPeriodRows({
       : [
           [
             t`Conversão`,
-            received.measured ? conversion(member.cohort) : t`não medido`,
+            received.measured ? conversion(member.cohort) : notMeasured(),
             ...(previous ? [cohortBefore && conversion(cohortBefore)] : []),
             ...(median ? [null] : []),
           ],
         ]),
-    line("metrics", t`Mensagens enviadas`, messagesTotal, median?.messages),
-    line("metrics", t`Mensagens pelo HNBCRM`, (c) => c.messages.app),
-    line("metrics", t`Mensagens pelo aparelho`, (c) => c.messages.device),
     line("metrics", capitalizeLabel(labels.deal.many), (c) => c.won, median?.won),
     line("metrics", lostTitle(labels), (c) => c.lost),
     ...currencies.map((currency) =>
       line("metrics", t`Valor fechado (${currency})`, (c) => c.wonValue.find((v) => v.currency === currency)?.total ?? 0)
     ),
     ...(received.measured && weeks.length > 1
-      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), weekReceived(w, result.measuredSince) ?? t`não medido`])]
+      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), weekReceived(w, result.measuredSince) ?? notMeasured()])]
       : []),
     ...(loss.reasons.length + loss.others + loss.noReason > 0
       ? [

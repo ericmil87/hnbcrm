@@ -10,7 +10,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
-import { ReportsPageProvider } from "../reportsContext";
+import { ReportsPageProvider, type ReportsPageValue } from "../reportsContext";
 import type { LeadSplit } from "./data";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
@@ -32,6 +32,7 @@ interface Options {
   compare?: boolean;
   size?: CardSize;
   personHref?: (id: string) => string | undefined;
+  putSheet?: ReportsPageValue["putSheet"];
 }
 
 /** Texto do "i". */
@@ -46,10 +47,10 @@ const OLD_SERVER: FakeAccount = { ...REAL_ESTATE, measuredSince: undefined };
 const YESTERDAY = { from: "2026-11-27", to: "2026-12-26" };
 
 /** O cartão de verdade (registro, moldura, leitura compartilhada), com o servidor de mentira. */
-function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined }: Options = {}) {
+function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined, putSheet = () => {} }: Options = {}) {
   const client = fakeClient(account, over);
   renderWithRouter(
-    <ReportsPageProvider value={{ compare, putSheet: () => {}, personHref }}>
+    <ReportsPageProvider value={{ compare, putSheet, personHref }}>
       <CardDataProvider client={client}>
         <CardGrid
           organizationId={ORG as Id<"organizations">}
@@ -299,9 +300,48 @@ describe("demais cartões", () => {
 
   it("funil de agora: mostra as etapas e troca para quem entrou no período", async () => {
     show("funnel_now", REAL_ESTATE);
-    expect(await cardText()).toContain("214 leads em aberto em Vendas");
+    const text = await cardText();
+    // A conta inteira no cabeçalho, o valor de cada etapa ao lado dela e só o funil escolhido nas barras.
+    expect(text).toContain("223 leads ativos");
+    expect(text).toMatch(/R\$ 4,2 milhões em aberto/);
+    expect(text).toMatch(/PropostaR\$ 2,1 milhões21/);
+    expect(screen.getByRole("link", { name: /223 leads ativos/ })).toHaveAttribute("href", `/app/equipe/all/lista?balde=open&em=${NOW}`);
+    expect(screen.getByRole("link", { name: "Proposta" })).toHaveAttribute("href", `/app/equipe/all/lista?balde=stage&etapa=b1e3&em=${NOW}`);
     fireEvent.click(screen.getByRole("radio", { name: "Entraram no período" }));
     expect(await screen.findByText(/do período, pela etapa em que estão agora/)).toBeInTheDocument();
+  });
+});
+
+describe("funil agora", () => {
+  it("com um funil filtrado, conta só ele e não abre a lista da conta toda", async () => {
+    show("funnel_now", REAL_ESTATE, { filters: { boardId: "b2" as Id<"boards"> } });
+    const text = await cardText();
+    expect(text).toContain("9 leads ativos");
+    expect(text).toContain("sem valor anotado");
+    expect(text).not.toContain("R$ 0");
+    expect(screen.queryByRole("link", { name: /leads ativos/ })).not.toBeInTheDocument();
+  });
+
+  it("leitura cortada: o número leva + e o cartão avisa", async () => {
+    show("funnel_now", { ...REAL_ESTATE, truncated: true });
+    const text = await cardText();
+    expect(text).toContain("223+ leads ativos");
+    expect(text).toContain("contam só uma parte");
+  });
+
+  it.each([
+    ["pessoa", member],
+    ["origem", { sourceId: "s0" as Id<"leadSources"> }],
+    ["número", { channelConfigId: "n0" as Id<"channelConfigs"> }],
+    ["funil", board],
+  ])("quem entrou, com filtro de %s: avisa, deixa voltar e não trava a planilha", async (_, filters) => {
+    const putSheet = vi.fn();
+    show("funnel_now", REAL_ESTATE, { filters, putSheet });
+    await cardText();
+    fireEvent.click(screen.getByRole("radio", { name: "Entraram no período" }));
+    expect(await cardText()).toMatch(BLOCKED);
+    expect(screen.getByRole("radio", { name: "Agora" })).toBeInTheDocument();
+    expect(putSheet.mock.calls.filter(([, sheet]) => sheet).at(-1)?.[1]).toMatchObject({ loading: false });
   });
 });
 
@@ -499,7 +539,7 @@ describe("medição parcial", () => {
   it("nunca medido não é zero", async () => {
     show("waiting_time", since(null));
     const text = await cardText();
-    expect(text).toContain("Ainda não havia medição neste período.");
+    expect(text).toContain("Não medido nestas datas");
     expect(text).not.toContain("0");
   });
 
@@ -660,6 +700,17 @@ describe("o ponto da comparação", () => {
     const text = await cardText();
     expect(text).toContain("ontem, o dia todo: 171");
     expect(text).not.toMatch(/subiu|caiu/);
+  });
+});
+
+describe("ver em tabela", () => {
+  it.each(["daily_movement", "daily_sales_value"] as const)("%s mostra o valor de cada dia sem precisar de ponteiro", async (id) => {
+    show(id, REAL_ESTATE);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver em tabela" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("rowheader");
+    expect(rows).toHaveLength(30);
+    expect(rows[0].textContent).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(screen.getByRole("button", { name: "Ver gráfico" })).toBeInTheDocument();
   });
 });
 

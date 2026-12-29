@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConvexProvider } from "convex/react";
 import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +78,9 @@ describe("cartões por papel", () => {
     await region("Meu mês");
     await settled();
     expect(names().filter((n) => n.startsWith("team:getTeam"))).toEqual([]);
+    expect(names()).toContain("taskReports:getMine");
+    expect(names()).not.toContain("taskReports:getTeam");
+    expect(screen.getByRole("region", { name: "Minhas tarefas" })).toBeInTheDocument();
     expect(screen.queryByText("Otávio Brandão")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Precisa de você" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Responder: Jonas Freitas" })).toHaveAttribute("href", expect.stringContaining("conversation=c-0"));
@@ -96,24 +99,125 @@ describe("cartões por papel", () => {
   });
 });
 
+describe("cartões que vieram do Painel antigo", () => {
+  const modules = (on: object) => ({ units: false, departments: false, attribution: false, scheduling: false, catalog: false, ...on });
+
+  it("gestão: funil com valor na mesma leitura da foto, sem o módulo Relatórios", async () => {
+    const { names } = open({ account: REAL_ESTATE_12 });
+    const card = await region("Funil agora");
+    expect(await within(card).findByRole("link", { name: /leads ativos/ })).toHaveAttribute("href", expect.stringContaining("/app/equipe/all/lista?balde=open"));
+    expect(card).toHaveTextContent(/R\$.+em aberto/);
+    expect(within(card).queryByRole("radio")).not.toBeInTheDocument();
+    await settled();
+    expect(names().filter((n) => n === "team:getTeamSnapshot")).toHaveLength(1);
+    expect(names()).not.toContain("dashboard:getPipelineOverview");
+  });
+
+  it("atendente que põe o funil no Painel vê só a própria carteira", async () => {
+    const items = [{ key: "funnel_now", widgetId: "funnel_now", size: "M" }];
+    const { names } = open({ account: REAL_ESTATE_12, self: 0 }, { over: { "dashboardLayouts:get": { surface: "painel", canSeeTeam: false, pages: [{ kind: "builtin", items }] } } });
+    const card = await region("Funil agora");
+    expect(await within(card).findByRole("link", { name: /leads ativos/ })).toHaveAttribute("href", expect.stringContaining("/app/equipe/m0/lista?balde=open"));
+    expect(names()).not.toContain("team:getTeamSnapshot");
+  });
+
+  it("agenda de hoje só com o módulo, nos dois papéis; sem ele nada é lido", async () => {
+    for (const viewer of [{ account: CLINIC }, { account: CLINIC, self: 0 }]) {
+      const on = open(viewer, { over: { "orgModules:getOrgModules": modules({ scheduling: true }) } });
+      expect(await within(await region("Agenda de hoje")).findByText("Nenhum horário marcado para hoje")).toBeInTheDocument();
+      expect(await region("Próximos compromissos")).toBeInTheDocument();
+      on.unmount();
+      const off = open(viewer);
+      await region("Próximos compromissos");
+      await settled();
+      expect(screen.queryByRole("region", { name: "Agenda de hoje" })).not.toBeInTheDocument();
+      expect(off.names().filter((n) => n.startsWith("scheduling:"))).toEqual([]);
+      off.unmount();
+    }
+  });
+
+  it("agenda de hoje: na virada da hora o dia lido fica na tela até a leitura nova chegar", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      vi.setSystemTime(Date.parse("2026-06-02T14:58:00Z"));
+      const answer: Record<string, unknown> = {
+        "orgModules:getOrgModules": modules({ scheduling: true }),
+        "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", items: [{ key: "agenda_today", widgetId: "agenda_today", size: "M" }] }] },
+      };
+      const { reads } = open({ account: CLINIC }, { over: answer });
+      const days = () => new Set(reads.filter((r) => r.name === "scheduling:listTodayAppointments").map((r) => r.args.fromTime)).size;
+      const empty = "Nenhum horário marcado para hoje";
+      expect(await within(await region("Agenda de hoje")).findByText(empty)).toBeInTheDocument();
+      // A leitura da hora nova não responde.
+      answer["scheduling:listTodayAppointments"] = undefined;
+      act(() => void vi.advanceTimersByTime(3 * 60_000));
+      await waitFor(() => expect(days()).toBe(2));
+      expect(screen.getByRole("region", { name: "Agenda de hoje" })).not.toHaveAttribute("aria-busy");
+      expect(screen.getByText(empty)).toBeInTheDocument();
+      // Se a da hora seguinte falha, o erro aparece.
+      answer["scheduling:listTodayAppointments"] = new Error("x");
+      act(() => void vi.advanceTimersByTime(60 * 60_000));
+      expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+      expect(screen.queryByText(empty)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("vendas do catálogo: só com o módulo, e a clínica lê as palavras dela", async () => {
+    const summary = { currency: "BRL", soldCents: 50_000, soldCount: 2, partial: false };
+    const on = open({ account: CLINIC }, { over: { "orgModules:getOrgModules": modules({ catalog: true }), "catalogOrders:getSalesSummary": summary } });
+    const card = await region(/pelo catálogo$/);
+    expect(await within(card).findByText("2 pedidos fechados")).toBeInTheDocument();
+    expect(card.textContent).not.toMatch(/venda/i);
+    on.unmount();
+    const off = open({ account: CLINIC });
+    await region("Precisa de você");
+    await settled();
+    expect(screen.queryByRole("region", { name: /pelo catálogo$/ })).not.toBeInTheDocument();
+    expect(off.names()).not.toContain("catalogOrders:getSalesSummary");
+  });
+
+  it("período Hoje: só com o módulo Relatórios, e lê um dia", async () => {
+    const { reads } = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
+    // O seletor muda de trecho quando chegam os cartões de equipe: antes disso o clique cairia no que já saiu.
+    await region("Quanto tempo a equipe leva");
+    await settled();
+    fireEvent.click(screen.getByRole("radio", { name: "Hoje" }));
+    expect(await screen.findByText(/^Só hoje, /)).toBeInTheDocument();
+    await waitFor(() => expect(reads.some((r) => r.name === "team:getTeamPeriod" && r.args.fromDay === r.args.toDay)).toBe(true));
+  });
+
+  it("ações rápidas são links do cabeçalho", async () => {
+    open({ account: REAL_ESTATE_12 });
+    await region("Precisa de você");
+    const links = within(await screen.findByRole("navigation", { name: "Ações rápidas", hidden: true })).getAllByRole("link", { hidden: true });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/app/pipeline", "/app/entrada", "/app/repasses", "/app/equipe"]);
+  });
+});
+
 describe("aba escondida não lê", () => {
   it("gestão no celular: cada aba lê só o que é dela, e só ao abrir", async () => {
     onPhone();
     const { names } = open({ account: REAL_ESTATE_12 });
     await region("Precisa de você");
     await settled();
-    expect(new Set(names())).toEqual(new Set(["team:getTeamSnapshot"]));
+    // "Minhas tarefas" é da primeira aba; a equipe e o período de tarefas, das outras duas.
+    expect(new Set(names())).toEqual(new Set(["team:getTeamSnapshot", "taskReports:getMine"]));
 
     fireEvent.click(screen.getByRole("tab", { name: "Tendências" }));
     await region("Quanto tempo a equipe leva");
     await settled();
     expect(names()).toContain("team:getTeamPeriod");
+    expect(names()).toContain("taskReports:getPeriod");
+    expect(names()).not.toContain("taskReports:getTeam");
     expect(names()).not.toContain("metrics:getToday");
     expect(screen.queryByRole("region", { name: "Precisa de você" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Hoje" }));
     await region("Hoje até agora");
     await waitFor(() => expect(names()).toContain("metrics:getToday"));
+    await waitFor(() => expect(names()).toContain("taskReports:getTeam"));
   });
 
   it("a aba escondida também não relê no Atualizar; na volta, lê", async () => {
@@ -144,6 +248,98 @@ describe("aba escondida não lê", () => {
   });
 });
 
+describe("minhas tarefas", () => {
+  it("concluir pela linha chama a porta de sempre, tira a linha e relê o cartão e o vizinho que conta tarefas atrasadas", async () => {
+    const NOW = Date.now();
+    const item = (id: string, title: string) => ({ taskId: id, title, dueDate: NOW - 3_600_000, priority: "medium", status: "pending", bucket: "overdue" });
+    let left = [item("t1", "Ligar para a Marina"), item("t2", "Enviar a proposta")];
+    const mine = () => ({
+      view: "mine", access: "self", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0",
+      counts: { open: left.length, overdue: left.length, dueToday: 0, noDueDate: 0 }, items: left, truncated: false,
+    });
+    const fake = fakeConvexClient(
+      (name, args) => (name === "taskReports:getMine" ? mine() : dashboardAnswers({ account: REAL_ESTATE_12, self: 0 })(name, args)),
+      (name, args) => {
+        if (name === "tasks:completeTask") left = left.filter((i) => i.taskId !== args.taskId);
+        return null;
+      },
+    );
+    renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m0" as Id<"teamMembers">} canSeeTeam={false} reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const card = await region("Minhas tarefas");
+    const reads = () => fake.reads.filter((r) => r.name === "taskReports:getMine").length;
+    const snapshots = (withMedian: boolean) =>
+      fake.reads.filter((r) => r.name === "team:getMemberSnapshot" && (r.args.withMedian === true) === withMedian).length;
+    await region("Também com você");
+    fireEvent.click(await within(card).findByRole("button", { name: "Concluir: Ligar para a Marina" }, { timeout: 5000 }));
+    await waitFor(() => expect(fake.writes).toEqual([{ name: "tasks:completeTask", args: { taskId: "t1" } }]));
+    const before = [snapshots(true), snapshots(false)];
+    expect(before[0]).toBe(1);
+    await waitFor(() => expect(reads()).toBe(2));
+    // "Também com você" (tarefas atrasadas) relê; as outras leituras da ficha, não.
+    await waitFor(() => expect(snapshots(true)).toBe(2), { timeout: 4000 });
+    await waitFor(() => expect(within(card).queryByText("Ligar para a Marina")).not.toBeInTheDocument());
+    expect(within(card).getByText("Enviar a proposta")).toBeInTheDocument();
+    expect(await within(card).findByRole("link", { name: /1\s*Atrasadas/ })).toHaveAttribute("href", "/app/tarefas?smart=overdue&assignee=m0");
+    expect(snapshots(false)).toBe(before[1]);
+  });
+
+  const managerPanel = async (items: { taskId: string; title: string; bucket: "overdue" | "today" }[]) => {
+    const NOW = Date.now();
+    const mine = {
+      view: "mine", access: "team", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0",
+      counts: { open: items.length, overdue: items.filter((i) => i.bucket === "overdue").length, dueToday: 0, noDueDate: 0 },
+      items: items.map((i) => ({ ...i, dueDate: i.bucket === "overdue" ? NOW - 3_600_000 : NOW + 3_600_000, priority: "medium", status: "pending" })),
+      truncated: false,
+    };
+    const fake = fakeConvexClient(
+      (name, args) => (name === "taskReports:getMine" ? mine : dashboardAnswers({ account: REAL_ESTATE_12 })(name, args)),
+      () => null,
+    );
+    renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m0" as Id<"teamMembers">} canSeeTeam reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const card = await region("Minhas tarefas");
+    await region("Precisa de você");
+    await region("Tarefas da equipe");
+    const count = (name: string) => fake.reads.filter((r) => r.name === name).length;
+    const complete = async (title: string) => fireEvent.click(await within(card).findByRole("button", { name: `Concluir: ${title}` }, { timeout: 5000 }));
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    return { fake, count, complete, pause };
+  };
+
+  it("gestor conclui 3 atrasadas seguidas: uma releitura só de Precisa de você e de Tarefas da equipe", async () => {
+    const titles = ["Ligar para a Marina", "Enviar a proposta", "Confirmar a visita"];
+    const { fake, count, complete, pause } = await managerPanel(titles.map((title, i) => ({ taskId: `t${i}`, title, bucket: "overdue" as const })));
+    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam") };
+    for (const title of titles) await complete(title);
+    await waitFor(() => expect(fake.writes).toHaveLength(3));
+    // Antes da espera, nada dos vizinhos foi relido.
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot);
+    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1), { timeout: 4000 });
+    await pause(400);
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot + 1);
+    expect(count("taskReports:getTeam")).toBe(before.team + 1);
+  }, 15_000);
+
+  it("tarefa que não estava atrasada: relê Tarefas da equipe, não a foto da equipe", async () => {
+    const { fake, count, complete, pause } = await managerPanel([{ taskId: "t1", title: "Enviar a proposta", bucket: "today" }]);
+    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam") };
+    await complete("Enviar a proposta");
+    await waitFor(() => expect(fake.writes).toHaveLength(1));
+    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1), { timeout: 4000 });
+    await pause(400);
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot);
+  }, 15_000);
+});
+
 describe("estados da tela", () => {
   it("uma pessoa: sem equipe e sem nada de período", async () => {
     const { names } = open({ account: SOLO });
@@ -153,6 +349,10 @@ describe("estados da tela", () => {
     expect(screen.queryByText("Equipe no período")).not.toBeInTheDocument();
     expect(names()).not.toContain("team:getTeamPeriod");
     expect(screen.queryByText(/da equipe/)).not.toBeInTheDocument();
+    // Tarefas: a pessoa vê as suas e o período, sem o cartão por pessoa.
+    expect(names()).toContain("taskReports:getMine");
+    expect(names()).not.toContain("taskReports:getTeam");
+    expect(screen.getByText("No período")).toBeInTheDocument();
   });
 
   it("conta nova: atendente vê por onde começar, gestão vê textos que orientam", async () => {
@@ -162,7 +362,7 @@ describe("estados da tela", () => {
     mine.unmount();
     open({ account: EMPTY_ACCOUNT });
     expect(await screen.findByText(/Nada em atendimento agora/, {}, { timeout: 5000 })).toBeInTheDocument();
-    expect((await screen.findAllByText("Ainda não medido nesta conta.")).length).toBe(2);
+    expect((await screen.findAllByText("Não medido")).length).toBe(2);
   });
 
   it("erro num cartão: tentar de novo relê; recusa do servidor não é erro", async () => {
@@ -198,19 +398,19 @@ describe("estados da tela", () => {
   it("Mês: do dia 1 até hoje, só com Relatórios ligado", async () => {
     const plain = open({ account: REAL_ESTATE_12 }, { route: "/app/painel?periodo=mes" });
     await region("Quanto tempo a equipe leva");
-    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Este mês" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
     plain.unmount();
 
     const boss = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
     await region("Quanto tempo a equipe leva");
-    fireEvent.click(screen.getByRole("radio", { name: "Mês" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Este mês" }));
     await waitFor(() => expect(boss.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args.fromDay).toMatch(/-01$/));
     boss.unmount();
 
     const agent = open({ account: REAL_ESTATE_12, self: 0 }, { route: "/app/painel?periodo=mes" });
     await region("Meu mês");
-    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Este mês" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
     const args = agent.reads.find((r) => r.name === "team:getMemberPeriod")?.args;
     expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(29);
@@ -218,7 +418,7 @@ describe("estados da tela", () => {
 
     open({ account: REAL_ESTATE_12, self: 0 }, { reportsOn: true });
     await region("Meu mês");
-    expect(screen.getByRole("radio", { name: "Mês" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Este mês" })).toBeInTheDocument();
   });
 
   it("o período escolhido vai para a URL e para a leitura", async () => {
@@ -228,6 +428,32 @@ describe("estados da tela", () => {
     await waitFor(() => expect(router.state.location.search).toContain("periodo=7"));
     await waitFor(() => {
       const args = reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args;
+      expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(6);
+    });
+  });
+
+  it("o seletor não é remontado quando os cartões de equipe chegam: o clique dado antes vale", async () => {
+    const base = dashboardAnswers({ account: REAL_ESTATE_12 });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // A foto da equipe demora: até lá não se sabe quantas pessoas há e só o cartão de tarefas ocupa o período.
+    const fake = fakeConvexClient((name, args) => (name === "team:getTeamSnapshot" ? gate.then(() => base(name, args)) : base(name, args)));
+    const { router } = renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m50" as Id<"teamMembers">} canSeeTeam reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const selector = await screen.findByRole("radiogroup", { name: "Período" }, { timeout: 5000 });
+    expect(screen.queryByRole("region", { name: "Quanto tempo a equipe leva" })).not.toBeInTheDocument();
+    fireEvent.click(within(selector).getByText("7 dias"));
+    release();
+    await region("Quanto tempo a equipe leva");
+    expect(selector.isConnected).toBe(true);
+    expect(within(selector).getByRole("radio", { name: "7 dias" })).toBeChecked();
+    expect(router.state.location.search).toContain("periodo=7");
+    await waitFor(() => {
+      const args = fake.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args;
       expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(6);
     });
   });
@@ -348,7 +574,7 @@ describe("cartões por pessoa no Painel", () => {
     expect(links[0].getAttribute("href")).toMatch(/^\/app\/equipe\/m0\?/);
     const text = screen.getByRole("region").textContent;
     for (const name of metric ? ["Olga Prado", "Número compartilhado", "Sem corretor"] : ["Robô Lia", "Sem corretor"]) expect(text).toContain(name);
-    const ids = screen.getAllByRole("link").map((l) => /^\/app\/equipe\/([^?]+)/.exec(l.getAttribute("href") ?? "")?.[1]);
+    const ids = within(screen.getByRole("region")).getAllByRole("link").map((l) => /^\/app\/equipe\/([^?]+)/.exec(l.getAttribute("href") ?? "")?.[1]);
     expect(ids.length).toBeGreaterThan(1);
     for (const id of ids) expect(id).toMatch(/^m\d$/);
   });

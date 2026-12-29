@@ -1406,19 +1406,22 @@ Get pipeline analytics and summary statistics for the organization.
 The same numbers, in the same structure, as the Team screens of the app.
 
 **Query params:**
-- \`view\`: \`now\` (default, snapshot of this moment) or \`period\`
-- \`from\`, \`to\`: \`YYYY-MM-DD\`, local days of the organization, inclusive; required with \`view=period\`, refused with \`view=now\`; at most 92 days
-- \`memberId\` (optional): one person instead of the team
+- \`view\`: \`now\` (default, snapshot of this moment), \`period\`, \`tasks\` (open tasks right now) or \`tasks_period\` (tasks created and completed in a period)
+- \`from\`, \`to\`: \`YYYY-MM-DD\`, local days of the organization, inclusive; required with \`view=period\` and \`view=tasks_period\`, refused with the others; at most 92 days
+- \`memberId\` (optional): one person instead of the team (only with \`now\` and \`period\`)
 
-**Access** is that of the key's member: managers (admin or manager role with \`reports: view\`) read the team and any person; everyone else reads only their own (pass their own \`memberId\`, see \`GET /me\`); an AI member's key needs \`reports: full\`.
+**Access** is that of the key's member: managers (admin or manager role with \`reports: view\`) read the team and any person; everyone else reads only their own (pass their own \`memberId\`, see \`GET /me\`); a key that acts as an agent (an AI member's key, or a person's key created with \`actsAs: agent\`) needs \`reports: full\` on the key itself to read the team or another person. With \`reports: view\`, a person's agent key reads only that person's own numbers and an AI member's key gets 403.
 
 **Response:**
 - \`view=now\`: \`{ access, now, activePeople, rows, totals, needsYou, median, stages, truncated, waitingMeasured, noFirstReplyMeasured }\`; with \`memberId\`: \`{ access, now, isSelf, member, median, stages, truncated, ... }\`
 - \`view=period\`: \`{ access, now, current, previous: null, measuredSince }\`; \`current\` has \`rows\` and \`totals\` (team) or \`member\`, \`weeks\` and \`loss\` (one person)
 
-Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned, with one exception: a hand-written loss reason (\`loss.reasons[].text\`, up to 120 characters) comes in full to managers whose key also reads leads (\`leads: view_own\` or higher) and may contain whatever the team typed; otherwise it counts in \`loss.others\`. \`waitingMeasured: false\` / \`noFirstReplyMeasured: false\` mean "not measured", not zero. \`truncated\` flags tell when a number was cut.
+- \`view=tasks\` (the key also needs \`tasks: view_own\`): for managers \`{ view: "team", access, now, today, rows, unassigned, totals, median, truncated }\`, one row per person AND per AI agent (\`type: "human" | "ai"\`, \`removed\` for someone who left and still holds open tasks) with \`open\`, \`overdue\`, \`dueToday\` and \`noDueDate\`, in alphabetical order; everyone else gets their own \`{ view: "mine", today, timeZone, memberId, counts, items, truncated }\` (\`items\`: up to 5 overdue, 5 due later today and 5 upcoming). A task with two assignees counts in both rows and once in \`totals\`. \`dueToday\` is the organization's local day at any hour, so a task due earlier today is in \`overdue\` and in \`dueToday\`. For the overdue tasks themselves, with assignee, use \`GET /tasks/overdue\`
+- \`view=tasks_period\` (also \`tasks: view_own\`): \`{ view: "period", access, fromDay, toDay, days: [{ day, created, completed }], created, completed, onTime, late, noDueDate, medianMs, byKind, truncated }\`. \`onTime\`/\`late\` compare the completion with the due date the task has now; \`medianMs\` (creation to completion) is \`null\` under 5 completed tasks; \`byKind\` splits completed tasks by the main assignee (\`human\`, \`ai\`, \`unassigned\`; the task does not record who completed it) and is \`null\` for non-managers, who get only the tasks they are assigned to. Deleted tasks are not counted
 
-**Errors:** **400** invalid \`view\`, dates or period over 92 days; **403** team or another person's report without permission, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization (an AI agent has no sheet). Do not retry a 403.
+Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned, with one exception: a hand-written loss reason (\`loss.reasons[].text\`, up to 120 characters) comes in full to managers whose key also reads leads (\`leads: view_own\` or higher) and may contain whatever the team typed; otherwise it counts in \`loss.others\`. Every \`now\` and \`period\` response has \`notMeasured\`, the list of fields that were not measured (for example \`["received", "cohort"]\`): ignore their value even when it is 0, and say "not measured", never zero. In \`view=period\`, measuring starts on \`measuredSince\` (\`assignments\`: received and conversion; \`assignmentsLive\`: time to first reply, left without reply and still waiting; \`metrics\`: messages, reply time, won and lost). Before that day, or when it is \`null\`, the number is not measured; when the period starts before it, the number only counts from that day on. \`truncated\` flags tell when a number was cut.
+
+**Errors:** **400** invalid \`view\`, dates or period over 92 days, or \`memberId\` with a tasks view; **403** team or another person's report without permission, a tasks view without \`tasks: view_own\`, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization (an AI agent has no sheet). Do not retry a 403.
 
 ### Search Endpoint
 
@@ -1639,6 +1642,9 @@ Delete a lead.
 Move a lead to a different pipeline stage.
 - **leadId** (string, required): The lead ID
 - **stageId** (string, required): Target stage ID
+- **closedReason** (string, optional): Short reason when the target is a won/lost stage (recommended for lost)
+- **lossReasonKey** (string, optional): Loss reason key, stored only on lost stages; one of price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other
+- **finalValue** (number, optional): Final deal value when closing (overwrites the lead value)
 
 #### crm_assign_lead
 Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
@@ -1793,9 +1799,10 @@ Get pipeline analytics and summary statistics.
 
 #### crm_get_team_report
 Team numbers as on the Team screens (\`GET /reports/team\`). Returns no phone, e-mail or message content, except hand-written loss reasons (up to 120 characters, managers with lead read access only), which may contain whatever the team typed.
-- **view** (string, optional): now (default) or period
-- **from**, **to** (string): YYYY-MM-DD, required with view=period, up to 92 days
-- **memberId** (string, optional): one person; required to read your own when you are not a manager
+- **view** (string, optional): now (default), period, tasks (open, overdue and due-today tasks per person and per AI agent, plus unassigned; your own tasks when you are not a manager) or tasks_period (created and completed per day, on time vs late, median time to complete)
+- **from**, **to** (string): YYYY-MM-DD, required with view=period and view=tasks_period, up to 92 days
+- **memberId** (string, optional): one person; required to read your own when you are not a manager; not accepted by the tasks views
+- A key that acts as an agent needs \`reports: full\` to read the team or someone else (tasks views included). Fields listed in \`notMeasured\` were not measured: never report them as zero.
 
 ### Activities
 

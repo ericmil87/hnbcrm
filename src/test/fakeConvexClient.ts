@@ -1,5 +1,6 @@
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName, type FunctionReference } from "convex/server";
+import { SPLIT_BATCH, answerSplitBatch } from "./splitBatch";
 
 export type FakeAnswers = (name: string, args: Record<string, unknown>) => unknown;
 
@@ -46,8 +47,12 @@ export function fakeConvexClient(answers: FakeAnswers, onWrite: FakeAnswers = ()
     },
     query(query: FunctionReference<"query">, args: Record<string, unknown> = {}) {
       const name = getFunctionName(query);
-      reads.push({ name, args });
-      const value = answers(name, args);
+      const one = (n: string, a: Record<string, unknown>) => {
+        reads.push({ name: n, args: a });
+        return answers(n, a);
+      };
+      // O lote de Relatórios vira as leituras de cada recorte: os testes contam recortes.
+      const value = name === SPLIT_BATCH ? answerSplitBatch(args, one) : one(name, args);
       if (value === undefined) return new Promise(() => {});
       return value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
     },

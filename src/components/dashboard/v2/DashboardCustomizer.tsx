@@ -8,15 +8,15 @@ import { selectFields } from "@/components/reports/cards/data";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
 import { layerOf, needsReportsModule } from "@/lib/dashboardV2";
-import { cardIdentity, type LayoutItem } from "@/lib/layoutDraft";
+import { cardIdentity, type GalleryBlock, type LayoutItem } from "@/lib/layoutDraft";
 import { seesWholeOrgRole } from "@/lib/memberScopeUi";
-import { shownItems, type AccountFacts } from "@/lib/reportsScreen";
+import { missingRequirement, shownItems, type AccountFacts } from "@/lib/reportsScreen";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import type { WidgetId } from "../../../../convex/lib/widgetCatalog";
+import { widgetNeedsTeamAccess, type WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { layerLabel } from "./DashboardV2View";
-import { useAccountFacts } from "./useAccountFacts";
+import { useAccountFacts, useViewerFacts } from "./useAccountFacts";
 import type { DashboardItem } from "./useDashboardLayout";
 
 /**
@@ -25,6 +25,7 @@ import type { DashboardItem } from "./useDashboardLayout";
  */
 function useAllAccountFacts(organizationId: Id<"organizations">, on: boolean, people: number): { facts?: AccountFacts; scoped: boolean } {
   const args = on ? { organizationId } : "skip";
+  const viewer = useViewerFacts(organizationId);
   const { modules, isLoading } = useOrgModules(on ? organizationId : null);
   const ai = useQuery(api.aiSettings.getAiStatus, args);
   const sources = useQuery(api.leadSources.getLeadSources, args);
@@ -33,7 +34,7 @@ function useAllAccountFacts(organizationId: Id<"organizations">, on: boolean, pe
   return {
     scoped: modules.memberScope,
     // `numbers: 0`: nenhum cartão por número tem leitura ainda, como em Relatórios.
-    facts: { modules, ai: ai.active, members: people, sources: sources.length, numbers: 0, selectField: selectFields(fields).length > 0 },
+    facts: { ...viewer, modules, ai: ai.active, members: people, sources: sources.length, numbers: 0, selectField: selectFields(fields).length > 0 },
   };
 }
 
@@ -65,6 +66,12 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
   // A regra da página: o cartão que a conta não atende fica fora da edição, e no rascunho, que o devolve ao salvar.
   const applies = (item: LayoutItem, canSeeTeam: boolean) =>
     shownItems([{ ...item, hidden: false }], facts ?? { ...savedFacts, members: people }, { canSeeTeam, has: (id) => reportsOn || !needsReportsModule(id) }).length > 0;
+  const blockedBy = (id: WidgetId, canSeeTeam: boolean, forAccount: boolean): GalleryBlock | null => {
+    if (!facts) return null;
+    if (!canSeeTeam && widgetNeedsTeamAccess(id)) return "team_only";
+    if (needsReportsModule(id) && !readsReports(canSeeTeam, forAccount)) return reportsOn ? "permission" : "reports_off";
+    return missingRequirement(id, facts);
+  };
   const savable = layout.canSaveOrgDefaultByRole;
   const targets: CustomizeTarget[] = ["mine", ...(savable?.gestor ? (["gestor"] as const) : []), ...(savable?.atendente ? (["atendente"] as const) : [])];
 
@@ -85,6 +92,7 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
           applies({ key: id, widgetId: id, size: "M" }, canSeeTeam) &&
           (readsReports(canSeeTeam, forAccount) || !needsReportsModule(id)))
       }
+      blockedBy={blockedBy}
       captionOf={(item) => {
         const tab = layerLabel(layerOf(item.widgetId));
         return t`Aba ${tab}`;

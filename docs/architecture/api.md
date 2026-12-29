@@ -113,7 +113,7 @@ Nove rotas `/api/v1/catalog/*` (`openapiCatalog.ts`), área de eventos `catalog`
 
 ## Números da equipe na REST e no MCP (12/2026)
 
-`GET /api/v1/reports/team?view=now|period&from=&to=&memberId=` e a tool `crm_get_team_report` (126 → 127). A rota só confere a forma dos parâmetros; acesso e números são os das telas (`team.readTeamReport`, ver [`dashboard.md`](dashboard.md)), e `teamReportErrorStatus` dá o status das recusas. Publicar a versão nova do pacote só depois do deploy do backend com a rota.
+`GET /api/v1/reports/team?view=now|period|tasks|tasks_period&from=&to=&memberId=` e a tool `crm_get_team_report` (126 → 127). As visões `tasks` e `tasks_period` leem `taskReports.readTaskReport` (as estruturas dos cartões de tarefas do Painel), exigem também `tasks: view_own` na chave e recusam `memberId`. A rota só confere a forma dos parâmetros; acesso e números são os das telas (`team.readTeamReport`, ver [`dashboard.md`](dashboard.md)), e `teamReportErrorStatus` dá o status das recusas. Publicar a versão nova do pacote só depois do deploy do backend com a rota.
 
 ## Notas de versão do pacote `hnbcrm-mcp` (0.7.0, 0.8.0 e 0.9.0)
 

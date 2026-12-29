@@ -156,10 +156,13 @@ function counts(x: Partial<FakePerson> & { stages: number[]; waits: number[] }, 
   };
 }
 
-const stagesOf = (account: FakeAccount, used: number[]): TeamSnapshot["stages"] =>
-  account.stages.flatMap(([name, color], i) =>
-    used[i] ? [{ stageId: stageId(i), name, color, order: i, boardId: "b1" as Id<"boards">, boardName: "Vendas" }] : [],
+/** O valor todo na última etapa com lead: a soma das etapas é a da conta. */
+const stagesOf = (account: FakeAccount, used: number[], value: number): TeamSnapshot["stages"] => {
+  const last = used.reduce((at, count, i) => (count ? i : at), -1);
+  return account.stages.flatMap(([name, color], i) =>
+    used[i] ? [{ openValue: i === last && value ? [{ currency: "BRL", total: value }] : [], stageId: stageId(i), name, color, order: i, boardId: "b1" as Id<"boards">, boardName: "Vendas" }] : [],
   );
+};
 const personRow = (account: FakeAccount, i: number, now: number): SnapshotRow => ({
   key: memberId(i),
   kind: "person",
@@ -209,7 +212,7 @@ export function teamSnapshot(account: FakeAccount, now: number, patch: Partial<T
       overdueTasks: totals.overdueTasks,
     },
     median: null,
-    stages: stagesOf(account, byStage),
+    stages: stagesOf(account, byStage, sum((x) => x.value)),
     truncated: NOTHING_CUT,
     ...patch,
   };
@@ -226,7 +229,7 @@ export function memberSnapshot(account: FakeAccount, i: number, now: number, pat
     median:
       account.people.length >= 5 ? { open: 23, stalled: 3, noContact: 2, noFirstReply: 0, waiting: 1, overdueTasks: 0 } : null,
     medianTruncated: false,
-    stages: stagesOf(account, account.people[i].stages),
+    stages: stagesOf(account, account.people[i].stages, account.people[i].value),
     truncated: NOTHING_CUT,
     ...patch,
   };
@@ -383,6 +386,20 @@ export interface FakeViewer {
 }
 
 /** Respostas de todas as leituras do Painel. `over` troca a de uma função (um `Error` faz a leitura falhar). */
+const NO_TASKS = { open: 0, overdue: 0, dueToday: 0, noDueDate: 0 };
+const NO_TASKS_PERIOD = {
+  view: "period",
+  days: [],
+  created: 0,
+  completed: 0,
+  onTime: 0,
+  late: 0,
+  noDueDate: 0,
+  medianMs: null,
+  byKind: null,
+  truncated: { created: false, completed: false },
+};
+
 export function dashboardAnswers({ account, self }: FakeViewer, over: Record<string, unknown> = {}): FakeAnswers {
   const team = self === undefined;
   const role: TemplateRole = team ? "gestor" : "atendente";
@@ -436,13 +453,28 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
       case "aiSettings:getAiStatus":
         return { active: true };
       case "orgModules:getOrgModules":
-        return { units: false, departments: false, attribution: false, central: false, scheduling: false, memberScope: false };
+        return { units: false, departments: false, attribution: false, central: false, scheduling: false, memberScope: false, catalog: false };
       case "leadSources:getLeadSources":
         return [{ _id: "s0", name: "Site" }, { _id: "s1", name: "Indicação" }];
       case "fieldDefinitions:getFieldDefinitions":
         return [];
+      case "calendar:getEventsWithMeta":
+        return { items: [], truncated: false };
+      case "scheduling:listTodayAppointments":
+        return { enabled: true, localDate: args.localDate, appointments: [], capped: false };
+      case "scheduling:listPending":
+        return { enabled: true, approvals: [], conflicts: [], noOutcome: [], suggestions: [], capped: { approvals: false, conflicts: false, noOutcome: false, suggestions: false } };
+      case "auditLogs:getAuditLogs":
+        return { logs: [], nextCursor: null, hasMore: false };
       case "handoffs:getPendingHandoffCount":
         return account.requests;
+      // Tarefas: conta sem tarefa aberta (os cartões mostram o vazio); o teste que precisa de números passa `over`.
+      case "taskReports:getMine":
+        return { view: "mine", access: team ? "team" : "self", now, today: "2026-06-02", memberId: viewer._id, counts: NO_TASKS, items: [], truncated: false };
+      case "taskReports:getTeam":
+        return { view: "team", access: "team", now, today: "2026-06-02", rows: [], unassigned: NO_TASKS, totals: NO_TASKS, median: null, truncated: { due: false, open: false, people: false } };
+      case "taskReports:getPeriod":
+        return { ...NO_TASKS_PERIOD, access: team ? "team" : "self", fromDay: from, toDay: to };
       default:
         return undefined;
     }

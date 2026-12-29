@@ -243,8 +243,8 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
     const detail = caption && <span className="block text-xs text-text-muted">{caption}</span>;
     return (
       <li ref={setNodeRef} data-card={item.key} className={frame}>
-        <div className="flex min-h-[52px] items-center">
-          {handle}
+        {/* No celular não há alça: quem move são as setas. */}
+        <div className="flex min-h-[52px] items-center pl-3">
           {sizes.length > 1 || created ? (
             <button
               type="button"
@@ -288,8 +288,9 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
         {sizes.length > 1 && sizePicker}
         {ownActions}
         <div className="ml-auto flex items-center">
-          {arrow(-1)}
-          {arrow(1)}
+          {/* No cartão P não cabem: ali quem move é a alça (arrasto, ou espaço e setas do teclado). */}
+          {item.size !== "P" && arrow(-1)}
+          {item.size !== "P" && arrow(1)}
           {visibility}
         </div>
       </div>

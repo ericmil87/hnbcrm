@@ -445,6 +445,7 @@ export function FunnelPage() {
           onBulkDeleted={() => {}}
           pendingBulk={null}
           onClearPendingBulk={() => {}}
+          bulkLoss={null}
           pendingClose={null}
           onClearPendingClose={() => {}}
         />
@@ -618,7 +619,7 @@ export function FunnelPage() {
           count={bulk.selectedLeadIds.size}
           stages={(stages ?? []).map((s) => ({ _id: s._id, name: s.name, color: s.color }))}
           teamMembers={assignableMembers(teamMembers).map((m) => ({ _id: m._id, name: m.name, type: m.type }))}
-          onMove={bulk.handleBulkMove}
+          onMove={(id) => bulk.handleBulkMove(id, !!stages?.find((s) => s._id === id)?.isClosedLost)}
           onAssign={bulk.handleBulkAssign}
           onAddTag={bulk.handleBulkAddTag}
           onArchive={bulk.handleBulkArchive}
@@ -669,6 +670,7 @@ export function FunnelPage() {
         }}
         pendingBulk={bulk.pendingBulk}
         onClearPendingBulk={() => bulk.setPendingBulk(null)}
+        bulkLoss={bulk.bulkLoss}
         pendingClose={pendingClose}
         onClearPendingClose={() => setPendingClose(null)}
       />

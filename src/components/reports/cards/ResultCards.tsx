@@ -1,5 +1,4 @@
 /** Visão geral: o que mudou, o desfecho de quem entrou, os números do período e o movimento por dia. */
-import { useState } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
@@ -7,13 +6,10 @@ import { capitalizeLabel, labelForCount, phraseByGender, type ResolvedLabels } f
 import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
-import { BarList, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
+import { BarList, ChartTable, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount, formatDuration, formatMoney, formatMoneyShort } from "@/lib/format";
+import { formatCount, formatDuration, formatMoney, formatMoneyShort, formatDecimal, formatFullDate } from "@/lib/format";
 import { LOST_REASON_LABELS } from "@/lib/lostReasonLabels";
-import { formatLocale } from "@/i18n/formatLocale";
 import { countOfText, mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
 import { periodDays } from "@/lib/reportPeriod";
 import { isLostReasonKey } from "../../../../convex/lib/lostReasons";
@@ -24,7 +20,6 @@ import {
   readState,
   splitBlocked,
   useAccount,
-  useCentral,
   useCentralPair,
   useLeadMeasure,
   useReplyBands,
@@ -349,7 +344,7 @@ export function DailyMovementCard(props: CardProps) {
   const sales = useLeadMeasure(props, "sales_value", account);
   const days = periodDays(period);
   const average = leads.previous && days > 1 ? leads.previous.count / days : undefined;
-  const averageText = average === undefined ? "" : new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: 1 }).format(average);
+  const averageText = average === undefined ? "" : formatDecimal(average);
   const contacts = labels.contact.many;
   const leadsTitle = cardCopy("new_leads", labels).title;
   const salesTitle = capitalizeLabel(labels.deal.many);
@@ -390,10 +385,16 @@ export function DailyMovementCard(props: CardProps) {
         ...leads.daily.map((d, i): CsvCell[] => [d.day, d.count, sales.daily[i]?.count ?? 0]),
       ]}
     >
-      <div className="space-y-4">
-        {chart(leads, leadsTitle, leadsTotal, CHART_COLORS.context, 170, average)}
-        {chart(sales, salesTitle, salesTotal, CHART_COLORS.primary, 120)}
-      </div>
+      <ChartTable
+        caption={cardCopy(props.widgetId, labels).title}
+        header={[t`Dia`, leadsTitle, salesTitle]}
+        rows={leads.daily.map((d, i) => [formatFullDate(d.day), formatCount(d.count), formatCount(sales.daily[i]?.count ?? 0)])}
+      >
+        <div className="space-y-4">
+          {chart(leads, leadsTitle, leadsTotal, CHART_COLORS.context, 170, average)}
+          {chart(sales, salesTitle, salesTotal, CHART_COLORS.primary, 120)}
+        </div>
+      </ChartTable>
     </ReportCard>
   );
 }
@@ -418,16 +419,18 @@ export function DailySalesValueCard(props: CardProps) {
       {...sourceProps(measure, props)}
       rows={[[t`Dia`, currency], ...data.map((d): CsvCell[] => [d.date, d.value])]}
     >
-      <TimeSeriesChart
-        maxBarWidth={64}
-        keepLabelsInside
-        kind="column"
-        data={data}
-        series={[{ key: "value", label: title, color: CHART_COLORS.primary }]}
-        formatValue={(n) => formatMoney(n, currency)}
-        formatAxis={(n) => formatMoneyShort(n, currency)}
-        ariaLabel={t`${title}: ${total} no período`}
-      />
+      <ChartTable caption={title} header={[t`Dia`, currency]} rows={data.map((d) => [formatFullDate(d.date), formatMoney(d.value, currency)])}>
+        <TimeSeriesChart
+          maxBarWidth={64}
+          keepLabelsInside
+          kind="column"
+          data={data}
+          series={[{ key: "value", label: title, color: CHART_COLORS.primary }]}
+          formatValue={(n) => formatMoney(n, currency)}
+          formatAxis={(n) => formatMoneyShort(n, currency)}
+          ariaLabel={t`${title}: ${total} no período`}
+        />
+      </ChartTable>
     </ReportCard>
   );
 }
@@ -471,78 +474,6 @@ export function LossReasonsCard(props: CardProps) {
         formatValue={formatCount}
         ariaLabel={cardCopy(props.widgetId, labels).title}
       />
-    </ReportCard>
-  );
-}
-
-export function FunnelNowCard(props: CardProps) {
-  const { organizationId, filters, labels } = props;
-  const [mode, setMode] = useState<"now" | "entered">("now");
-  const [picked, setPicked] = useState<string | null>(null);
-  const onlyBoard = !!(filters.memberId || filters.sourceId || filters.channelConfigId || filters.unitId);
-  const pipeline = useCardQuery(api.dashboard.getPipelineOverview, onlyBoard ? "skip" : { organizationId });
-  const entered = mode === "entered";
-  const central = useCentral(props, { when: entered });
-  const enteredBlocked = !!filters.boardId;
-  const boards = (pipeline.data ?? []).filter((b) => !filters.boardId || b.boardId === filters.boardId);
-  const board = boards.find((b) => b.boardId === picked) ?? boards.find((b) => b.openLeads > 0) ?? boards[0];
-  const stages = entered
-    ? (central.data?.funnel ?? []).map((s) => ({ key: s.stageId as string, label: s.name, value: s.count, dotColor: s.color }))
-    : (board?.stages ?? [])
-        .filter((s) => !s.isClosedWon && !s.isClosedLost)
-        .map((s) => ({ key: s.stageId as string, label: s.stageName, value: s.leadCount, dotColor: s.stageColor }));
-  const total = stages.reduce((sum, s) => sum + s.value, 0);
-  const totalText = formatCount(total);
-  const contacts = labelForCount(labels.contact, total);
-  const boardName = board?.boardName ?? "";
-  // Na troca de modo os botões continuam na tela: o estado da leitura vale só para a lista.
-  const reads = entered ? (enteredBlocked ? [] : [central]) : onlyBoard ? [] : [pipeline];
-  // Com filtro de unidade a foto de agora não existe, mas a de quem entrou sim.
-  const block = (entered ? enteredBlocked || !!(filters.memberId || filters.sourceId) : onlyBoard) ? ("filter" as const) : undefined;
-  const subtitle = entered
-    ? t`${totalText} ${contacts} do período, pela etapa em que estão agora`
-    : t`${totalText} ${contacts} em aberto em ${boardName}`;
-  return (
-    <ReportCard
-      card={props}
-      subtitle={block ? undefined : subtitle}
-      reads={reads}
-      truncated={entered ? central.data?.truncated : board?.capped}
-      truncatedText={entered ? cutText.central() : t`O funil tem mais do que dá para contar de uma vez: contamos só os mais recentes.`}
-      rows={block ? undefined : [[t`Etapa`, t`Quantidade`], ...stages.map((s): CsvCell[] => [s.label, s.value])]}
-    >
-      <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
-        <SegmentedControl
-          size="sm"
-          ariaLabel={t`O que o funil mostra`}
-          value={mode}
-          onValueChange={(v) => setMode(v as "now" | "entered")}
-          options={[
-            { value: "now", label: t`Agora` },
-            { value: "entered", label: t`Entraram no período` },
-          ]}
-        />
-        {!entered && boards.length > 1 && (
-          <Select
-            aria-label={t`Qual funil mostrar`}
-            value={board?.boardId ?? ""}
-            onValueChange={setPicked}
-            options={boards.map((b) => ({ value: b.boardId, label: b.boardName }))}
-          />
-        )}
-      </div>
-      {block ? (
-        <p className="py-4 text-sm text-text-muted">
-          <Trans>Este número ainda não está disponível com este filtro.</Trans>
-        </p>
-      ) : (
-        <BarList
-          items={stages}
-          formatValue={formatCount}
-          ariaLabel={cardCopy(props.widgetId, labels).title}
-          emptyText={entered ? t`Ninguém novo no período.` : t`Nada em aberto neste funil agora.`}
-        />
-      )}
     </ReportCard>
   );
 }

@@ -8,10 +8,11 @@ import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/
 import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
 import { useReportsPage } from "@/components/reports/reportsContext";
-import { isMonthToDate } from "@/lib/dashboardV2";
+import { periodNamed } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayKeyMonth } from "@/lib/format";
+import { notMeasuredText } from "@/lib/notMeasured";
 import { periodDays } from "@/lib/reportPeriod";
-import { periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
+import { medianCountText, periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, periodCut, statusOf, type MemberPeriod, type MyComparison } from "../data";
@@ -62,8 +63,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
   const { title, definition } = cardCopy("my_month", labels);
   const contact = labels.contact.one;
   const contacts = labels.contact.many;
-  const days = periodDays(period);
-  const week = days === 7 && !isMonthToDate(period);
+  const named = periodNamed(period);
   const current = data?.current.member;
   const previous = data?.previous;
   const median = comparison?.enough && !comparison.truncated ? comparison.median : null;
@@ -84,9 +84,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
         label,
         value,
         fallback: !measured
-          ? since === null
-            ? t`ainda não medido nesta conta`
-            : t`Ainda não havia medição neste período.`
+          ? notMeasuredText(since)
           : isTime
             ? t`O tempo aparece a partir de 5 respostas.`
             : undefined,
@@ -98,7 +96,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
   };
   const counters = [
     ...tile("metrics", t`Para responder uma mensagem`, replyText, median?.replyBucket ? REPLY_BUCKET_LABELS[median.replyBucket] : null, true),
-    ...tile("metrics", capitalizeLabel(labels.deal.many), (c) => formatCount(c.won), median ? formatCount(median.won) : null),
+    ...tile("metrics", capitalizeLabel(labels.deal.many), (c) => formatCount(c.won), medianCountText(median?.won)),
   ];
   const [messages, deals] = counters;
   const tiles = [
@@ -114,7 +112,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
       "assignments",
       capitalizeLabel(phraseByGender(labels.contact, { m: t`${contacts} recebidos`, f: t`${contacts} recebidas` })),
       (c) => formatCount(c.received),
-      median ? formatCount(median.received) : null,
+      medianCountText(median?.received),
     ),
     deals,
   ].filter((x) => x !== undefined);
@@ -123,7 +121,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
 
   return (
     <CardFrame
-      title={week ? t`Minha semana` : title}
+      title={named === "7" ? t`Minha semana` : named === "today" ? t`Meu dia até agora` : title}
       definition={definition}
       subtitle={
         status === "ready" && !empty
@@ -162,12 +160,14 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
 
 /** Sem número anterior à vista, não diz que comparou. */
 function periodText(period: CardPeriodRange, compared: boolean): string | undefined {
-  const days = periodDays(period);
-  if (isMonthToDate(period)) {
+  const named = periodNamed(period);
+  if (named === "month") {
     if (!compared) return undefined;
+    const days = periodDays(period);
     return days === 1 ? t`Comparado com o dia anterior.` : t`Comparado com os ${days} dias anteriores.`;
   }
-  if (days === 7) return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
+  if (named === "today") return compared ? t`Hoje até agora, comparado com ontem.` : t`Hoje até agora.`;
+  if (named === "7") return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
   return compared ? t`Últimos 30 dias, comparados com os 30 anteriores.` : t`Últimos 30 dias.`;
 }
 

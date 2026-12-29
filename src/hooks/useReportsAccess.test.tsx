@@ -61,6 +61,7 @@ describe("useReportsAccess", () => {
           onBulkDeleted={() => {}}
           pendingBulk={null}
           onClearPendingBulk={() => {}}
+          bulkLoss={null}
           pendingClose={null}
           onClearPendingClose={() => {}}
         />
