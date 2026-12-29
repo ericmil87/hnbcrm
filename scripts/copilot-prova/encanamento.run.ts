@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { CASOS_COM_VERIFICADOR } from "../../convex/lib/copilotProvaChecks";
+import { CASOS_COM_VERIFICADOR } from "./verificadores";
 import { casosProntos, type MensagemDaDona } from "./casos";
 import { type ConfigProva, estimar, lerArgumentos, motivoParaRecusar, VAR_CHAVE } from "./config";
 import { internal } from "../../convex/_generated/api";

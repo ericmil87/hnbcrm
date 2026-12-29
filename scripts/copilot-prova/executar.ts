@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DATE_REVIEW_STATUS } from "../../convex/lib/copilotDateReview";
-import { type EvidenciaProva, verificarCasoProva } from "../../convex/lib/copilotProvaChecks";
+import { type EvidenciaProva, verificarCasoProva } from "./verificadores";
 import { acertosExigidos, agruparConversas } from "./casos";
 import { casoPorId, type ConfigProva, custoMedioPorTurno, estimar, motivoParaRecusar, VAR_CHAVE } from "./config";
 import { fetchBloqueado, fetchComTeto, novoGasto } from "./gasto";

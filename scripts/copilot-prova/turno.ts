@@ -9,7 +9,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { ActionCtx } from "../../convex/_generated/server";
 import { readAgentTexts } from "../../convex/lib/agentProfileTexts";
 import type { OrgProviderConfig } from "../../convex/lib/agentRoutes";
-import { type ChamadaProva, type EvidenciaProva, textoAcrescentado } from "../../convex/lib/copilotProvaChecks";
+import { type ChamadaProva, type EvidenciaProva, textoAcrescentado } from "./verificadores";
 import { buildSystemPrompt, type CopilotSession, resolveCopilotRoutes, runCopilotTurn } from "../../convex/lib/copilotTurn";
 import schema from "../../convex/schema";
 import type { MensagemDaDona } from "./casos";

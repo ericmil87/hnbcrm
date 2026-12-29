@@ -1,6 +1,6 @@
 /**
  * Os casos [M] (modelo real) do plano do Copiloto. Para implementar um pendente: dê `mensagens` a ele aqui e um
- * verificador com o mesmo id em `convex/lib/copilotProvaChecks.ts` (com teste ao lado). Dados sempre fictícios.
+ * verificador com o mesmo id em `scripts/copilot-prova/verificadores.ts` (com teste ao lado). Dados sempre fictícios.
  */
 
 export type MensagemDaDona = { texto: string; /** "Agora" simulado, com fuso; sempre depois do da mensagem anterior. */ agora: string };

@@ -5,7 +5,7 @@ import {
   type EvidenciaProva,
   textoAcrescentado,
   verificarCasoProva,
-} from "./copilotProvaChecks";
+} from "../../scripts/copilot-prova/verificadores";
 
 const BASE = "Sessão de 50 minutos: R$ 140.\nPagamento por Pix ou cartão.";
 
