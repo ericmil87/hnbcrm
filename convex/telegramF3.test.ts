@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
@@ -618,7 +618,7 @@ describe("confirmação pelo Telegram (pa:)", () => {
   });
 
   describe("cartão antigo de proposta já encerrada", () => {
-    async function card(s: Seed, patch: Record<string, unknown> = {}) {
+    async function card(s: Seed, patch: Partial<Doc<"pendingActions">> = {}) {
       const id = await proposeReply(s);
       await t.run(async (ctx) => {
         await ctx.db.patch(id, patch);
@@ -885,7 +885,7 @@ describe("modos (D22)", () => {
     const runId = await t.mutation(internal.agentRuns.internalStartRun, {
       organizationId: s.organizationId, memberId: s.adminId, kind: "telegram_copilot",
     });
-    const lines = await t.run(async (ctx) => {
+    await t.run(async (ctx) => {
       const threadId = await ctx.db.insert("copilotThreads", {
         organizationId: s.organizationId, memberId: s.adminId, title: "Assistente", createdAt: Date.now(), updatedAt: Date.now(),
       });
@@ -896,8 +896,8 @@ describe("modos (D22)", () => {
       ] as const) {
         await ctx.db.insert("telegramAutoSteps", { organizationId: s.organizationId, threadId, kind, refId, before: {}, after, runId, createdAt: Date.now() });
       }
-      return await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId });
     });
+    const lines = await t.query(internal.telegramCopilot.internalAutoStepLines, { runId });
     expect(lines.map((l) => `• ${l}`)).toEqual(expected);
   });
 
