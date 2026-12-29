@@ -24,7 +24,13 @@ import { wrapUntrusted } from "./promptEnvelope";
 export const DATE_REVIEW_STATUS = "revisar_datas";
 
 /** Ferramentas que podem devolver: só o resultado delas conta para o teto. */
-const REVIEWING_TOOLS = ["updateAttendantPersona", "updateAttendantKnowledge", "createQuickReply", "createTask"] as const;
+const REVIEWING_TOOLS = [
+  "updateAttendantPersona",
+  "updateAttendantKnowledge",
+  "createQuickReply",
+  "createTask",
+  "createGroupPostDraft",
+] as const;
 export type DateReviewingTool = (typeof REVIEWING_TOOLS)[number];
 
 /** Linhas por seção do cartão; o resto vira uma contagem. */
@@ -153,7 +159,15 @@ export async function reviewDatedText(
   }
 ): Promise<DateReview> {
   const { timezone, locale, now, threadId, turnStartedAt } = opts;
-  const check = datedTextChecker({ now, timezone, locale });
+  const all = datedTextChecker({ now, timezone, locale });
+  // Publicação em grupo sai no dia em que é lida: "hoje" e "amanhã" ali estão certos.
+  const check =
+    opts.tool === "createGroupPostDraft"
+      ? (text: string) => {
+          const result = all(text);
+          return { ...result, findings: result.findings.filter((f) => f.type !== "relative_word") };
+        }
+      : all;
   const { findings, lines } = check(opts.text);
   const fresh = opts.replaced ? newFindings(findings, opts.text, opts.replaced, check) : findings;
 

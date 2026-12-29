@@ -82,6 +82,39 @@ async function activationPreview(s: Seed, groupPostId: string): Promise<{ result
   return { result, preview };
 }
 
+describe("rascunho de publicação em grupo confere as datas", () => {
+  test("data sem ano: devolve uma vez sem gravar; na segunda grava e avisa", async () => {
+    const s = await seed();
+    const first = await draft(s, ["Recesso: fechado dia 31/12"]);
+    expect(first.status).toBe("revisar_datas");
+    expect(first.next).toContain('"31/12" está sem ano.');
+    expect(await posts()).toEqual([]);
+
+    const second = await draft(s, ["Recesso: fechado dia 31/12"]);
+    expect(second.status).toBe("rascunho_criado");
+    expect(second.next).toContain('aviso de data: "31/12" está sem ano.');
+    expect(await posts()).toHaveLength(1);
+  });
+
+  test("data que não existe: grava, avisa no resultado e no cartão de ativação", async () => {
+    const s = await seed();
+    const result = await draft(s, ["Aula no dia 31/02/2027"]);
+    expect(result.status).toBe("rascunho_criado");
+    expect(result.next).toContain('aviso de data: "31/02/2027" não existe no calendário.');
+    const { preview } = await activationPreview(s, result.groupPostId);
+    expect(preview.split("\n\n")[0].split("\n")).toContain('Atenção: "31/02/2027" não existe no calendário.');
+  });
+
+  test('"hoje" numa publicação é o dia do envio: sem devolução nem aviso', async () => {
+    const s = await seed();
+    const result = await draft(s, ["Hoje tem aula! Inscrições até 05/01/2027."]);
+    expect(result.status).toBe("rascunho_criado");
+    expect(result.next).not.toContain("aviso de data");
+    const { preview } = await activationPreview(s, result.groupPostId);
+    expect(preview).not.toContain("Atenção:");
+  });
+});
+
 describe("cartão de ativação com muitos grupos", () => {
   test("o cabeçalho traz o total e a lista vai para o corpo", async () => {
     const s = await seed(6);

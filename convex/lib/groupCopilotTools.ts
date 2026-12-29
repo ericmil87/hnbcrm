@@ -30,6 +30,7 @@ import { applyOutboundMessageSideEffects } from "./outboundSideEffects";
 import { assertGroupConversationSendable } from "./groupGuard";
 import { activeMemberCountOf, participantsOf } from "./groupParticipantsStore";
 import { withMessageSearch } from "./messageSearch";
+import { orgDateCheckLocale, reviewDatedText } from "./copilotDateReview";
 import { createPendingAction } from "./pendingActionCreate";
 import { messageCard, oneLine } from "./pendingPreview";
 import { groupReachLimit, readersLabel } from "./copilotReach";
@@ -43,6 +44,8 @@ const SUMMARY_FRESH_MS = 60 * 60 * 1000;
 const GROUP_POST_LIST_CAP = 50;
 /** Acima disso o cabeçalho do cartão de ativação traz só o total, e a lista vai para o corpo. */
 const GROUPS_IN_HEADER = 5;
+/** Avisos de data no cabeçalho do cartão de ativação; o resto vira uma contagem. */
+const DATE_WARNINGS_IN_CARD = 5;
 
 function maskPhone(phone: string | undefined): string | null {
   if (!phone) return null;
@@ -334,6 +337,19 @@ export async function runGroupWriteTool(
       const contentCheck = validateGroupPostContent(content);
       if (!contentCheck.ok) return { error: contentCheck.error };
 
+      // Texto lido em outros dias: confere as datas antes de gravar (`lib/copilotDateReview.ts`).
+      const review = await reviewDatedText(ctx, {
+        tool: "createGroupPostDraft",
+        text: content.library.items.map((item) => item.text).join("\n\n"),
+        timezone: schedule.value.timezone,
+        locale: await orgDateCheckLocale(ctx, organizationId),
+        now,
+        threadId: scope.threadId,
+        turnStartedAt: scope.turnStartedAt,
+      });
+      // `next` porque a saída passa pela lista de campos da ferramenta (`resultFields` em `agentTools.ts`).
+      if (review.bounce) return { status: review.bounce.status, next: review.bounce.instruction };
+
       const postId = await ctx.db.insert("groupPosts", {
         organizationId,
         name: name_,
@@ -366,7 +382,12 @@ export async function runGroupWriteTool(
         name: name_,
         schedule: describeSchedule(schedule.value),
         groups: groups.length,
-        next: "O rascunho não dispara nada. Peça a ativação (ela exige confirmação humana) ou ative em /app/grupos.",
+        next: [
+          "O rascunho não dispara nada. Peça a ativação (ela exige confirmação humana) ou ative em /app/grupos.",
+          ...(review.warnings.length
+            ? [`Diga à pessoa, em uma frase, o aviso de data: ${review.warnings.join(" ")}`]
+            : []),
+        ].join(" "),
       };
     }
 
@@ -396,7 +417,7 @@ export async function runGroupWriteTool(
       if (post.status === "ended") return { error: "Publicação encerrada — duplique para reativar" };
       const limit = await groupReachLimit(ctx, scope, "activateGroupPost");
       if (limit) return limit;
-      const card = await activationCard(ctx, post);
+      const card = await activationCard(ctx, post, now);
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -488,7 +509,7 @@ function periodLine({ startAt, endAt, timezone }: Doc<"groupPosts">["schedule"])
 }
 
 /** Cartão da ativação: agenda, grupos com o alcance de cada um e o texto inteiro que será publicado. */
-async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
+async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">, now: number) {
   const groups: string[] = [];
   for (const target of post.targets) {
     const group = await ctx.db.get(target.groupChatId);
@@ -520,6 +541,19 @@ async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
   const texts = (library?.items ?? []).map((item) =>
     [item.text, ...(item.attachmentFileIds?.length ? ["(com anexo)"] : [])].filter(Boolean).join("\n")
   );
+  // Entre o rascunho e a ativação o tempo passa: confere de novo (sem turno, nunca devolve).
+  const review = await reviewDatedText(ctx, {
+    tool: "createGroupPostDraft",
+    text: (library?.items ?? []).map((item) => item.text ?? "").join("\n\n"),
+    timezone: post.schedule.timezone,
+    locale: await orgDateCheckLocale(ctx, post.organizationId),
+    now,
+  });
+  if (review.bounce === null) {
+    const extra = review.warnings.length - DATE_WARNINGS_IN_CARD;
+    header.push(...review.warnings.slice(0, DATE_WARNINGS_IN_CARD).map((warning) => `Atenção: ${warning}`));
+    if (extra > 0) header.push(`Atenção: e mais ${extra} ${extra === 1 ? "aviso" : "avisos"} de data.`);
+  }
   if (texts.some((text) => TEMPLATE_RE.test(text))) header.push("O texto abaixo é o modelo: cada grupo recebe uma versão.");
   if (texts.length === 1) return card(texts[0]!, "Texto publicado");
   header.push(
