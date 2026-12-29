@@ -257,22 +257,23 @@ const DISCREET_MAX = 200;
 /** Full-mode customer quote cap (review F1 #13); the rest is "continua no CRM". */
 export const FULL_QUOTE_MAX = 3000;
 
-/** Plain text → safe HTML for this mode (discreet = e-mails out, 200 chars, masked digits). */
-function safe(text: string, discreet: boolean, max?: number): string {
+/** Text for this mode, not escaped yet (discreet = e-mails out, 200 chars, masked digits). */
+function plain(text: string, discreet: boolean, max?: number): string {
   let t = scrub(text, discreet);
   const cap = discreet ? DISCREET_MAX : max;
-  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).trimEnd()}…`;
+  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
   if (discreet) t = maskDigitRuns(t);
-  return escapeHtml(t);
+  return t;
 }
+const safe = (text: string, discreet: boolean, max?: number) => escapeHtml(plain(text, discreet, max));
 
 export function initials(name: string): string {
-  const parts = stripEmails(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return parts
-    .slice(0, 2)
-    .map((p) => `${p[0]!.toUpperCase()}.`)
-    .join(" ");
+  // First letter (or digit, when the part has no letter) by code point: "🌸" alone is skipped, never cut in half.
+  const letters = stripEmails(name)
+    .split(/\s+/)
+    .map((p) => (p.match(/\p{L}/u) ?? p.match(/\p{N}/u))?.[0])
+    .filter((c) => c !== undefined);
+  return letters.length === 0 ? "?" : letters.slice(0, 2).map((c) => `${c.toUpperCase()}.`).join(" ");
 }
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -294,10 +295,15 @@ export function redactName(ctx: Pick<CardContext, "discreet" | "lead">, text: st
   return out;
 }
 
+/** `safeText` before escaping, for whoever escapes later. */
+export function redactedText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
+  if (ctx.discreet && !ctx.lead) return "";
+  return plain(redactName(ctx, text), ctx.discreet, max);
+}
+
 /** `safe` + name redaction; in discreet mode without a known lead, free text is dropped. */
 export function safeText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
-  if (ctx.discreet && !ctx.lead) return "";
-  return safe(redactName(ctx, text), ctx.discreet, max);
+  return escapeHtml(redactedText(ctx, text, max));
 }
 
 function leadName(ctx: CardContext): string {
@@ -1055,13 +1061,14 @@ export function withdrawnPartsNote(p: ProposalText): string {
 
 /** What a tap on an already closed proposal answers: its real state, never the verb of the button. */
 export function closedProposalText(
-  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number },
+  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number; resultMessage?: string },
   now: number,
   timezone: string,
 ): string {
   if (p.status === "executed") {
     const when = p.executedAt !== undefined ? ` (${formatWhen(p.executedAt, now, timezone)})` : "";
-    return `✅ Essa proposta já foi confirmada${when}: ${proposalTitle(p)}`;
+    const head = `✅ Essa proposta já foi confirmada${when}`;
+    return p.resultMessage ? `${head}.\n${escapeHtml(p.resultMessage)}` : `${head}: ${proposalTitle(p)}`;
   }
   return `⚠️ ${p.status === "expired" ? PENDING_EXPIRED_MESSAGE : PENDING_CANCELED_MESSAGE}${withdrawnPartsNote(p)}`;
 }

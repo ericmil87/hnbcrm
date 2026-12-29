@@ -260,7 +260,14 @@ describe("Desfazer do modo automático: mesma regra da tela", () => {
     const state = await t.run(async (ctx) => ({
       stageId: (await ctx.db.get(s.leadId))!.stageId, task: (await ctx.db.get(s.taskId))!.status,
     }));
-    return { ...state, text: tgCalls.filter((c) => c.method === "editMessageText").at(-1)!.body.text as string };
+    const undo = await t.run(async (ctx) => ({
+      undoneAt: (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.messageId === 900)!.undo!.undoneAt ?? null,
+      audits: (await ctx.db.query("auditLogs").collect())
+        .filter((a) => (a.metadata as { event?: string } | undefined)?.event === "telegram.auto_undo")
+        .map((a) => (a.metadata as { steps: string[] }).steps),
+      paused: (await ctx.db.query("telegramLinks").first())!.assistant.autoPausedAt !== undefined,
+    }));
+    return { ...state, ...undo, text: tgCalls.filter((c) => c.method === "editMessageText").at(-1)!.body.text as string };
   }
   const toLuz = (s: Seed) =>
     t.run(async (ctx) => {
@@ -273,9 +280,32 @@ describe("Desfazer do modo automático: mesma regra da tela", () => {
     const { newStageId } = await autoRecord(s);
     await toLuz(s);
     const after = await undo(s);
-    expect(after).toMatchObject({ stageId: newStageId, task: "completed" });
+    expect(after).toMatchObject({ stageId: newStageId, task: "completed", undoneAt: null, audits: [], paused: false });
+    expect(after.text).toMatch(/^⚠️ Nada foi desfeito · /);
     expect(after.text).toContain("• Movi a etapa: sem permissão para alterar este lead, não desfiz");
     expect(after.text).toContain("• Concluí a tarefa: sem permissão para alterar esta tarefa, não desfiz");
+  });
+
+  test("nada desfeito não conta para a pausa por 3 desfazeres", async () => {
+    const s = await seed("manager", { leads: "edit_own", tasks: "edit_own" });
+    await autoRecord(s);
+    await toLuz(s);
+    // Já houve 2 desfazeres de verdade nesta hora: o próximo pausaria.
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...d } = (await ctx.db.query("telegramDeliveries").collect()).find((r) => r.messageId === 900)!;
+      for (const messageId of [901, 902]) await ctx.db.insert("telegramDeliveries", { ...d, messageId, undo: { ...d.undo!, undoneAt: Date.now() } });
+    });
+    expect((await undo(s)).paused).toBe(false);
+  });
+
+  test("um passo volta e o outro não: é Desfeito, e a auditoria traz só o que voltou", async () => {
+    const s = await seed("manager", { leads: "edit_own", tasks: "edit_own" });
+    const { oldStageId } = await autoRecord(s);
+    await t.run((ctx) => ctx.db.patch(s.taskId, { assignedTo: s.luzId, assigneeIds: [s.luzId] }));
+    const after = await undo(s);
+    expect(after).toMatchObject({ stageId: oldStageId, task: "completed", audits: [["move_stage"]] });
+    expect(after.undoneAt).not.toBeNull();
+    expect(after.text).toMatch(/^↩️ Desfeito · /);
   });
 
   test("perdeu o nível de edição depois do passo: não desfaz nem no próprio lead", async () => {

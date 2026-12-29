@@ -13,6 +13,8 @@ import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
+import { proposeLeadBatch } from "./lib/copilotLeadBatch";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { toolSpecByName } from "./lib/agentTools";
 import { runAttendantCopilotWriteTool } from "./lib/copilotAttendantTools";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
@@ -646,10 +648,82 @@ describe("confirmação pelo Telegram (pa:)", () => {
       for (const verb of ["pc", "pa"]) {
         tgCalls = [];
         await tapNow(540, `${verb}:${id}`);
-        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
+        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\)\.\n.+/);
       }
       expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("executed");
       expect(await outbound()).toHaveLength(1);
+      await drain();
+    });
+
+    /** Lote com um lead que mudou de etapa depois do cartão: o resultado traz quem ficou de fora. */
+    async function batchCard(s: Seed) {
+      const id = await t.run(async (ctx) => {
+        const { _id, _creationTime, ...stage } = (await ctx.db.get(s.stageId))!;
+        const target = await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 });
+        const { _id: _l, _creationTime: _c, ...lead } = (await ctx.db.get(s.leadId))!;
+        const ids: Id<"leads">[] = [];
+        for (const title of ["Marta", "Luz", "Aurora"]) ids.push(await ctx.db.insert("leads", { ...lead, title, assignedTo: s.adminId }));
+        const member = (await ctx.db.get(s.adminId))!;
+        const res = await proposeLeadBatch(ctx, { leadIds: ids, stageName: "Fechamento" }, {
+          organizationId: s.organizationId, member, memberScope: await loadMemberScope(ctx, member), threadId: undefined,
+          pendingActionTtlMs: 600_000, now: Date.now(),
+        });
+        await ctx.db.patch(ids[2]!, { stageId: target });
+        await ctx.db.insert("telegramDeliveries", {
+          organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId: 540, kind: "copilot", sentAt: Date.now(),
+        });
+        return res.pendingActionId as Id<"pendingActions">;
+      });
+      tgCalls = [];
+      return id;
+    }
+
+    test("segundo toque em Confirmar: o cartão continua com o resultado inteiro, inclusive quem ficou de fora", async () => {
+      const s = await seed();
+      const id = await batchCard(s);
+      await tapNow(540, `pa:${id}`);
+      const first = finalCard();
+      expect(first).toContain("Ficaram de fora");
+      expect(first).toContain("Aurora");
+      const { resultMessage } = (await t.run((ctx) => ctx.db.get(id)))!;
+      for (const verb of ["pa", "pc"]) {
+        tgCalls = [];
+        await tapNow(540, `${verb}:${id}`);
+        const again = finalCard();
+        expect(again).toContain(resultMessage);
+        expect(again).toContain("Aurora");
+      }
+      await drain();
+    });
+
+    test("dois toques ao mesmo tempo: executa uma vez e toda edição do cartão traz o resultado", async () => {
+      const s = await seed();
+      const id = await batchCard(s);
+      const post = (n: number) =>
+        t.fetch("/webhooks/telegram/platform", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": SECRET },
+          body: JSON.stringify({
+            update_id: 99_000 + n,
+            callback_query: { id: `cbx${n}`, from: { id: CHAT }, message: { message_id: 540, date: 1, chat: { id: CHAT, type: "private" } }, data: `pa:${id}` },
+          }),
+        });
+      await Promise.all([post(1), post(2)]);
+      await step(8);
+      expect(edits()).toHaveLength(2);
+      for (const e of edits()) expect(e.body.text).toContain("Aurora");
+      expect(sends()).toEqual([]);
+      const moves = await t.run(async (ctx) => (await ctx.db.query("activities").collect()).filter((a) => a.type === "stage_change"));
+      expect(moves).toHaveLength(2);
+      await drain();
+    });
+
+    test("confirmada antes de o resultado ser guardado: responde embaixo e não toca no cartão", async () => {
+      const s = await seed();
+      const id = await card(s, { status: "executed", executedAt: Date.now() });
+      await tapNow(540, `pa:${id}`);
+      expect(edits()).toEqual([]);
+      expect(sends()[0].body.text).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
       await drain();
     });
 
@@ -866,7 +940,7 @@ describe("modos (D22)", () => {
 
   test.each([
     [false, ["• Movi Marta &lt;Luz&gt; para Fechamento", "• Criei a tarefa «Ligar para Marta às 15h» (Marta &lt;Luz&gt;)", "• Instruí a IA na conversa com Maria Souza"]],
-    [true, ["• Movi M. &lt;. para Fechamento", "• Criei a tarefa «Ligar para M. &lt;. às 15h» (M. &lt;.)", "• Instruí a IA na conversa com M. S."]],
+    [true, ["• Movi M. L. para Fechamento", "• Criei a tarefa «Ligar para M. L. às 15h» (M. L.)", "• Instruí a IA na conversa com M. S."]],
   ])("'Resolvi sozinha' diz o que foi feito e em quem, mesmo em outro lead (discreto: %s)", async (discreet, expected) => {
     const s = await seed({ discreet });
     await setAssistant(s, { mode: "auto" });
@@ -899,6 +973,20 @@ describe("modos (D22)", () => {
     });
     const lines = await t.query(internal.telegramCopilot.internalAutoStepLines, { runId });
     expect(lines.map((l) => `• ${l}`)).toEqual(expected);
+  });
+
+  test.each([true, false])("modo discreto: o texto do modelo sai com iniciais e dígitos mascarados (com ação: %s)", async (wrote) => {
+    const s = await seed({ discreet: true });
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    if (wrote) llmQueue.push(toolFrames("createTask", '{"title":"Ligar às 15h"}'));
+    llmQueue.push(textFrames("**Maria** Souza quer fechar <hoje>; o número dela é 11 98765-4321 e o e-mail maria@example.test."));
+    await messageEvent(s, "quero fechar");
+    await drain();
+    const card = sends().map((c) => String(c.body.text)).find((x) => x.includes("quer fechar"))!;
+    expect(card).toContain(wrote ? "Resolvi sozinha" : "Não decidi sozinha");
+    expect(card).toContain("M. S. quer fechar &lt;hoje&gt;");
+    expect(card).not.toMatch(/Maria|Souza|98765|example\.test/);
   });
 
   test("'Resolvi sozinha' de ponta a ponta: mover etapa e criar tarefa com nome e destino", async () => {
@@ -1086,32 +1174,33 @@ describe("modos (D22)", () => {
       });
     });
     expect((await t.run((ctx) => ctx.db.get(handoffId)))!.status).toBe("rejected");
-    const taskId = await t.run((ctx) =>
+    const newTask = () => t.run((ctx) =>
       ctx.db.insert("tasks", {
         organizationId: s.organizationId, title: "Visita", type: "task", status: "pending", priority: "medium",
         createdBy: s.adminId, createdAt: Date.now(), updatedAt: Date.now(),
       } as any),
     );
+    const taskId = await newTask();
     const steps = await t.query(internal.telegramCopilot.internalAutoStepsForRun, { runId: agentRunId });
     expect(steps.map((st) => st.kind)).toEqual(["instruct"]);
-    const record = async (messageId: number, extraSteps: any[] = []) =>
+    const record = async (messageId: number, recordSteps: any[]) =>
       t.run((ctx) =>
         ctx.db.insert("telegramDeliveries", {
           organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId, kind: "auto_record",
           conversationId: s.conversationId, sentAt: Date.now(),
-          undo: { steps: [...steps, ...extraSteps], expiresAt: Date.now() + 600_000 },
+          undo: { steps: recordSteps, expiresAt: Date.now() + 600_000 },
         }),
       );
-    await record(800, [{ kind: "create_task", refId: taskId, before: {} }]);
+    await record(800, [...steps, { kind: "create_task", refId: taskId, before: {} }]);
     await tap(800, `un:${s.conversationId}`);
     expect((await t.run((ctx) => ctx.db.get(handoffId)))!.status).toBe("pending");
     expect((await t.run((ctx) => ctx.db.get(taskId)))!.status).toBe("cancelled");
     expect(edits().some((e) => /^↩️ Desfeito/.test(e.body.text))).toBe(true);
-    // Mais dois desfazeres na mesma hora → pausa.
+    // Mais dois desfazeres na mesma hora, cada um com algo a desfazer → pausa.
     await setAssistant(s, { mode: "auto" });
-    await record(801);
+    await record(801, [{ kind: "create_task", refId: await newTask(), before: {} }]);
     await tap(801, `un:${s.conversationId}`);
-    await record(802);
+    await record(802, [{ kind: "create_task", refId: await newTask(), before: {} }]);
     await tap(802, `un:${s.conversationId}`);
     const link = await t.run((ctx) => ctx.db.get(s.linkId));
     expect(link!.assistant.autoPausedAt).toBeDefined();
