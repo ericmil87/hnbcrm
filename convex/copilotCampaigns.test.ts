@@ -151,6 +151,15 @@ describe("copiloto × campanhas", () => {
 
     const proposed = await write(t, s.adminId, s.organizationId, "cancelCampaign", { campaignId: draft.campaignId });
     expect(proposed.status).toBe("confirmacao_necessaria");
+    expect(proposed.preview).toBe(
+      "Cancelar a campanha «Cancelável»\n1 destinatário pendente deixa de receber a mensagem.\nNão pode ser desfeito."
+    );
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.get(draft.campaignId as Id<"campaigns">))!;
+      await ctx.db.patch(doc._id, { stats: { ...doc.stats, pending: 148 } });
+    });
+    const many = await write(t, s.adminId, s.organizationId, "cancelCampaign", { campaignId: draft.campaignId });
+    expect(many.preview).toContain("\n148 destinatários pendentes deixam de receber a mensagem.\n");
     let campaign = await t.run((ctx) => ctx.db.get(draft.campaignId as Id<"campaigns">));
     expect(campaign?.status).toBe("paused"); // ainda não cancelou
 

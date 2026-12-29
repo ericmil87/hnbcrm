@@ -2272,7 +2272,7 @@ async function runWriteTool(
       if (!["running", "paused", "scheduled"].includes(campaign.status)) {
         return { error: `A campanha está em "${campaign.status}" e não pode ser cancelada` };
       }
-      const preview = `Cancelar a campanha «${oneLine(campaign.name) || "sem nome"}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
+      const preview = `Cancelar a campanha «${oneLine(campaign.name) || "sem nome"}»\n${campaign.stats.pending === 1 ? "1 destinatário pendente deixa" : `${campaign.stats.pending} destinatários pendentes deixam`} de receber a mensagem.\nNão pode ser desfeito.`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
