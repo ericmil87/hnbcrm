@@ -416,11 +416,40 @@ describe("a confirmação confere tudo de novo", () => {
     });
     expect(await confirm(s, id)).toEqual({
       ok: true,
-      message: "1 lead movido para «Proposta», 4 pulados (1 não encontrado, 1 mudou de etapa depois do cartão, 1 arquivado, 1 já em «Proposta»)",
+      message: [
+        "1 lead movido para «Proposta», 4 pulados.",
+        "Ficaram de fora:",
+        "1 não encontrado: Cliente 1",
+        "1 mudou de etapa depois do cartão: Cliente 2",
+        "1 arquivado: Cliente 3",
+        "1 já em «Proposta»: Cliente 4",
+      ].join("\n"),
     });
     expect((await t.run((ctx) => ctx.db.get(moved)))!.stageId).toBe(s.sales.ids.Ganho);
     const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((a) => a.entityType === "pendingAction"));
     expect(audit?.metadata).toMatchObject({ moved: 1, skipped: 4 });
+    expect(audit?.description).not.toContain("Cliente");
+  });
+
+  test("muitos pulados: até 10 nomes, o resto em contagem, sem telefone nem e-mail", async () => {
+    const s = await seed();
+    const leads = await addLeads(s, 15);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(leads[0], { title: "Bia +55 11 98765-4321" });
+      await ctx.db.patch(leads[1], { title: "Caio caio@example.com" });
+    });
+    const id = await propose(s, "marta", leads);
+    await t.run(async (ctx) => {
+      for (const lead of leads.slice(0, 12)) await ctx.db.patch(lead, { archivedAt: Date.now() });
+      await ctx.db.patch(leads[12], { stageId: s.sales.ids.Ganho });
+    });
+    const { message } = (await confirm(s, id)) as { message: string };
+    expect(message.split("\n")).toEqual([
+      "2 leads movidos para «Proposta», 13 pulados.",
+      "Ficaram de fora:",
+      "12 arquivados: Bia •••4321, Caio (e-mail), Cliente 3, Cliente 4, Cliente 5, Cliente 6, Cliente 7, Cliente 8, Cliente 9, Cliente 10 e mais 2",
+      "1 mudou de etapa depois do cartão",
+    ]);
   });
 
   test("etapa removida ou que passou a fechar: nada muda e o cartão continua aberto", async () => {
@@ -459,12 +488,12 @@ describe("a confirmação confere tudo de novo", () => {
     const [a, b] = await addLeads(s, 2, { assignedTo: s.rui.memberId });
     const byRui = await propose(s, "rui", [a, b]);
     await t.run((ctx) => ctx.db.patch(a, { assignedTo: s.marta.memberId }));
-    expect(await confirm(s, byRui, "rui")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado (1 sem permissão para alterar)" });
+    expect(await confirm(s, byRui, "rui")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado.\nFicaram de fora:\n1 sem permissão para alterar: Cliente 1" });
 
     const [c, d] = await addLeads(s, 2, { assignedTo: s.luz.memberId });
     const byLuz = await propose(s, "luz", [c, d]);
     await t.run((ctx) => ctx.db.patch(c, { assignedTo: s.marta.memberId }));
-    expect(await confirm(s, byLuz, "luz")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado (1 não encontrado)" });
+    expect(await confirm(s, byLuz, "luz")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado.\nFicaram de fora:\n1 não encontrado: Cliente 1" });
   });
 
   test("pelo botão do Telegram, a auditoria diz de onde veio", async () => {

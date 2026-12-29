@@ -16,6 +16,7 @@ import type { MemberScope } from "./memberScope";
 import { canSeeLeadDoc } from "./memberScopeDb";
 import { createPendingAction } from "./pendingActionCreate";
 import { oneLine } from "./pendingPreview";
+import { maskDigitRuns } from "./telegramFormat";
 import { isLeadOfMember, recordEditVerdict } from "./recordAccess";
 
 export const MAX_DIRECT_LEAD_WRITES = 5;
@@ -67,7 +68,21 @@ export async function directLeadWriteLimit(
 // ── Mover muitos: proposta ──────────────────────────────────────────────────
 
 /** Um movimento do cartão. Ids e efeito resolvidos na proposta: a confirmação só faz o que o cartão mostrou. */
-type BatchMove = { leadId: Id<"leads">; fromStageId: Id<"stages">; toStageId: Id<"stages">; closes: ClosedType | null };
+type BatchMove = {
+  leadId: Id<"leads">;
+  /** Nome como o cartão mostrou, para dizer quem ficou de fora. Cartão antigo não tem. */
+  name?: string;
+  fromStageId: Id<"stages">;
+  toStageId: Id<"stages">;
+  closes: ClosedType | null;
+};
+
+/** Nomes de quem ficou de fora que a mensagem de resultado cita, somando os motivos. */
+const MAX_SKIPPED_NAMES = 10;
+const EMAIL_RE = /[^\s@«»()]+@[^\s@«»()]+\.[^\s@«»()]+/g;
+
+/** Título de lead para a mensagem de resultado: uma linha, sem telefone nem e-mail. */
+const resultName = (title: string) => maskDigitRuns(oneLine(title, 60).replace(EMAIL_RE, "(e-mail)")) || "sem nome";
 
 type Skip = "missing" | "archived" | "denied" | "same" | "noStage" | "moved" | "target";
 const SKIP_TEXT: Record<Skip, (n: number, stageName: string) => string> = {
@@ -82,14 +97,27 @@ const SKIP_TEXT: Record<Skip, (n: number, stageName: string) => string> = {
 
 class Skips {
   private readonly counts = new Map<Skip, number>();
-  add(reason: Skip) {
+  private readonly names = new Map<Skip, string[]>();
+  add(reason: Skip, name?: string) {
     this.counts.set(reason, (this.counts.get(reason) ?? 0) + 1);
+    if (name !== undefined) this.names.set(reason, [...(this.names.get(reason) ?? []), name]);
   }
   get total() {
     return [...this.counts.values()].reduce((sum, n) => sum + n, 0);
   }
   text(stageName: string) {
     return [...this.counts].map(([reason, n]) => `${n} ${SKIP_TEXT[reason](n, stageName)}`).join(", ");
+  }
+  /** Uma linha por motivo, com os nomes; acima do teto, "e mais N". */
+  lines(stageName: string) {
+    let room = MAX_SKIPPED_NAMES;
+    return [...this.counts].map(([reason, n]) => {
+      const shown = (this.names.get(reason) ?? []).slice(0, room);
+      room -= shown.length;
+      const head = `${n} ${SKIP_TEXT[reason](n, stageName)}`;
+      if (shown.length === 0) return head;
+      return `${head}: ${shown.join(", ")}${n > shown.length ? ` e mais ${n - shown.length}` : ""}`;
+    });
   }
 }
 
@@ -218,6 +246,7 @@ export async function proposeLeadBatch(
 
   const moves: BatchMove[] = picked.map(({ lead, target }) => ({
     leadId: lead._id,
+    name: resultName(lead.title),
     fromStageId: lead.stageId,
     toStageId: target._id,
     closes: closedTypeOfStage(target),
@@ -266,19 +295,21 @@ export async function executeLeadBatch(
   const skips = new Skips();
   let moved = 0;
   for (const move of moves) {
+    // O nome é o do cartão: vale mesmo para lead apagado ou que saiu da carteira, sem revelar nada novo.
+    const skip = (reason: Skip) => skips.add(reason, move.name);
     const lead = await checkLead(ctx, { organizationId, member, memberScope: opts.scope }, move.leadId);
     if (typeof lead === "string") {
-      skips.add(lead);
+      skip(lead);
       continue;
     }
     const target = await stageOf(move.toStageId);
     // Etapa renomeada, ou que passou a fechar (ou deixou de), não é mais a que o cartão mostrou.
     if (!target || closedTypeOfStage(target) !== move.closes || stageKey(target.name) !== stageKey(stageName)) {
-      skips.add("target");
+      skip("target");
       continue;
     }
     if (lead.stageId !== move.fromStageId || lead.boardId !== target.boardId) {
-      skips.add(lead.stageId === move.toStageId ? "same" : "moved");
+      skip(lead.stageId === move.toStageId ? "same" : "moved");
       continue;
     }
     const from = (await stageOf(lead.stageId))?.name ?? "?";
@@ -299,9 +330,11 @@ export async function executeLeadBatch(
 
   if (moved === 0) throw new ConvexError(`Nenhum lead foi movido: ${skips.text(stageName)}. Peça de novo ao Copiloto.`);
   const skipped = skips.total;
-  const message =
+  const done =
     `${leadCount(moved)} ${moved === 1 ? "movido" : "movidos"} para «${stageName}»` +
-    (skipped ? `, ${skipped} ${skipped === 1 ? "pulado" : "pulados"} (${skips.text(stageName)})` : "");
+    (skipped ? `, ${skipped} ${skipped === 1 ? "pulado" : "pulados"}` : "");
+  // A tela mostra esta mensagem no lugar do cartão: quem ficou de fora vai nela. O Histórico fica só com as contagens.
+  const message = skipped ? [`${done}.`, "Ficaram de fora:", ...skips.lines(stageName)].join("\n") : done;
   await ctx.db.insert("auditLogs", {
     organizationId,
     entityType: "pendingAction",
@@ -310,7 +343,7 @@ export async function executeLeadBatch(
     actorId: member._id,
     actorType: "human",
     metadata: { via, tool: pending.tool, toStageName: stageName, moved, skipped },
-    description: `Lote do Copiloto: ${message}`,
+    description: `Lote do Copiloto: ${done}${skipped ? ` (${skips.text(stageName)})` : ""}`,
     severity: "medium",
     createdAt: now,
   });
