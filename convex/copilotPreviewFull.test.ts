@@ -207,8 +207,12 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     });
     await t.run((ctx) => ctx.db.patch(draft.campaignId as Id<"campaigns">, { status: "paused", name: evil }));
     const cancel = await propose(s, "cancelCampaign", { campaignId: draft.campaignId });
-    expect(lines(cancel.preview)).toHaveLength(1);
-    expect(cancel.preview).toContain(`«${clean}»`);
+    // Três linhas do servidor, nenhuma vinda do nome.
+    expect(lines(cancel.preview)).toEqual([
+      `Cancelar a campanha «${clean}»`,
+      "1 destinatário pendente deixa de receber a mensagem.",
+      "Não pode ser desfeito.",
+    ]);
 
     const group = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text: "Oi!" });
     expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}»: total de pessoas desconhecido`, "", "Oi!"]);

@@ -133,6 +133,11 @@ export function CopilotPanel(props: CopilotPanelProps) {
 
   const content = (
     <>
+      {/* Inside the dialog: with aria-modal, some screen readers ignore what is outside. It mounts
+          empty with the panel and only then gets text, or nothing would be announced. */}
+      <div role="status" aria-live="polite" className="sr-only">
+        <span key={proposals.announcement.seq}>{proposals.announcement.text}</span>
+      </div>
       {/* Mensagens */}
       <div ref={scrollRef} tabIndex={-1} className="outline-none flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6 space-y-4">
         {!hasConversation ? (
@@ -200,23 +205,17 @@ export function CopilotPanel(props: CopilotPanelProps) {
   );
 
   return (
-    <>
-      {/* Outside the SlideOver, which unmounts when closed: a live region must exist before its text. */}
-      <div role="status" aria-live="polite" className="sr-only">
-        <span key={proposals.announcement.seq}>{proposals.announcement.text}</span>
-      </div>
-      <SlideOver
-        open={props.open}
-        onClose={props.onClose}
-        title={t`Copiloto`}
-        titleIcon={<Sparkles size={18} className="text-brand-500 shrink-0" aria-hidden="true" />}
-        headerActions={newThreadButton}
-        className="md:w-[520px] lg:w-[600px] xl:w-[680px]"
-        bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
-      >
-        {content}
-      </SlideOver>
-    </>
+    <SlideOver
+      open={props.open}
+      onClose={props.onClose}
+      title={t`Copiloto`}
+      titleIcon={<Sparkles size={18} className="text-brand-500 shrink-0" aria-hidden="true" />}
+      headerActions={newThreadButton}
+      className="md:w-[520px] lg:w-[600px] xl:w-[680px]"
+      bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
+    >
+      {content}
+    </SlideOver>
   );
 }
 

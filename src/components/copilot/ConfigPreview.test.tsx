@@ -50,7 +50,7 @@ describe("ConfigPreview: cartão de configuração", () => {
 
   it("texto comum fica secundário e preserva quebras", () => {
     const { container } = render(<ConfigPreview tool={CONFIG} preview={"Alterar persona\n\nfim"} />);
-    expect(screen.getByText("Alterar persona")).toHaveClass("text-text-secondary");
+    expect(screen.getByText("fim")).toHaveClass("text-text-secondary");
     expect(container.querySelectorAll("[data-kind]")).toHaveLength(3);
   });
 });
@@ -67,6 +67,17 @@ describe("ConfigPreview: mensagem e texto simples", () => {
     expect(block.textContent).toBe(body);
     expect(block.querySelector(".whitespace-pre-wrap")).not.toBeNull();
     expect(screen.getByText("Enviar para Bia (WhatsApp)")).toHaveClass("font-semibold");
+  });
+
+  it.each([
+    ["deleteLead", 'Excluir permanentemente o lead "Luz"'],
+    ["cancelCampaign", "Cancelar a campanha «Volta às aulas»"],
+    ["bookAppointment", "Marcar Marta: Ensaio em sex, 01/01/2027 às 10:00"],
+    [CONFIG, 'Atendente "Aurora": o que a IA sabe (conhecimento)'],
+  ])("%s: a primeira linha é o título em negrito, o resto não", (tool, title) => {
+    render(<ConfigPreview tool={tool} preview={`${title}\nUm detalhe.`} />);
+    expect(screen.getByText(title)).toHaveClass("font-semibold", "text-text-primary");
+    expect(screen.getByText("Um detalhe.")).not.toHaveClass("font-semibold");
   });
 
   it("só a primeira linha do cabeçalho fica em negrito", () => {

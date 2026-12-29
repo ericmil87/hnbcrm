@@ -24,7 +24,7 @@ describe("CopilotFab: selo de propostas abertas", () => {
     expect(screen.getByRole("button", { name: "Abrir Copiloto: 1 proposta para confirmar" })).toBeInTheDocument();
     useQuery.mockReturnValue(10);
     view.rerender(<CopilotFab onOpen={() => {}} organizationId={org} />);
-    expect(screen.getByRole("button")).toHaveTextContent("9+");
+    expect(screen.getByRole("button", { name: "Abrir Copiloto: mais de 9 propostas esperando" })).toHaveTextContent("9+");
   });
 
   it("sem propostas não há selo; sem empresa não assina", () => {
