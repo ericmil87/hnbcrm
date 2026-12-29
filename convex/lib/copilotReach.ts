@@ -114,18 +114,23 @@ export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope, tool: 
   };
 }
 
-/** Modo automático do Telegram: só o cliente do evento (a conversa em foco, injetada pelo servidor). */
-export async function outsideAutoEvent(
+/**
+ * Modo automático do Telegram: toda escrita que recebe `leadId` só age no cliente do evento (a conversa em foco, injetada
+ * pelo servidor). O turno nasce da mensagem de um cliente, sem clique de ninguém: sem isto, o texto dele moveria leads de
+ * outras pessoas. Sem `leadId` a ferramenta já usa o foco. Id inexistente ou de outra empresa responde igual.
+ */
+export async function leadOutsideAutoEvent(
   ctx: MutationCtx,
   scope: { via?: string; focusConversationId?: Id<"conversations"> },
-  conversation: Doc<"conversations">
+  leadIdRaw: unknown
 ) {
-  if (scope.via !== "telegram_auto") return null;
+  if (scope.via !== "telegram_auto" || typeof leadIdRaw !== "string" || !leadIdRaw.trim()) return null;
+  const leadId = ctx.db.normalizeId("leads", leadIdRaw.trim());
   const focus = scope.focusConversationId ? await ctx.db.get(scope.focusConversationId) : null;
-  if (focus && (await customerOf(ctx.db, focus)) === (await customerOf(ctx.db, conversation))) return null;
+  if (leadId && focus && (await customerOf(ctx.db, focus)) === (await customerOfLead(ctx.db, leadId))) return null;
   return {
     status: "fora_do_evento",
-    message: "No modo automático só dá para falar com o cliente deste evento. Nada foi feito para outro cliente; se for o caso, sugira à pessoa.",
+    message: "No modo automático você só age no cliente deste evento. Nada foi feito para outro cliente; se for o caso, sugira à pessoa.",
   };
 }
 

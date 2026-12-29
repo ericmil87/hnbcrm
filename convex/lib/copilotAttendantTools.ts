@@ -25,7 +25,7 @@ import { syncFollowUpForTask } from "./followUpOps";
 import { getLeadRef } from "./leadRef";
 import { otherHumanHolder } from "./conversationHolder";
 import { messageCard, oneLine } from "./pendingPreview";
-import { customerReachLimit, isCustomerReachTool, outsideAutoEvent } from "./copilotReach";
+import { customerReachLimit, isCustomerReachTool } from "./copilotReach";
 import { replyBlockedByOptOut } from "./restSendGuard";
 import { formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
@@ -455,7 +455,7 @@ export async function runAttendantCopilotWriteTool(
     return { error: `${GROUP_REPLY_REFUSAL} Para publicar nele, use sendGroupMessage.` };
   }
   if (isCustomerReachTool(name)) {
-    const stop = (await outsideAutoEvent(ctx, scope, conversation)) ?? (await customerReachLimit(ctx, scope, conversation));
+    const stop = await customerReachLimit(ctx, scope, conversation);
     if (stop) return stop;
   }
   // Execução direta não tem cartão: o `leadId` no resultado é o que a contagem por pedido lê (`copilotReach.ts`).

@@ -40,6 +40,7 @@ import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { directLeadWriteLimit, proposeLeadBatch } from "./lib/copilotLeadBatch";
+import { leadOutsideAutoEvent } from "./lib/copilotReach";
 import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
@@ -1576,6 +1577,10 @@ async function runWriteTool(
     warnings.length
       ? { avisosDeData: warnings, message: "Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData." }
       : {};
+
+  // Vale para toda ferramenta, antes de qualquer outra regra: o turno automático não alcança outro cliente.
+  const outside = await leadOutsideAutoEvent(ctx, scope, toolArgs.leadId);
+  if (outside) return outside;
 
   // Mudar muitos leads é um cartão só (`lib/copilotLeadBatch.ts`): a 6ª escrita direta do pedido não grava.
   const tooMany = await directLeadWriteLimit(ctx, scope, name);
