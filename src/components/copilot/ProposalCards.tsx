@@ -103,9 +103,10 @@ function ProposalCard({
         "rounded-xl border p-4",
         FOCUSABLE_CLASS,
         // Shape, not only hue: in Claro the brand color is reddish too, so the ordinary card has no tint.
+        // Its brand border sets it apart from the AI reply, which has the same background.
         act.danger
           ? "border-l-4 border-semantic-error/40 border-l-semantic-error bg-semantic-error/5"
-          : "border-border-strong bg-surface-overlay"
+          : "border-brand-500 bg-surface-overlay"
       )}
     >
       <div className="flex items-start gap-2">

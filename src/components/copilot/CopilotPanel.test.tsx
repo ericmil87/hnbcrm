@@ -450,7 +450,9 @@ describe("CopilotPanel: cartões de proposta", () => {
     expect(dangerCard).toHaveClass("border-l-4", "border-l-semantic-error");
     expect(within(dangerCard).getByTestId("danger-mark")).toHaveClass("bg-semantic-error");
     expect(plainCard).not.toHaveClass("border-l-4");
-    expect(plainCard.className).not.toMatch(/(bg|border)-(brand|semantic)/);
+    // Brand border (the AI reply has the same background), but never a tint: in Claro it reads as danger.
+    expect(plainCard).toHaveClass("border-brand-500", "bg-surface-overlay");
+    expect(plainCard.className).not.toMatch(/bg-(brand|semantic)|border-semantic/);
     expect(within(plainCard).queryByTestId("danger-mark")).toBeNull();
   });
 
