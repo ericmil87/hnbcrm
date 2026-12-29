@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useLayoutEffect, useRef } from "react";
-import { AlertTriangle, Ban, CheckCircle2, ClipboardCheck, Clock, X } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, CircleAlert, ClipboardCheck, Clock, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/format";
@@ -18,7 +18,7 @@ export function ProposalCards({
   /** The item that had the focus left, and there is no other to take it. */
   onFocusLost: () => void;
 }) {
-  const { open, notices, busyOf, confirm, cancel, dismiss } = proposals;
+  const { open, notices, busyOf, refusalOf, confirm, cancel, dismiss } = proposals;
   const items = [
     ...open.map((proposal) => ({ id: proposal._id, createdAt: proposal.createdAt, proposal, notice: null })),
     ...notices.map((notice) => ({ id: notice.id, createdAt: notice.createdAt, proposal: null, notice })),
@@ -27,15 +27,17 @@ export function ProposalCards({
   const listRef = useRef<HTMLDivElement>(null);
   /** Item last used: a disabled or removed button drops the focus to the body. */
   const lastUsed = useRef<string | null>(null);
-  const previous = useRef<{ id: string; isCard: boolean }[]>([]);
+  const previous = useRef<{ id: string; isCard: boolean; refusal?: string }[]>([]);
   useLayoutEffect(() => {
     const before = previous.current;
-    const now = items.map((item) => ({ id: item.id as string, isCard: item.proposal !== null }));
+    const now = items.map((item) => ({ id: item.id as string, isCard: item.proposal !== null, refusal: refusalOf(item.id) }));
     previous.current = now;
     const at = before.findIndex((item) => item.id === lastUsed.current);
     if (at === -1) return;
     const same = now.find((item) => item.id === lastUsed.current);
-    if (same && same.isCard === before[at].isCard) return;
+    // A new refusal also counts: the button that was tapped got disabled and lost the focus.
+    const refused = same?.refusal !== undefined && same.refusal !== before[at].refusal;
+    if (same && same.isCard === before[at].isCard && !refused) return;
     const target = same ?? before.slice(at + 1).find((item) => now.some((n) => n.id === item.id));
     lastUsed.current = target?.id ?? null;
     // The person already moved on (typing, another control): leave the focus alone.
@@ -58,6 +60,7 @@ export function ProposalCards({
               <ProposalCard
                 proposal={proposal}
                 busy={busyOf(id)}
+                refusal={refusalOf(id)}
                 onConfirm={() => void confirm(proposal)}
                 onCancel={() => void cancel(proposal)}
               />
@@ -76,11 +79,14 @@ const FOCUSABLE_CLASS = "focus:outline-none focus-visible:ring-2 focus-visible:r
 function ProposalCard({
   proposal,
   busy,
+  refusal,
   onConfirm,
   onCancel,
 }: {
   proposal: Proposal;
   busy: "confirm" | "cancel" | undefined;
+  /** Why the server refused the last tap. */
+  refusal: string | undefined;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -107,6 +113,16 @@ function ProposalCard({
         )}
         <ConfigPreview tool={proposal.tool} preview={proposal.preview} className="min-w-0 flex-1" />
       </div>
+      {refusal !== undefined && (
+        // Announced by the live region of the panel.
+        <div
+          data-testid="proposal-refusal"
+          className="mt-2 flex items-start gap-2 rounded-field border border-semantic-error/40 bg-semantic-error/10 px-3 py-2 text-sm leading-5 text-text-primary"
+        >
+          <CircleAlert size={16} className="mt-0.5 shrink-0 text-semantic-error" aria-hidden="true" />
+          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{refusal}</p>
+        </div>
+      )}
       <p className="mt-2 mb-3 flex items-center gap-1.5 text-caption tabular-nums text-text-secondary">
         <Clock size={14} className="shrink-0" aria-hidden="true" />
         <Trans>Vale até {time}</Trans>

@@ -55,6 +55,8 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
   >([]);
   /** Answered here: the card never comes back, even while the list still has it. */
   const [settled, setSettled] = useState<readonly string[]>([]);
+  /** Why the server refused a proposal that is still open: shown inside its card. */
+  const [refusals, setRefusals] = useState<Readonly<Record<string, string>>>({});
   const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
   /** In flight or settled. A ref, to stop a second tap before the re-render. */
   const acted = useRef<Set<string> | null>(null);
@@ -139,6 +141,7 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
     if (acted.current?.has(proposal._id)) return false;
     acted.current?.add(proposal._id);
     setInFlight((all) => [...all, { proposal, what, organizationId }]);
+    setRefusals(({ [proposal._id]: _old, ...rest }) => rest);
     return true;
   };
   const land = (id: ProposalId) => setInFlight((all) => all.filter((f) => f.proposal._id !== id));
@@ -148,14 +151,16 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
     setSettled((all) => [...all, p._id]);
     if (notice) addNotices([notice]);
   };
-  /** Network or unknown failure: the card can be tapped again, unless it left the list meanwhile. */
-  const release = (p: Proposal) => {
+  /** The card can be tapped again, unless it left the list meanwhile. Returns whether it is still there. */
+  const release = (p: Proposal): boolean => {
     acted.current?.delete(p._id);
     land(p._id);
     const now = seen.current;
     if (now?.organizationId === organizationId && !now.items.some((q) => q._id === p._id)) {
       addNotices([noticeOf(p, "unknown")]);
+      return false;
     }
+    return true;
   };
   /** Notice in the place of the card; with the panel closed nobody sees it yet, so a toast too. */
   const settleWithNotice = (p: Proposal, notice: ProposalNoticeData) => {
@@ -189,7 +194,15 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
       }
       // Refused because it was resolved elsewhere: say what happened, not "ask again".
       const kind = await readKind(p._id);
-      settleWithNotice(p, kind === "open" ? noticeOf(p, "refused", message) : noticeOf(p, kind));
+      if (kind !== "open" && kind !== "unknown") {
+        settleWithNotice(p, noticeOf(p, kind));
+        return;
+      }
+      // Still open on the server: the card stays, with the reason, to be canceled or tried again.
+      if (!release(p)) return;
+      setRefusals((all) => ({ ...all, [p._id]: message }));
+      announce(message);
+      if (!panelOpenRef.current) toast.error(message, { duration: REFUSAL_TOAST_MS });
     }
   };
 
@@ -225,6 +238,7 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
     // A card pushed out of the list by its limit can come back.
     notices: notices.filter((n) => !open.some((p) => p._id === n.id)),
     busyOf: (id: ProposalId) => flying.find((f) => f.proposal._id === id)?.what,
+    refusalOf: (id: ProposalId): string | undefined => refusals[id],
     announcement,
     confirm,
     cancel,

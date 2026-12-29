@@ -132,10 +132,10 @@ describe("CopilotPanel: confirmação", () => {
     confirm.mockRejectedValue(new ConvexError("Grupo não existe mais"));
     open();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    const notice = await screen.findByTestId("proposal-notice");
-    expect(notice).toHaveAttribute("data-kind", "refused");
-    expect(notice).toHaveTextContent("Grupo não existe mais");
-    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    const group = screen.getByRole("group", { name: "Fazer algo com Bia" });
+    expect(await within(group).findByTestId("proposal-refusal")).toHaveTextContent("Grupo não existe mais");
+    expect(screen.getByRole("status")).toHaveTextContent("Grupo não existe mais");
+    expect(screen.queryByTestId("proposal-notice")).toBeNull();
   });
 
   it("falha ao cancelar aparece para a pessoa", async () => {
@@ -185,6 +185,42 @@ describe("CopilotPanel: cartões de proposta", () => {
     fireEvent.click(button("Confirmar"));
     await waitFor(() => expect(button("Confirmar")).toBeEnabled());
     expect(screen.queryByTestId("proposal-notice")).toBeNull();
+  });
+
+  it("recusada e ainda aberta: o cartão fica com o motivo e dá para tentar de novo ou cancelar", async () => {
+    confirm.mockRejectedValueOnce(new ConvexError("Conecte o canal antes"));
+    open();
+    fireEvent.click(button("Confirmar"));
+    await screen.findByTestId("proposal-refusal");
+    expect(button("Confirmar")).toBeEnabled();
+    expect(button("Cancelar")).toBeEnabled();
+
+    confirm.mockResolvedValue({ ok: true, message: "Feito." });
+    fireEvent.click(button("Confirmar"));
+    expect(screen.queryByTestId("proposal-refusal")).toBeNull();
+    expect(await screen.findByText("Feito.")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("recusada sem conseguir ler o estado: o cartão que segue na lista fica", async () => {
+    confirm.mockRejectedValue(new ConvexError("Conecte o canal antes"));
+    server.down = true;
+    open();
+    fireEvent.click(button("Confirmar"));
+    expect(await screen.findByTestId("proposal-refusal")).toHaveTextContent("Conecte o canal antes");
+    expect(button("Cancelar")).toBeEnabled();
+  });
+
+  it("recusa que chega com o painel fechado: toast agora, motivo no cartão ao abrir", async () => {
+    let fail: (e: unknown) => void = () => {};
+    confirm.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const view = open();
+    fireEvent.click(button("Confirmar"));
+    view.rerender(ui("org1", false));
+    await act(async () => fail(new ConvexError("Conecte o canal antes")));
+    expect(await screen.findByText("Conecte o canal antes")).toBeInTheDocument();
+    view.rerender(ui());
+    expect(screen.getByTestId("proposal-refusal")).toHaveTextContent("Conecte o canal antes");
   });
 
   it("confirmar algo já confirmado em outro lugar não manda pedir de novo", async () => {
@@ -337,7 +373,7 @@ describe("CopilotPanel: cartões de proposta", () => {
 
     it("vai para o aviso no lugar do cartão; ao dispensar, para o próximo; no fim, para o campo", async () => {
       two();
-      confirm.mockRejectedValue(new ConvexError("Grupo não existe mais"));
+      confirm.mockResolvedValue({ ok: false, expired: true, message: "Essa confirmação venceu" });
       open();
       press(first("Confirmar"));
       const notice = await screen.findByTestId("proposal-notice");
@@ -349,6 +385,17 @@ describe("CopilotPanel: cartões de proposta", () => {
       await screen.findByTestId("proposal-notice");
       press(button("Dispensar aviso"));
       expect(screen.getByRole("textbox")).toHaveFocus();
+    });
+
+    it("recusa que mantém o cartão leva o foco para ele", async () => {
+      confirm.mockRejectedValue(new ConvexError("Conecte o canal antes"));
+      open();
+      const tapped = button("Confirmar");
+      press(tapped);
+      // Browsers drop the focus of a button that gets disabled; jsdom does not.
+      tapped.blur();
+      await screen.findByTestId("proposal-refusal");
+      expect(screen.getByRole("group", { name: "Fazer algo com Bia" })).toHaveFocus();
     });
 
     it("não rouba o foco de quem está digitando", () => {
