@@ -13,12 +13,20 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { turnToolResults } from "./copilotDateReview";
+import { memberPermissions } from "./apiKeyModel";
 import { getLeadRef } from "./leadRef";
+import { hasPermission } from "./permissions";
 
 export const MAX_CUSTOMERS_PER_TURN = 3;
 export const REACH_LIMIT_STATUS = "limite_por_pedido";
-const CAMPAIGN_FALLBACK =
-  "Se a pessoa não tiver permissão de campanhas ou o cliente não tiver WhatsApp, diga isso a ela em vez de tentar.";
+/** O caminho acima do teto. `draft` = como montar o rascunho; quem não pode criar campanha recebe outra saída. */
+function wayOut(member: Doc<"teamMembers">, opts: { draft: string; done: string }): string {
+  // A mesma permissão de `createCampaignDraft`: os papéis comuns só têm `view`.
+  if (!hasPermission(memberPermissions(member), "campaigns", "manage")) {
+    return `Diga à pessoa ${opts.done}. Para os demais, ela pede a um gerente ou administrador que lance uma campanha, ou continua num novo pedido.`;
+  }
+  return `${opts.draft} e diga à pessoa para revisar e lançar na tela de Campanhas. Se o cliente não tiver WhatsApp, diga isso a ela em vez de tentar.`;
+}
 
 /** Fazem a equipe ou a IA escrever a um cliente: somam no mesmo teto. */
 const CUSTOMER_TOOLS = ["sendCustomerReply", "instructAttendant", "regenerateAiReply"] as const;
@@ -89,8 +97,11 @@ export async function customerReachLimit(ctx: MutationCtx, scope: TurnScope, con
     status: REACH_LIMIT_STATUS,
     message:
       `Nada foi criado para este cliente: um pedido fala com até ${MAX_CUSTOMERS_PER_TURN} clientes diferentes, e o que já foi proposto ou feito neste pedido continua valendo. ` +
-      "Para vários destinatários, crie um rascunho de campanha (createCampaignDraft, público manual com os telefones dos leads ou segment), sem repetir quem já foi atendido neste pedido, " +
-      `e diga à pessoa para revisar e lançar na tela de Campanhas. ${CAMPAIGN_FALLBACK} Não é uma falha: explique o caminho em uma frase.`,
+      wayOut(scope.member, {
+        draft: "Para mais gente, crie um rascunho de campanha (createCampaignDraft, público manual com os telefones dos leads ou segment), sem repetir quem já foi atendido neste pedido,",
+        done: "quais clientes já foram",
+      }) +
+      " Não é uma falha: explique o caminho em uma frase.",
   };
 }
 
@@ -109,8 +120,11 @@ export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope, tool: 
     status: REACH_LIMIT_STATUS,
     message:
       "Nada foi criado para este grupo: cada pedido aceita uma publicação ou ativação em grupo, e a que já foi proposta continua valendo. " +
-      "Para vários grupos, crie um rascunho de campanha (createCampaignDraft, público groups com groupNames), sem repetir o grupo já proposto, " +
-      `e diga à pessoa para revisar e lançar na tela de Campanhas. ${CAMPAIGN_FALLBACK} Não é uma falha: explique o caminho em uma frase.`,
+      wayOut(scope.member, {
+        draft: "Para vários grupos, crie um rascunho de campanha (createCampaignDraft, público groups com groupNames), sem repetir o grupo já proposto,",
+        done: "qual grupo já foi",
+      }) +
+      " Não é uma falha: explique o caminho em uma frase.",
   };
 }
 
