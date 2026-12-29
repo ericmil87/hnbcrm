@@ -21,6 +21,7 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       return d.handoffId ? `/app/repasses?handoff=${d.handoffId}` : (conversation ?? "/app/repasses");
     case "new_message":
     case "conversation_transferred":
+    case "conversation_returned_to_ai":
     case "ai_draft_pending":
       return conversation ?? "/app/entrada";
     case "group_mention":

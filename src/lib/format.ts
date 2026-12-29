@@ -46,6 +46,12 @@ export function formatDayUtc(ts: Timestamp): string {
   return formatDate(ts, { timeZone: "UTC" });
 }
 
+/** 09/03 */
+export function formatDayMonth(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
+  if (!isValid(ts)) return EMPTY;
+  return new Date(ts).toLocaleDateString(formatLocale(), { day: "2-digit", month: "2-digit", timeZone });
+}
+
 /** 14:30 */
 export function formatTime(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;
@@ -218,7 +224,7 @@ export function formatDecimal(n: number, digits = 1): string {
 }
 
 /** Chave de dia "2026-09-28" → "28/09". */
-export function formatDayMonth(date: string): string {
+export function formatDayKeyMonth(date: string): string {
   const [, m, d] = date.split("-");
   return `${d}/${m}`;
 }

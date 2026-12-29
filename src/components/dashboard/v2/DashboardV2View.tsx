@@ -21,7 +21,7 @@ import {
   type DashboardLayer,
   type DashboardPeriod,
 } from "@/lib/dashboardV2";
-import { formatDayMonth, formatRelative, formatWeekdayDate } from "@/lib/format";
+import { formatDayKeyMonth, formatRelative, formatWeekdayDate } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
@@ -149,8 +149,8 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, p
   const firstPeriod = runs.findIndex((r) => r.period);
   // "Equipe no período" só quando há cartão de equipe ali: a conta de uma pessoa pode ter só o de tarefas.
   const teamPeriod = canSeeTeam && runs.some((r) => r.period && r.items.some((item) => isWidgetId(item.widgetId) && widgetNeedsTeamAccess(item.widgetId)));
-  const from = formatDayMonth(period.from);
-  const to = formatDayMonth(period.to);
+  const from = formatDayKeyMonth(period.from);
+  const to = formatDayKeyMonth(period.to);
   const { now: readAt } = useCardData();
   const page = useMemo((): ReportsPageValue => {
     const choice = periodChoiceOf(period, localDayHour(readAt, timeZone).day);
