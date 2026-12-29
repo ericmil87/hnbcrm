@@ -47,10 +47,21 @@ import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./sch
 export const MAX_TOOL_CALLS_PER_TURN = 12;
 export const WALL_CLOCK_BUDGET_MS = 8 * 60 * 1000; // aborta antes do teto de 10 min da action
 export const HISTORY_MESSAGE_CAP = 60;
+/** Teto de cada resposta do modelo, incluindo os argumentos das ferramentas. */
+export const MAX_OUTPUT_TOKENS = 2000;
 const STREAM_ATTEMPTS_PER_ROUTE = 3;
 /** `finish_reason: "length"`: a pessoa (e o modelo, no próximo turno) precisa saber que o texto parou no meio. */
 const CUT_NOTICE = "(A resposta foi cortada por tamanho. Peça para continuar.)";
-const CUT_ACTION_NOTICE = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça para continuar.)";
+/**
+ * Cortada no meio de uma ferramenta: "continuar" repetiria o mesmo corte, então o aviso diz o que muda o resultado. Nos
+ * textos do Atendente a causa é sempre o tamanho; a persona não tem acréscimo, só a tela.
+ */
+const CUT_TEXT_START = "(O texto era longo demais para gravar de uma vez, e a mudança não foi feita.";
+const CUT_ACTION_NOTICES: ReadonlyMap<string, string> = new Map([
+  ["updateAttendantKnowledge", `${CUT_TEXT_START} Peça para acrescentar só um trecho por vez, ou troque o texto na tela Configurações → IA.)`],
+  ["updateAttendantPersona", `${CUT_TEXT_START} Peça um texto mais curto, ou faça a troca na tela Configurações → IA.)`],
+]);
+const CUT_ACTION_NOTICE = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça de novo, em partes menores.)";
 
 export type CopilotSession = {
   member: { _id: Id<"teamMembers">; name: string; role: string };
@@ -443,7 +454,7 @@ export async function runCopilotTurn(
               tools,
               toolChoice: "auto",
               temperature: 0.4,
-              maxTokens: 2000,
+              maxTokens: MAX_OUTPUT_TOKENS,
               extraBody: route.extraBody,
             });
             let gotUsage = false;
@@ -499,7 +510,8 @@ export async function runCopilotTurn(
       if (finish === "length") {
         // Cortada no meio de uma ferramenta: nenhuma chamada da rodada é executada. Os argumentos podem estar
         // incompletos, e vazios virariam `{}` no executor.
-        const notice = rawToolDeltas.length > 0 ? CUT_ACTION_NOTICE : CUT_NOTICE;
+        const cutTool = toolCalls.at(-1)?.function.name;
+        const notice = cutTool === undefined ? CUT_NOTICE : (CUT_ACTION_NOTICES.get(cutTool) ?? CUT_ACTION_NOTICE);
         toolCalls = [];
         const suffix = text ? `\n\n${notice}` : notice;
         text += suffix;

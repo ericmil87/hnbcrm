@@ -775,7 +775,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "getAttendantConfig",
     description:
-      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim, e o campo warning avisa.",
+      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim. O campo warning avisa quando o texto está cortado ou é longo demais para trocar por inteiro.",
     parameters: schema({ attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" } }, []),
     permission: { category: "settings", level: "view" },
     audience: "copilot",
@@ -1303,7 +1303,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantPersona",
     description:
-      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera um cartão de confirmação que o usuário precisa conferir e aprovar.",
+      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera um cartão de confirmação que o usuário precisa conferir e aprovar. Persona atual com mais de 5000 caracteres não é trocada por aqui: indique a tela Configurações → IA.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },
@@ -1321,7 +1321,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantKnowledge",
     description:
-      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual; 'replace' substitui tudo. Gera um cartão de confirmação que o usuário confere antes de aprovar.",
+      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual (prefira; mande só o trecho novo); 'replace' substitui tudo, só com o texto atual em até 5000 caracteres: acima disso, 'append' ou a tela Configurações → IA. Gera um cartão de confirmação que o usuário confere antes de aprovar.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },

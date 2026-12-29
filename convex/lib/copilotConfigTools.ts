@@ -45,6 +45,7 @@ import {
   type ConfigSnapshot,
 } from "./copilotConfigPreview";
 import { dateCheckLocale, reviewDatedText } from "./copilotDateReview";
+import { MAX_OUTPUT_TOKENS } from "./copilotTurn";
 import { createPendingAction } from "./pendingActionCreate";
 
 const READ_TOOLS = ["getAttendantConfig", "getAttendantSetupGuide"] as const;
@@ -68,6 +69,20 @@ export const CONFIG_CHANGED_MESSAGE = "A configuração mudou desde a proposta; 
 export const SNIPPET_ALREADY_THERE = "Esse trecho já está no texto; nada foi alterado";
 
 const TEXT_LIMIT = 20_000;
+/**
+ * Maior texto atual que o Copiloto troca por inteiro. O modelo reescreve o texto todo nos argumentos da chamada, que
+ * precisa caber numa resposta, e chamada cortada é descartada. Conta: português rende cerca de 3 caracteres por token no
+ * pior caso; com 2.000 tokens, 5.000 caracteres gastam uns 1.670 e sobram uns 330 para a frase antes e o resto da chamada.
+ * As descrições das ferramentas (`agentTools.ts`) repetem o número.
+ */
+export const REPLACE_LIMIT = MAX_OUTPUT_TOKENS * 2.5;
+const AI_SCREEN = "na tela Configurações → IA";
+/** A saída de quem não pode trocar tudo. A persona não tem acréscimo. */
+const REPLACE_WAY_OUT = {
+  persona: `A pessoa faz essa troca ${AI_SCREEN}.`,
+  knowledge: `Acrescente só o trecho novo (mode "append"), ou a pessoa faz a troca ${AI_SCREEN}.`,
+} as const;
+type LongText = keyof typeof REPLACE_WAY_OUT;
 /** Começo do marcador de corte da leitura; a escrita recusa texto que o contenha. */
 const CUT_MARKER_START = "[... TEXTO CORTADO:";
 const CUT_MARKER_REFUSAL =
@@ -185,14 +200,25 @@ function truncate(text: string): { text: string; cut: boolean } {
   return { text: `${head}\n\n${marker}\n\n${tail}`, cut: true };
 }
 
-/** Trocar por inteiro um texto que a leitura não devolve inteiro apaga o que o modelo nunca viu. */
-function replaceRefusal(label: string, current: string): { error: string } | null {
-  if (current.length <= TEXT_LIMIT) return null;
+/**
+ * Na proposta o limite é `REPLACE_LIMIT`: o texto novo não caberia na resposta. Na confirmação o cartão já existe inteiro,
+ * e vale só `TEXT_LIMIT`: trocar um texto que a leitura não devolve inteiro apaga o que o modelo nunca viu.
+ */
+function replaceRefusal(which: LongText, current: string, limit: number): { error: string } | null {
+  if (current.length <= limit) return null;
   return {
     error:
-      `O texto atual ${label} tem ${current.length} caracteres e é grande demais para o Copiloto trocar por inteiro ` +
-      `(limite: ${TEXT_LIMIT}). Faça essa troca na tela de configurações da IA.`,
+      `O texto atual ${which === "persona" ? "da persona" : "do conhecimento"} tem ${current.length} caracteres e é grande demais ` +
+      `para o Copiloto trocar por inteiro (limite: ${limit}). ${REPLACE_WAY_OUT[which]}`,
   };
+}
+
+/** Aviso da leitura: o modelo precisa saber ANTES de escrever o texto novo, porque a chamada cortada nem chega à recusa. */
+function longTextWarning(which: LongText, total: number, cut: boolean): string[] {
+  const name = which === "persona" ? "A persona" : "O conhecimento";
+  if (cut) return [`${name} está ${which === "persona" ? "cortada" : "cortado"}: tem ${total} caracteres no total e você só viu o começo e o fim. ${REPLACE_WAY_OUT[which]}`];
+  if (total > REPLACE_LIMIT) return [`${name} tem ${total} caracteres: não troque o texto inteiro (limite: ${REPLACE_LIMIT}). ${REPLACE_WAY_OUT[which]}`];
+  return [];
 }
 
 export async function runConfigCopilotReadTool(
@@ -244,9 +270,10 @@ export async function runConfigCopilotReadTool(
   const scoped = profile.channelConfigIds;
   const gate = await autopilotGate(ctx, agent);
   const aiConfig = org.settings.aiConfig;
-  const warnings: string[] = [];
-  if (persona.cut) warnings.push(`A persona está cortada: tem ${(texts.systemPrompt ?? "").length} caracteres no total e você só viu o começo e o fim.`);
-  if (knowledge.cut) warnings.push(`O conhecimento está cortado: tem ${(texts.knowledge ?? "").length} caracteres no total e você só viu o começo e o fim.`);
+  const warnings = [
+    ...longTextWarning("persona", (texts.systemPrompt ?? "").length, persona.cut),
+    ...longTextWarning("knowledge", (texts.knowledge ?? "").length, knowledge.cut),
+  ];
   return {
     name: agent.name,
     mode: profile.mode,
@@ -510,7 +537,7 @@ export async function runConfigCopilotWriteTool(
       if (typeof args.persona === "string") {
         if (!args.persona.trim() || args.persona.length > TEXT_LIMIT) return { error: `A persona deve ter de 1 a ${TEXT_LIMIT} caracteres` };
         if (args.persona.includes(CUT_MARKER_START)) return { error: CUT_MARKER_REFUSAL };
-        const refused = replaceRefusal("da persona", (await readAgentTexts(ctx, agent!)).systemPrompt ?? "");
+        const refused = replaceRefusal("persona", (await readAgentTexts(ctx, agent!)).systemPrompt ?? "", REPLACE_LIMIT);
         if (refused) return refused;
         patch.systemPrompt = args.persona;
       }
@@ -532,7 +559,7 @@ export async function runConfigCopilotWriteTool(
       let finalText = text;
       const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
       if (args.mode === "replace") {
-        const refused = replaceRefusal("do conhecimento", current);
+        const refused = replaceRefusal("knowledge", current, REPLACE_LIMIT);
         if (refused) return refused;
       } else {
         if (containsSnippet(current, text)) return { status: "sem_mudanca", message: `${SNIPPET_ALREADY_THERE}. Se for para outro contexto (outra unidade, outro serviço), inclua o contexto no trecho.` };
@@ -838,8 +865,8 @@ export async function executeConfigPendingAction(
   if (hashBefore(current) !== beforeHash) return fail(CONFIG_CHANGED_MESSAGE);
   // Cartão anterior à recusa. O acréscimo já saiu acima, com a conferência dele.
   const refused =
-    (plan.profilePatch?.systemPrompt !== undefined && replaceRefusal("da persona", String(current.systemPrompt))) ||
-    (plan.profilePatch?.knowledge !== undefined && replaceRefusal("do conhecimento", String(current.knowledge)));
+    (plan.profilePatch?.systemPrompt !== undefined && replaceRefusal("persona", String(current.systemPrompt), TEXT_LIMIT)) ||
+    (plan.profilePatch?.knowledge !== undefined && replaceRefusal("knowledge", String(current.knowledge), TEXT_LIMIT));
   if (refused) return fail(refused.error);
 
   if (agent && (plan.profilePatch || plan.rename !== undefined)) {
