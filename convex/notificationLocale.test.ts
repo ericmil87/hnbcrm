@@ -88,6 +88,7 @@ const SAMPLES: Record<CopyInput["type"], CopyInput[]> = {
     { type: "conversation_transferred", kind: "transfer", actorName: "Bruno", contactName: "Ana Souza", departmentName: "Vendas" },
     { type: "conversation_transferred", kind: "transfer", actorName: "Bruno", contactName: "Ana Souza" },
   ],
+  conversation_returned_to_ai: [{ type: "conversation_returned_to_ai", contactName: "Davi Moreira", hours: 4 }],
   channel_session_lost: [
     { type: "channel_session_lost", provider: "whatsapp", channelName: "Principal" },
     { type: "channel_session_lost", provider: "meta", channelName: "Loja", state: "revoked" },

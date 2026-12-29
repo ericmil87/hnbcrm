@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { aiPauseFields, isAiPaused, isHumanReplyHeld } from "./lib/conversationAiMode";
+import { armAssumeIdle } from "./lib/assumeIdle";
 import { assertNoHumanReplyHold } from "./lib/restSendGuard";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
@@ -526,6 +527,8 @@ export async function acceptHandoffCore(
         archivedAt: undefined,
         updatedAt: now,
       });
+      // Repasse aceito é "assumir": cliente esperando começa a contar a volta à IA (`lib/assumeIdle`).
+      if (member.type === "human") await armAssumeIdle(ctx, candidateId, { takeoverBy: member._id });
     }
   }
 

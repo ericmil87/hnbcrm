@@ -4,14 +4,27 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
-### API, webhooks e MCP fazem parte do Essencial
-
-A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
-
 ### Webhooks e atribuição de leads
 
 - **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
 - **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
+## [0.104.0] - 2026-12-29
+
+### A IA retoma quando quem assumiu deixa o cliente sem resposta
+
+- **Opção nova, que vem desligada.** A conta pode escolher em quanto tempo sem resposta uma conversa assumida volta para a IA: nunca (padrão), 1 hora, 4 horas, 12 horas ou 24 horas. Quem gerencia as configurações liga, e só em conta com a IA ativada. Sem ligar, nada muda.
+- **Quando conta.** Vale para conversa assumida, com a IA pausada por uma pessoa ou com repasse aceito. O prazo começa na primeira mensagem do cliente sem resposta (ou no momento de assumir, se for depois). Qualquer resposta da equipe zera; assumir de novo recomeça. Sem mensagem do cliente esperando, nada acontece.
+- **Conversas antigas não voltam.** Só conta mensagem do cliente recebida depois que a opção foi ligada.
+- **No vencimento** a conversa e o lead voltam para a IA como no botão "Devolver à IA", quem estava atendendo (o responsável pelo lead e o da conversa) recebe um aviso, a troca fica registrada e a IA responde o cliente. Fora do horário de atendimento, ela espera a abertura.
+- **Na dúvida, a conversa fica com quem assumiu.** Ela não volta quando: o cliente pediu para falar com uma pessoa e ainda não foi respondido; há repasse esperando uma pessoa; o mesmo lead tem outra conversa sendo atendida por alguém; há uma mensagem agendada para sair (a volta fica para depois dela); o Atendente não está em "responder sozinha"; o limite de gastos ou de conversas do mês foi atingido ou o plano está inativo; a janela de 24 h (WhatsApp oficial, Instagram, Messenger) estaria fechada; há suspeita de robô; a conversa está arquivada ou o lead fechado ou arquivado; o contato pediu para não falar com a IA ou não é cliente; a pausa foi feita por agente; a mensagem sem resposta é uma que nunca iria para a IA (por exemplo, enviada por uma integração com chave de agente). Também não volta se, na hora de responder, a última mensagem do cliente já tiver mais que o prazo escolhido somado a 12 horas.
+- **Transferir a conversa** para outra pessoa, ou atribuir um responsável, recomeça o prazo para ela.
+- **Para quem integra:** na volta automática, o webhook `conversation.returned_to_ai` traz `source: "assume_idle"` e não traz `memberId`.
+- **Na tela.** Em Configurações, no painel de conversa do Atendente IA, o cartão "Conversa assumida sem resposta" tem o seletor "Se quem assumiu não responder o cliente". Quando há uma volta marcada, a conversa mostra abaixo do cabeçalho e no menu da IA "Volta para a IA às HH:MM se ninguém responder" (com a data quando não é hoje), e o ícone da IA na lista diz o mesmo. A linha some quando o horário passa.
+
+### API, webhooks e MCP fazem parte do Essencial
+
+A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
 
 ## [0.103.0] - 2026-12-29
 

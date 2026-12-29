@@ -313,6 +313,8 @@ export const deliver = internalMutation({
       lastMessageAt: now,
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
+      // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+      aiAutoReturnAt: undefined,
       ...firstResponsePatch(conversation, actorType, now),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
       ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, author: outboundAuthor(member) })),
