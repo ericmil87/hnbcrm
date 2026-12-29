@@ -113,7 +113,7 @@ function ProposalCard({
         {act.danger ? (
           <span
             data-testid="danger-mark"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-semantic-error text-on-danger"
+            className="-mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-semantic-error text-on-danger"
             aria-hidden="true"
           >
             <AlertTriangle size={14} />
