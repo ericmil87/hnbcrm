@@ -635,11 +635,25 @@ describe("modo automático do Telegram", () => {
       audits: await ctx.db.query("auditLogs").collect(),
     }));
 
-  test("toda ferramenta do modo automático está nesta suíte e só aponta o cliente por leadId", () => {
+  /** Parâmetros de cada ferramenta do modo automático. Só `leadId` aponta um registro. */
+  const AUTO_PARAMS: Record<string, string[]> = {
+    sendCustomerReply: ["leadId", "optOutAck", "text"],
+    instructAttendant: ["instruction", "leadId"],
+    regenerateAiReply: ["leadId", "reason"],
+    moveLead: ["leadId", "reason", "stageName"],
+    createTask: ["dueInHours", "leadId", "priority", "title"],
+  };
+
+  test("toda ferramenta do modo automático está nesta suíte, com os parâmetros conferidos um a um", () => {
     expect(Object.keys(AUTO_CALLS).sort()).toEqual([...AUTO_WRITE_TOOLS].sort());
-    for (const spec of COPILOT_WRITE_TOOLS.filter((x) => AUTO_WRITE_TOOLS.has(x.name))) {
-      // Parâmetro novo que aponte registro precisa entrar em `leadOutsideAutoEvent`.
-      expect(Object.keys((spec.parameters as { properties: object }).properties).filter((k) => /ids?$/i.test(k)), spec.name).toEqual(["leadId"]);
+    const autoSpecs = COPILOT_WRITE_TOOLS.filter((x) => AUTO_WRITE_TOOLS.has(x.name));
+    expect(autoSpecs).toHaveLength(AUTO_WRITE_TOOLS.size);
+    for (const spec of autoSpecs) {
+      expect(
+        Object.keys((spec.parameters as { properties: object }).properties).sort(),
+        `${spec.name} mudou de parâmetros. Decida se o novo alcança outro registro (lead, contato, conversa, tarefa, telefone): se alcança, ` +
+          "o modo automático precisa recusá-lo fora do evento (`leadOutsideAutoEvent` em lib/copilotReach.ts). Só depois atualize AUTO_PARAMS."
+      ).toEqual(AUTO_PARAMS[spec.name]);
     }
   });
 
