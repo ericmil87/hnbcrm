@@ -42,13 +42,47 @@ type AiMember = Pick<Doc<"teamMembers">, "_id" | "status" | "agentProfile">;
  * Campos de pausa da IA, sempre gravados JUNTOS: toda escrita de `aiPausedUntil` passa por aqui. `byAgentId` só na
  * pausa feita por agente pela REST (`setAiPausedCore`); qualquer outra escrita (pessoa pausou, assumiu, repasse,
  * devolver à IA, desfazer) limpa a marca, então o agente nunca retoma uma pausa que não é dele
- * (`lib/restAgentOwnership.assertAgentMayResumeAi`).
+ * (`lib/restAgentOwnership.assertAgentMayResumeAi`). `info` só na pausa por resposta humana (`lib/humanHold.ts`):
+ * qualquer outra escrita limpa `aiPauseInfo`.
  */
 export function aiPauseFields(
   until: number | undefined,
-  byAgentId?: Id<"teamMembers">
-): { aiPausedUntil: number | undefined; aiPausedByAgentId: Id<"teamMembers"> | undefined } {
-  return { aiPausedUntil: until, aiPausedByAgentId: until !== undefined ? byAgentId : undefined };
+  byAgentId?: Id<"teamMembers">,
+  info?: Doc<"conversations">["aiPauseInfo"]
+): {
+  aiPausedUntil: number | undefined;
+  aiPausedByAgentId: Id<"teamMembers"> | undefined;
+  aiPauseInfo: Doc<"conversations">["aiPauseInfo"];
+} {
+  return {
+    aiPausedUntil: until,
+    aiPausedByAgentId: until !== undefined ? byAgentId : undefined,
+    aiPauseInfo: until !== undefined ? info : undefined,
+  };
+}
+
+type HoldFields = Pick<Doc<"conversations">, "aiPausedUntil" | "aiPauseInfo">;
+
+/**
+ * Até quando vale a espera por resposta humana: o prazo próprio (`aiPauseInfo.heldUntil`, quando há uma pausa de
+ * agente por baixo) ou a própria pausa. `undefined` = não há marca.
+ */
+export function humanReplyHeldUntil(conversation: HoldFields): number | undefined {
+  if (conversation.aiPauseInfo?.source !== "human_reply") return undefined;
+  return conversation.aiPauseInfo.heldUntil ?? conversation.aiPausedUntil;
+}
+
+/** Espera VIVA por resposta humana (`lib/humanHold.ts`): a pausa vale e o prazo da resposta não venceu. */
+export function isHumanReplyHeld(conversation: HoldFields, now: number): boolean {
+  return isAiPaused(conversation.aiPausedUntil, now) && (humanReplyHeldUntil(conversation) ?? 0) > now;
+}
+
+/** A pausa indefinida é SÓ a da resposta humana (não há "assumir", repasse ou pausa de alguém por baixo)? */
+export function isPauseOwnedByReply(
+  conversation: Pick<Doc<"conversations">, "aiPauseInfo" | "aiPausedByAgentId">
+): boolean {
+  const info = conversation.aiPauseInfo;
+  return info !== undefined && info.heldUntil === undefined && conversation.aiPausedByAgentId === undefined;
 }
 
 export function isAiPaused(aiPausedUntil: number | undefined, now?: number): boolean {

@@ -315,7 +315,8 @@ export async function enqueueAgendaCustomerMessage(
   // Pedido vencido pelo prazo: linha AVULSA (fora da cadeia: sem `chainKey`/`version`), conferida por ato na entrega
   // (`stillValid`: ainda vencido, ou recusado depois de vencer). Não é ato da equipe e nada o desfaz: não entra na
   // reconciliação nem na história da cadeia (a recusa posterior de um vencido não avisa, `classifyStaffAct`).
-  if (c.event === "expired") {
+  // Lembrete do sinal: idem, avulso e conferido na entrega (não muda o que o cliente conhece do horário).
+  if (c.event === "expired" || c.event === "deposit_reminder") {
     const noticeId = await ctx.db.insert("schedCustomerNotices", {
       organizationId: a.organizationId,
       ...actFields,

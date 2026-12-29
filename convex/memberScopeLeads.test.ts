@@ -11,6 +11,7 @@ import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
+import { AGENDA_ONLY_PERMISSIONS } from "./lib/permissions";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -534,6 +535,14 @@ describe("campanhas e formulários", () => {
     expect(await as(other.admin).query(api.formPartials.getFormPartials, cross)).toEqual([]);
     expect(await as(other.admin).query(api.formPartials.getFormPartials, { ...cross, status: "abandoned" })).toEqual([]);
     expect(await as(other.admin).query(api.formPartials.getPartialStats, cross)).toEqual(zero);
+
+    // Mesma org, mas sem Inbox e sem Leads (perfil "Só agenda"): a lista vem vazia. Com um dos dois, volta a ver.
+    const manager = (await t.run((ctx) => ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect()))
+      .find((m) => m.role === "manager")!;
+    await t.run((ctx) => ctx.db.patch(manager._id, { permissions: AGENDA_ONLY_PERMISSIONS }));
+    expect(await as(s.manager).query(api.formPartials.getFormPartials, base)).toEqual([]);
+    await t.run((ctx) => ctx.db.patch(manager._id, { permissions: { ...AGENDA_ONLY_PERMISSIONS, inbox: "view_all" } }));
+    expect(await as(s.manager).query(api.formPartials.getFormPartials, base)).toHaveLength(2);
 
     // Restrito da mesma org: igual às respostas completas.
     expect(await as(s.B).query(api.formPartials.getFormPartials, base)).toEqual([]);

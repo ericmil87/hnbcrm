@@ -684,5 +684,6 @@
   "Proposta aprovada: o horário está marcado.": "Proposal approved: the time is booked.",
   "Desfeito.": "Undone.",
   "Conflito resolvido.": "Conflict resolved.",
-  "Essa proposta foi cancelada; nada foi alterado": "That proposal was canceled; nothing was changed"
+  "A IA não está pausada por uma resposta da equipe nesta conversa: use \"Devolver à IA\"": "The AI isn't paused because of a team reply in this conversation: use \"Return to AI\"",
+  "A IA também está pausada pelo agente de integração nesta conversa: use \"Devolver à IA\"": "The integration agent has also paused the AI in this conversation: use \"Return to AI\""
 }

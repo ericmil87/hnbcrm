@@ -362,6 +362,21 @@ describe("remarcar, cancelar, aprovar, situação e desfazer", () => {
     expect(r.error).toMatch(/venceu sem resposta e o horário foi liberado/);
   });
 
+  test("aprovar pedido sem o comprovante do sinal: a prévia avisa; com comprovante, não", async () => {
+    const { room, svc, contact } = await booked();
+    const made = await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.orgId, serviceId: svc, startTime: at(MON, 14), contactId: contact, resourceIds: [room], origin: "staff",
+      initialStatus: "pending_approval", actor: { type: "human", memberId: s.admin.memberId },
+    });
+    const deposit = { newPeople: 1, dueAt: Date.now() + 1_800_000 };
+    await t.run((ctx) => ctx.db.patch(made.appointmentId!, { deposit }));
+    const pend = await read(s.admin, "listAgendaPending", {});
+    const ref = pend.itens.find((i: any) => i.tipo === "aprovacao").ref;
+    expect(JSON.stringify(await write(s.admin, "approveAppointment", { ref }))).toMatch(/comprovante do sinal ainda não chegou/);
+    await t.run((ctx) => ctx.db.patch(made.appointmentId!, { deposit: { ...deposit, receiptAt: Date.now() } }));
+    expect(JSON.stringify(await write(s.admin, "approveAppointment", { ref }))).not.toMatch(/comprovante/);
+  });
+
   test("aprovar e recusar proposta", async () => {
     const { room, room2, svc, contact } = await booked();
     for (const [i, hh] of [14, 15].entries()) {

@@ -3,6 +3,7 @@ import {
   type Permissions,
   type PermissionCategory,
   type Role,
+  AGENDA_ONLY_PERMISSIONS,
   CATEGORY_LABELS,
   LEVEL_LABELS,
   getLevelsForCategory,
@@ -51,7 +52,7 @@ export function PermissionsEditor({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldCheck size={18} className="text-brand-500" />
           <span className="text-sm font-semibold text-text-primary">
@@ -59,14 +60,23 @@ export function PermissionsEditor({
           </span>
         </div>
         {role && !disabled && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleResetToDefaults}
-          >
-            <Trans>Restaurar padrão</Trans>
-          </Button>
+          <div className="flex flex-wrap gap-1">
+            {/* Vale para o papel Atendente: administrador e gerente com só a agenda seriam um papel mentindo. */}
+            {role === "agent" && (
+              <Button type="button" variant="ghost" size="sm" className="coarse:min-h-11" onClick={() => onChange({ ...AGENDA_ONLY_PERMISSIONS })}>
+                <Trans>Só agenda</Trans>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="coarse:min-h-11"
+              onClick={handleResetToDefaults}
+            >
+              <Trans>Restaurar padrão</Trans>
+            </Button>
+          </div>
         )}
       </div>
 

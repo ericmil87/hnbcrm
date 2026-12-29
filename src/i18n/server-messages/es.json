@@ -684,5 +684,6 @@
   "Proposta aprovada: o horário está marcado.": "Propuesta aprobada: el horario está reservado.",
   "Desfeito.": "Deshecho.",
   "Conflito resolvido.": "Conflicto resuelto.",
-  "Essa proposta foi cancelada; nada foi alterado": "Esa propuesta fue cancelada; no se cambió nada"
+  "A IA não está pausada por uma resposta da equipe nesta conversa: use \"Devolver à IA\"": "La IA no está en pausa por una respuesta del equipo en esta conversación: usa \"Devolver a la IA\"",
+  "A IA também está pausada pelo agente de integração nesta conversa: use \"Devolver à IA\"": "El agente de integración también pausó la IA en esta conversación: usa \"Devolver a la IA\""
 }

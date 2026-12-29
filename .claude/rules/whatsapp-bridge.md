@@ -44,6 +44,7 @@ Measured gotchas of the gateways. Reasoning, history and the full wuzapi/number-
 
 ## Parsing inbound (`convex/lib/bridgeParse.ts`, pure)
 - `Info.IsFromMe` is both our echo and a human on the phone: route to `conversations.internalReceiveDeviceMessage` (`metadata.via:"device"`, never wakes the AI). WhatsApp Business greetings: ask `isDeviceAutoReply(message)` (`lib/deviceAutoReply.ts` is the ONLY rule); never re-derive it.
+- A `fromMe` can pause the AI (`lib/humanHold.ts`): automatic or echo-like device messages must stay recognizable there (`metadata.autoReply`, `deviceAutoTexts`, CRM outbound without `externalId`).
 - Drop `…@newsletter` and `…@broadcast` in message, receipt and presence. `NOISE_KEYS` → `kind:"ignored"` BEFORE persisting. Never store `inviteCode` or vCards.
 - Revoke/edit: apply only when the SENDER is the author (group admin may revoke); neither touches unread/`lastMessageAt`/AI.
 - Media: persist only `sanitizeBridgeMediaMeta`; `stripMediaKeyMaterial` runs over the whole metadata. `MediaKey` material never reaches `messages` (group deferred media keeps it encrypted in `deferredGroupMedia`, excluded from backups). Group media default `mentions` (`convex/lib/groupMediaPolicy.ts`): download only when `shouldTriggerGroupAgent`; do not touch the `{ retry: 2 }` of `groupMediaPolicy.test.ts`.

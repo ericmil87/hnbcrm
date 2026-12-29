@@ -150,6 +150,8 @@ export const internalSimulateFind = internalQuery({
         period: v.optional(v.string()),
         people: v.number(),
         startTimes: v.array(v.number()),
+        /** Alinhado a `startTimes`, só para grupo em serviço que pode dividir. */
+        placements: v.optional(v.array(v.union(v.literal("together"), v.literal("split")))),
         total: v.number(),
         wanted: v.optional(v.object({ timeMin: v.number(), available: v.boolean() })),
         professional: v.optional(professionalNoteValidator),
@@ -175,6 +177,7 @@ export const internalSimulateFind = internalQuery({
         ...(parsed.args.period ? { period: parsed.args.period } : {}),
         people: parsed.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
+        ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),
         total: searched.total,
         ...(searched.wanted ? { wanted: searched.wanted } : {}),
         ...(searched.professional ? { professional: searched.professional } : {}),

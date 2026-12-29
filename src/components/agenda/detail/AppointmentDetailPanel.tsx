@@ -29,7 +29,9 @@ import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, appointmentSummary, resc
 import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { AppointmentDetailView } from "./AppointmentDetailView";
 import { ReminderHistory } from "./ReminderHistory";
+import { AppointmentExtras } from "./AppointmentExtras";
 import { CustomerNoticeHistory,CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
+import { approveWarning } from "@/lib/agendaDeposit";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { noticeBlocksConfirm, notifyArgs, undoNoticeEvents } from "@/lib/customerNoticeUi";
 import { useNoticeGate, useNoticePlan, useUndoNoticeGate, type NotifyArg } from "./useCustomerNotice";
@@ -217,6 +219,7 @@ function DetailBody({
         description: appointmentSummary(appt, tz),
         confirmLabel: action === "approve" ? t.approve.confirm : t.decline.confirm,
         danger: action === "decline",
+        warning: action === "approve" ? approveWarning(appt.status, data.depositInfo, appt.depositPaid) : undefined,
         perform: (extra) => run(action, extra),
       });
     } else void run(action);
@@ -236,6 +239,8 @@ function DetailBody({
         contactPhone={data.contactPhone}
         partyNeedsResolve={data.partyNeedsResolve}
         party={data.party}
+        deposit={data.depositInfo}
+        extras={<AppointmentExtras organizationId={organizationId} appointment={appt} canEdit={canEdit} quickOn={config?.settings.quickBooking === true} hasDeposit={data.depositInfo !== undefined} companion={data.companion === true} />}
         onOpenSibling={onOpenAppointment as ((id: string) => void) | undefined}
         rescheduleLinks={[
           rescheduleLinkOf("from", fromId, linkedFrom?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),
@@ -269,7 +274,7 @@ function DetailBody({
           onClose={() => setRebooking(false)}
           onDone={() => setRebooking(false)}
           fromAppointmentId={appointmentId}
-          who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
+          who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, guestName: appt.guestName, name: clientLabel(who) }}
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />
       )}

@@ -320,6 +320,17 @@ const aiConfigValidator = v.object({
   bridgeAiAck: v.optional(
     v.object({ acceptedAt: v.number(), acceptedBy: v.id("teamMembers") })
   ),
+  // "A IA espera quando a equipe responde" (`lib/humanHold.ts`). AUSENTE = como
+  // sempre: resposta humana não pausa nada. `replyHoldMinutes` é o quanto a IA
+  // espera depois de cada resposta humana; `assumeIdleMinutes` (volta depois de
+  // assumir) ainda não é lido por ninguém. Valores permitidos são validados no
+  // core (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
+  humanHold: v.optional(
+    v.object({
+      replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"))),
+      assumeIdleMinutes: v.optional(v.number()),
+    })
+  ),
   // Passe de visão: descrever imagens recebidas (comprovante, documento, foto)
   // para que o atendente responda ao que a pessoa mandou em vez de "[imagem]".
   // DEFAULT FALSE de propósito — diferente de copilotEnabled/attendantEnabled,
@@ -1360,6 +1371,14 @@ const applicationTables = {
     // `setContactRelationCore` (lib/contactRelationOps.ts).
     relation: v.optional(contactRelationValidator),
     relationMeta: v.optional(contactRelationMetaValidator),
+    // Cliente da casa (Agenda, `schedSettings.deposit`): já foi atendido antes, não paga sinal. `ai` = o cliente disse na conversa
+    // (`deposit.trustClientWord`); `staff` = a equipe marcou. Escrita só por `lib/houseClientOps.ts`. Ausente = não sabemos.
+    houseClient: v.optional(v.object({
+      source: v.union(v.literal("ai"), v.literal("staff")),
+      by: v.optional(v.id("teamMembers")),
+      at: v.number(),
+    })),
+    houseClientDeniedAt: v.optional(v.number()), // a equipe TIROU a marca: a palavra do cliente não a devolve (só a equipe)
 
     // Tradução automática (F1): idioma preferido (BCP-47 curto, lib/languages.ts).
     preferredLanguage: v.optional(v.string()),
@@ -1837,6 +1856,22 @@ const applicationTables = {
     // Quem pausou, quando foi um AGENTE pela REST/MCP (`setAiPausedCore`); qualquer outra pausa limpa. O agente só
     // retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`); ausente = pausa de pessoa ou de outro caminho.
     aiPausedByAgentId: v.optional(v.id("teamMembers")),
+    // Por que há pausa, quando ela veio de uma RESPOSTA humana (`lib/humanHold.ts`).
+    // Qualquer outra escrita de `aiPausedUntil` limpa (`aiPauseFields`); ausente =
+    // pausa de outro caminho. Vencida a pausa, o campo pode ficar: só vale com
+    // `aiPausedUntil > now` (`isHumanReplyHeld`).
+    aiPauseInfo: v.optional(
+      v.object({
+        source: v.literal("human_reply"),
+        via: v.union(v.literal("device"), v.literal("app")),
+        at: v.number(),
+        byMemberId: v.optional(v.id("teamMembers")),
+        // Prazo da resposta humana quando ele é SEPARADO de `aiPausedUntil`: a pessoa
+        // respondeu com a pausa de um AGENTE viva (indefinida). Ausente = vale
+        // `aiPausedUntil`. Vencido, sobra só a pausa do agente, como era antes.
+        heldUntil: v.optional(v.number()),
+      })
+    ),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -2001,6 +2036,9 @@ const applicationTables = {
     // Fonte de "novidade" do claim e marca que o pós-turno relê (fala que chegou durante a run).
     lastTeamMessageAt: v.optional(v.number()),
     lastTeamMessageId: v.optional(v.id("messages")),
+    // Instante do despertar armado para o cliente que escreveu durante a espera por resposta humana
+    // (`lib/humanHold.armHumanHoldWake`). O job só age se o valor ainda for o dele. Ausente = nenhum.
+    humanHoldWakeAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -4780,6 +4818,20 @@ const applicationTables = {
     updatedAt: v.number(),
   }).index("by_organization_and_member", ["organizationId", "memberId"]),
 
+  // Textos que a regra de resposta automática do aparelho já reconheceu (saudação/ausência do WhatsApp Business): o
+  // mesmo texto digitado "sozinho" nunca pausa a IA (`lib/humanHold.ts`). Só o hash; o texto não é guardado aqui.
+  deviceAutoTexts: defineTable({
+    organizationId: v.id("organizations"),
+    channelConfigId: v.id("channelConfigs"),
+    hash: v.string(),
+    // Última vez que a regra forte marcou este texto; mais velho que a validade, é ignorado.
+    lastSeenAt: v.number(),
+    // Quantas vezes a regra forte marcou (ausente = 1). Só confia a partir de 2.
+    occurrences: v.optional(v.number()),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_channel_config_and_hash", ["channelConfigId", "hash"]),
+
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({
     organizationId: v.id("organizations"),
@@ -5710,7 +5762,15 @@ const applicationTables = {
     approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
       holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
+      notifyMemberIds: v.optional(v.array(v.id("teamMembers"))), // quem recebe os pedidos para aprovar (≤ 25); ausente = todos com `agenda: edit`
     })),
+    deposit: v.optional(v.object({                // prazo do sinal: pedido da IA com pessoa nova solta a vaga sem comprovante
+      holdMin: v.optional(v.number()),            // minutos (5..720); ausente = desligado
+      remindMin: v.optional(v.number()),          // lembrar o cliente N minutos depois do pedido (< holdMin); ausente = sem lembrete
+      trustClientWord: v.optional(v.boolean()),   // true = "já vim aqui" dito pelo cliente vale (não paga e ganha a marca `ai`)
+      from: v.optional(v.number()),               // carimbo da transição desligado->ligado: pedido anterior nunca vence por isto
+    })),
+    quickBooking: v.optional(v.boolean()),        // marcação rápida a partir do horário vazio da grade (nome sem contato, sinal pago); ausente = desligada
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -5720,6 +5780,7 @@ const applicationTables = {
     kind: v.union(v.literal("person"), v.literal("room"), v.literal("equipment")),
     name: v.string(),                             // ≤ 60
     capacity: v.number(),                         // inteiro 1..50; pessoa = 1
+    sharedOnlyWithinParty: v.optional(v.boolean()), // true = só pessoas do MESMO grupo (`partyKey`) dividem; ausente = qualquer um
     teamMemberId: v.optional(v.id("teamMembers")),// pessoa ligada a membro (assertAssignableMember)
     weekly: v.array(v.object({ weekday: v.number(), startMin: v.number(), endMin: v.number() })), // ≤ 28 itens; 0 = domingo
     tags: v.optional(v.array(v.string())),        // ≤ 10; filtro de requisito
@@ -5754,6 +5815,7 @@ const applicationTables = {
     clientCanReschedule: v.optional(v.boolean()), // ausente = true
     minRescheduleNoticeMin: v.optional(v.number()), // ausente = 0
     lateCancelWindowMin: v.optional(v.number()),  // só marca lateCancel; nunca impede
+    splitParty: v.optional(v.boolean()),          // true = grupo que não cabe junto pode ir para salas diferentes; ausente = não
     smartMode: v.optional(smartMode),             // override da org
     aiBookable: v.optional(v.boolean()),          // ausente = true
     publicBookable: v.optional(v.boolean()),      // ausente = false (fase H)
@@ -5839,6 +5901,20 @@ const applicationTables = {
       conversationId: v.id("conversations"),
       at: v.number(),
     })),
+    // Sinal exigido na criação (pedido da IA com pessoa nova; em grupo, só na linha principal). Escrita só pela porta.
+    deposit: v.optional(v.object({
+      newPeople: v.number(),                      // quantas pessoas pagam
+      dueAt: v.number(),                          // sem comprovante até aqui, a vaga é solta (congelado na criação)
+      remindAt: v.optional(v.number()),
+      remindedAt: v.optional(v.number()),
+      receiptAt: v.optional(v.number()),          // chegou imagem/arquivo do cliente: "comprovante a conferir" (não prova pagamento)
+      receiptMessageId: v.optional(v.id("messages")),
+      expiredAt: v.optional(v.number()),          // vaga solta por falta de comprovante
+      lateReceiptAt: v.optional(v.number()),      // comprovante chegou depois de solta: a equipe responde e marca de novo
+      lateReceiptMessageId: v.optional(v.id("messages")),
+    })),
+    // Sinal PAGO, registrado por uma pessoa da equipe (não confundir com `deposit`, o prazo do pedido da IA). Em grupo, só na linha principal.
+    depositPaid: v.optional(v.object({ cents: v.number(), at: v.number(), by: v.optional(v.id("teamMembers")) })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })
@@ -5865,6 +5941,7 @@ const applicationTables = {
     coreStart: v.number(), coreEnd: v.number(),   // sem folgas (capacidade dura)
     units: v.number(),
     exclusive: v.optional(v.boolean()),           // true = ocupa o recurso inteiro mesmo se a capacidade subir depois
+    partyKey: v.optional(v.string()),             // grupo do agendamento (cópia); recurso `sharedOnlyWithinParty`: outro grupo ocupa tudo
     // A3e: gravada só pela porta quando a capacidade do recurso foi REDUZIDA com esta linha já em andamento (núcleo começou
     // antes da mudança) e ela não foi solta: o excesso de quem já começou é tolerado até acabar (o verificador a isenta).
     capacityGrandfatheredAt: v.optional(v.number()),
@@ -6025,6 +6102,7 @@ const applicationTables = {
       rescheduleOfId: v.optional(v.id("schedAppointments")),
       issuedAt: v.number(), expiresAt: v.number(),
       people: v.optional(v.number()),             // D1: busca para 2–4 pessoas; a reserva carrega o tamanho do grupo da OFERTA (D2: bookPartyCore, sempre aguardando a equipe)
+      placement: v.optional(v.union(v.literal("together"), v.literal("split"))), // grupo em serviço com `splitParty`: o que a oferta disse ao cliente
       professional: v.optional(v.string()),       // D2: nome do profissional/sala que o CLIENTE pediu e a busca honrou (filtro + reserva sem troca); ausente = a oferta não nomeia ninguém
       shownAt: v.optional(v.number()),            // D1: instante em que a mensagem com este horário FOI ENVIADA (sem isso a oferta não vale)
     })),

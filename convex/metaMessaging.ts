@@ -455,6 +455,7 @@ export const internalRouteMetaInbound = internalMutation({
       title,
       // Carteira por responsável: lead por conta (Page/IG) com o módulo ligado (lib/leadChannel.ts).
       portfolioChannel: { _id: config._id, ownerMemberIds: config.ownerMemberIds },
+      inboundChannel: args.surface,
     });
 
     // Perfil que chegou depois: o título do lead criado com o rótulo provisório acompanha.
