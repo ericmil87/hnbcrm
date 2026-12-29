@@ -59,6 +59,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **O Copiloto enxerga o fim dos textos do Atendente IA.** Ele lia só os primeiros 6.000 caracteres da persona e do conhecimento. Como os acréscimos entram no fim, podia responder que um aviso ainda não tinha sido aplicado quando já estava lá. Agora lê o texto inteiro até 20.000 caracteres e, acima disso, o começo e o fim, sabendo que não viu tudo.
 - **Texto grande demais não é mais trocado por inteiro pelo Copiloto.** Acima de 20.000 caracteres ele recusa substituir a persona ou o conhecimento, para não apagar a parte que não leu. A troca continua possível na tela de configurações da IA.
+### Webhooks e atribuição de leads
+
+- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
+- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
+### API
+
+- **A API mostra quando o lead veio de importação.** O lead passa a trazer `importedAt` (data e hora da importação, em milissegundos) quando foi criado por importação de planilha ou de contatos do celular; nos demais, o campo não aparece.
 
 ## [0.104.0] - 2026-12-29
 

@@ -22,12 +22,15 @@
  * original fica e nenhum `lead.won` é reemitido. Ganho → Perdido é um
  * fechamento novo (emite `lead.lost`). Mover para a MESMA etapa é no-op.
  */
+import { ConvexError } from "convex/values";
 import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
+import { isLostReasonKey } from "./lostReasons";
 import { scheduleWebhookEvent } from "./webhookDispatch";
-import { bumpStageMove } from "./metricsHooks";
+import { bumpStageMove, type MemberClosure } from "./metricsHooks";
+import { leadClosurePatch } from "./leadAssign";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -77,11 +80,26 @@ export function stageClosePatch(
 }
 
 /**
+ * Perda: um motivo novo substitui o par (texto, chave), para nada do anterior sobrar. Texto novo sem
+ * chave apaga a chave; chave diferente da gravada, sem texto, apaga o texto.
+ */
+function supersededLossReason(
+  lead: Partial<Pick<Doc<"leads">, "closedReason" | "lossReasonKey">> | null,
+  opts: { closedReason?: string; lossReasonKey?: string }
+): { closedReason?: undefined; lossReasonKey?: undefined } {
+  if (opts.lossReasonKey === undefined) {
+    return opts.closedReason && opts.closedReason !== lead?.closedReason ? { lossReasonKey: undefined } : {};
+  }
+  const replaced = lead?.lossReasonKey !== opts.lossReasonKey;
+  return replaced && !opts.closedReason ? { closedReason: undefined } : {};
+}
+
+/**
  * Plano puro de uma mudança de etapa: o patch de fechamento e se ela é um
  * fechamento NOVO (que emite `lead.won`/`lead.lost`).
  */
 export function planStageMove(
-  lead: Pick<Doc<"leads">, "closedAt" | "closedType"> | null,
+  lead: (Pick<Doc<"leads">, "closedAt" | "closedType"> & Partial<Pick<Doc<"leads">, "closedReason" | "lossReasonKey">>) | null,
   stage: StageFlags | null,
   now: number,
   opts: {
@@ -111,6 +129,7 @@ export function planStageMove(
     if (closedType === "lost") {
       if (opts.lossReasonKey !== undefined) patch.lossReasonKey = opts.lossReasonKey;
       if (opts.lostFromStageId !== undefined) patch.lostFromStageId = opts.lostFromStageId;
+      Object.assign(patch, supersededLossReason(lead, opts));
     } else {
       patch.lossReasonKey = undefined;
       patch.lostFromStageId = undefined;
@@ -156,7 +175,7 @@ export type MoveLeadToStageArgs = {
   actor: StageMoveActor;
   closedReason?: string;
   finalValue?: number;
-  /** T16 — gravados se vierem (só em perda), sem semântica ainda. */
+  /** Gravados se vierem, só em perda. A chave é do catálogo `lib/lostReasons` (fora dele = recusa). */
   lossReasonKey?: string;
   lostFromStageId?: Id<"stages">;
   /**
@@ -172,6 +191,8 @@ export type MoveLeadToStageArgs = {
   auditDescription?: string;
   activityContent?: string;
   now?: number;
+  /** Lote: acumula o crédito do fechamento; quem chama agenda uma vez com `scheduleMemberClosures`. */
+  memberClosures?: MemberClosure[];
 };
 
 export type MoveLeadToStageResult = {
@@ -201,6 +222,9 @@ export async function moveLeadToStageCore(
   if (args.extraPatch && ("stageId" in args.extraPatch || "boardId" in args.extraPatch)) {
     throw new Error("extraPatch não pode trocar etapa/funil — use newStageId/targetBoardId");
   }
+  if (args.lossReasonKey !== undefined && !isLostReasonKey(args.lossReasonKey)) {
+    throw new ConvexError("Motivo de perda desconhecido");
+  }
 
   const boardChanged = targetBoardId !== lead.boardId;
   if (boardChanged) {
@@ -220,6 +244,10 @@ export async function moveLeadToStageCore(
       if (args.closedReason) inPlace.closedReason = args.closedReason;
       if (args.finalValue !== undefined) inPlace.value = args.finalValue;
     }
+    if (closedTypeOfStage(newStage) === "lost") {
+      if (args.lossReasonKey) inPlace.lossReasonKey = args.lossReasonKey;
+      Object.assign(inPlace, supersededLossReason(lead, args));
+    }
     if (Object.keys(inPlace).length > 0) {
       await ctx.db.patch(lead._id, { ...inPlace, updatedAt: now });
     }
@@ -235,6 +263,9 @@ export async function moveLeadToStageCore(
     lostFromStageId: args.lostFromStageId,
   });
 
+  // "api" não prova que foi a pessoa: a chave dela pode ser de uma integração.
+  const closedBy = actor.type === "human" ? actor.memberId : undefined;
+  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, closedBy, now });
   await ctx.db.patch(lead._id, {
     stageId: newStage._id,
     ...(boardChanged ? { boardId: targetBoardId } : {}),
@@ -242,9 +273,10 @@ export async function moveLeadToStageCore(
     lastActivityAt: now,
     updatedAt: now,
     ...plan.closePatch,
+    ...ledger,
     ...(args.extraPatch ?? {}),
   });
-  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now });
+  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures, creditOverride: ledger.closedOwnerId });
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {
@@ -291,6 +323,7 @@ export async function moveLeadToStageCore(
       newStageId: newStage._id,
       ...(plan.closedType ? { closedType: plan.closedType } : {}),
       ...(args.closedReason ? { closedReason: args.closedReason } : {}),
+      ...(plan.closedType === "lost" && args.lossReasonKey ? { lossReasonKey: args.lossReasonKey } : {}),
       ...(args.metadata ?? {}),
     },
     createdAt: now,

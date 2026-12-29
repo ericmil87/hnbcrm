@@ -29,6 +29,8 @@
  *    cac = gasto / reservasPagas (null com denominador 0).
  *  - daily preenche todo dia do período com zero, no fuso da org.
  */
+import { isLostReasonKey } from "./lostReasons";
+import { LOST_REASON_TEXT } from "./lostReasonText";
 import { Doc, Id } from "../_generated/dataModel";
 import { isOffBusiness } from "./contactRelation";
 
@@ -284,14 +286,21 @@ export function computeCentralDashboard(input: DashboardInput) {
     .sort((a, b) => b.revenue - a.revenue || b.leads - a.leads || b.spend - a.spend);
 
   // Motivos de perda
-  const reasons = new Map<string, number>();
+  // Com chave do catálogo agrupa pela chave; `reason` leva o rótulo pt-BR (bundle antigo lê só ele, e
+  // usa como chave de lista: por isso é único, e texto igual ao rótulo entra no mesmo grupo).
+  const reasons = new Map<string, { reason: string; count: number; lossReasonKey?: string }>();
+  const addReason = (reason: string, lossReasonKey?: string) => {
+    const row = reasons.get(reason);
+    if (row) row.count++;
+    else reasons.set(reason, { reason, count: 1, ...(lossReasonKey ? { lossReasonKey } : {}) });
+  };
   for (const l of lost) {
-    const reason = l.closedReason?.trim() || "Sem motivo informado";
-    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    if (isLostReasonKey(l.lossReasonKey)) addReason(LOST_REASON_TEXT["pt-BR"][l.lossReasonKey], l.lossReasonKey);
   }
-  const lostReasons = [...reasons.entries()]
-    .map(([reason, count]) => ({ reason, count }))
-    .sort((a, b) => b.count - a.count);
+  for (const l of lost) {
+    if (!isLostReasonKey(l.lossReasonKey)) addReason(l.closedReason?.trim() || "Sem motivo informado");
+  }
+  const lostReasons = [...reasons.values()].sort((a, b) => b.count - a.count);
 
   // Por responsável (dono da conversa, ou do lead)
   const responders = new Map<

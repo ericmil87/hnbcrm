@@ -372,6 +372,8 @@ export async function conversationAfter(
     ...(handoff ? { handoffStatus: handoff.status, handoffResolvedBy: handoff.resolvedBy ?? null } : {}),
     ...(lead ? { leadAssignedTo: lead.assignedTo ?? null } : {}),
     aiPaused: conversation?.aiPausedUntil !== undefined && conversation.aiPausedUntil > now,
+    /** Instante do passo: o Desfazer só reabre avisos resolvidos daqui em diante. */
+    at: now,
   };
 }
 

@@ -97,7 +97,7 @@ const dashboardValidator = v.object({
       roas: nullableNumber,
     })
   ),
-  lostReasons: v.array(v.object({ reason: v.string(), count: v.number() })),
+  lostReasons: v.array(v.object({ reason: v.string(), count: v.number(), lossReasonKey: v.optional(v.string()) })),
   byResponder: v.array(
     v.object({
       memberId: v.union(v.id("teamMembers"), v.null()),

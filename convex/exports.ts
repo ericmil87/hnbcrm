@@ -40,6 +40,7 @@ import { cronsDisabled } from "./lib/cronGuard";
 import { catalogExportFilterValidator } from "./schema";
 import { canReadItemExport } from "./lib/catalogAccess";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { memberUiLocale, uiLocaleValidator } from "./lib/uiLocale";
 
 // ===== Constantes =====
 
@@ -85,6 +86,8 @@ export const BACKUP_TABLES: readonly string[] = [
   "tasks",
   "taskComments",
   "handoffs",
+  // Registro de atribuição (só ids e datas): não dá para refazer a partir de outra tabela.
+  "leadAssignments",
   "calendarEvents",
   // Agenda v2 (módulo `scheduling`): configuração e agendamentos. As alocações, os conflitos, o
   // estado por conversa e as interpretações são derivados/efêmeros (EXCLUDED_BACKUP_TABLES).
@@ -94,6 +97,8 @@ export const BACKUP_TABLES: readonly string[] = [
   "schedExceptions",
   "schedAppointments",
   "savedViews",
+  // Layouts e páginas do Painel e de Relatórios: configuração da conta, não derivada.
+  "dashboardLayouts",
   // Catálogo (módulo `catalog`): as definições dos campos do ramo antes dos itens que guardam os valores.
   "catalogFieldDefs",
   "catalogItems",
@@ -527,6 +532,7 @@ export const internalGetOrganization = internalQuery({
  */
 export const internalGetLookups = internalQuery({
   args: {
+    requestedBy: v.optional(v.id("teamMembers")),
     organizationId: v.id("organizations"),
     entity: v.union(v.literal("contacts"), v.literal("leads"), v.literal("tasks")),
   },
@@ -539,9 +545,12 @@ export const internalGetLookups = internalQuery({
     columns: v.array(v.any()),
     labels: v.array(v.any()),
     fieldDefs: v.array(v.any()),
+    locale: uiLocaleValidator,
   }),
   handler: async (ctx, args) => {
     const org = args.organizationId;
+    const requester = args.requestedBy ? await ctx.db.get(args.requestedBy) : null;
+    const locale = memberUiLocale(requester?.organizationId === org ? requester : null);
     const empty: any[] = [];
 
     const members = args.entity === "contacts"
@@ -619,7 +628,7 @@ export const internalGetLookups = internalQuery({
             order: d.order,
           }));
 
-    return { boards, stages, members, sources, projects, columns, labels, fieldDefs };
+    return { boards, stages, members, sources, projects, columns, labels, fieldDefs, locale };
   },
 });
 
@@ -887,6 +896,7 @@ async function runEntityCsv(
   const raw = await ctx.runQuery(internal.exports.internalGetLookups, {
     organizationId: job.organizationId,
     entity,
+    requestedBy: job.requestedBy,
   });
 
   const fieldDefs: ExportFieldDef[] = raw.fieldDefs;
@@ -899,6 +909,7 @@ async function runEntityCsv(
     projects: toMap(raw.projects),
     columns: toMap(raw.columns),
     labels: toMap(raw.labels),
+    locale: raw.locale,
   };
 
   const rows: Array<Record<string, unknown>> = [];

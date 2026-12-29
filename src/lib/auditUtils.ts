@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Key,
   BookmarkCheck,
+  LayoutGrid,
 } from "lucide-react";
 
 // Entity icon mapping
@@ -31,6 +32,7 @@ export const ENTITY_ICONS: Record<string, any> = {
   fieldDefinition: SlidersHorizontal,
   apiKey: Key,
   savedView: BookmarkCheck,
+  dashboardLayout: LayoutGrid,
 };
 
 // Action badge mapping
@@ -59,6 +61,7 @@ export const FIELD_LABELS: Record<string, string> = defineCopy(() => ({
   tags: t`Etiquetas`,
   qualification: t`Qualificação`,
   contactId: t`Contato`,
+  cards: t`Cartões`,
 }));
 
 // Date grouping utility
@@ -122,6 +125,7 @@ export const ENTITY_LABELS_PTBR: Record<string, { article: string; label: string
   fieldDefinition: { article: "o", label: "campo personalizado" },
   apiKey: { article: "a", label: "chave de API" },
   savedView: { article: "a", label: "visualização salva" },
+  dashboardLayout: { article: "o", label: "layout de cartões" },
   supportTicket: { article: "o", label: "chamado de suporte" },
 };
 /* eslint-enable lingui/no-unlocalized-strings */

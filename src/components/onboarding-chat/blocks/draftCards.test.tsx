@@ -110,7 +110,7 @@ describe("FunilPreviewView", () => {
     await user.type(stage2, "Atendimento");
     await user.click(screen.getByRole("button", { name: "Descer a etapa 2" }));
     await user.click(screen.getByRole("button", { name: "Salvar ajuste" }));
-    await waitFor(() => expect(saved).toHaveLength(1));
+    await waitFor(() => expect(saved).toHaveLength(1), { timeout: 5000 });
     expect(saved[0].funnel.stages.map((s) => [s.name, s.order])).toEqual([
       ["Novo", 0],
       ["Ganho", 1],

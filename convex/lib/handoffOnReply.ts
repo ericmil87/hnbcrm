@@ -20,8 +20,12 @@
  * aceitar vêm as leituras de quem assume e as do próprio aceite.
  *
  * Quem assume: pelo app, o remetente. Pelo aparelho (sem remetente):
- * `handoff.toMemberId` → responsável pelo número (`channelConfigs.ownerMemberIds`,
- * na ordem gravada) → admin humano mais antigo da conta. Cada candidato passa por
+ * `handoff.toMemberId` → responsável atual do lead, se é um dos donos do número → dono
+ * efetivo do número (`effectiveChannelOwner`, a mesma regra de crédito dos relatórios) →
+ * responsável atual do lead, mesmo fora do número → admin humano mais antigo da conta. O
+ * último degrau só existe porque o repasse precisa ser aceito: ninguém sabe quem
+ * respondeu, e o aceite sai marcado (`creditFallback: "admin"`) para não contar como
+ * resposta dessa pessoa. Cada candidato passa por
  * `assertAssignableMember` e precisa ser humano; candidato removido/IA cai para o
  * próximo degrau. Nenhum atribuível = o repasse fica pendente (como hoje).
  *
@@ -33,13 +37,15 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { acceptHandoffCore } from "../handoffs";
 import { assertAssignableMember } from "./auth";
+import { effectiveChannelOwner } from "./teamCredit";
+import type { LeadCreditFallback } from "./leadAssign";
 import { isOtherAppEcho, isTeamClassifyTrigger } from "./attendantClassify";
 import { isDeviceAutoReply } from "./deviceAutoReply";
 
 export type HandoffReplyVia = "reply_app" | "reply_device";
 
 /** Degrau que escolheu quem assume (rastro do teste e da op). */
-export type HandoffReplyAcceptor = "sender" | "handoff_target" | "channel_owner" | "oldest_admin";
+export type HandoffReplyAcceptor = "sender" | "handoff_target" | "lead_assignee" | "channel_owner" | "oldest_admin";
 
 /** Teto de membros humanos lidos para achar o admin mais antigo. */
 const ADMIN_SCAN_LIMIT = 50;
@@ -120,7 +126,12 @@ async function assignableHuman(
 /**
  * Escolhe quem assume. Remetente presente (app) = só ele: se não for atribuível,
  * ninguém assume (assumir em nome de outra pessoa que não respondeu seria
- * inventar). Sem remetente (aparelho) = a escada do plano.
+ * inventar). Sem remetente (aparelho), o primeiro que for uma pessoa ativa:
+ *  1. o destinatário do repasse;
+ *  2. o responsável atual do lead, se é um dos donos do número: pode ter sido ele, e o lead não troca de mão;
+ *  3. o dono efetivo do número;
+ *  4. o responsável atual do lead, mesmo fora do número (compartilhado ou sem dono): melhor que alguém de fora;
+ *  5. o admin mais antigo, marcado `creditFallback`.
  */
 export async function resolveReplyAcceptor(
   ctx: MutationCtx,
@@ -129,7 +140,7 @@ export async function resolveReplyAcceptor(
     senderMemberId?: Id<"teamMembers">;
     channelConfigId?: Id<"channelConfigs">;
   },
-): Promise<{ member: Doc<"teamMembers">; acceptor: HandoffReplyAcceptor } | null> {
+): Promise<{ member: Doc<"teamMembers">; acceptor: HandoffReplyAcceptor; creditFallback?: LeadCreditFallback } | null> {
   const organizationId = args.handoff.organizationId;
   if (args.senderMemberId) {
     const sender = await assignableHuman(ctx, organizationId, args.senderMemberId);
@@ -139,15 +150,23 @@ export async function resolveReplyAcceptor(
   const target = await assignableHuman(ctx, organizationId, args.handoff.toMemberId);
   if (target) return { member: target, acceptor: "handoff_target" };
 
+  const lead = args.handoff.leadId ? await ctx.db.get(args.handoff.leadId) : null;
+  const assignee = await assignableHuman(ctx, organizationId, lead?.assignedTo);
+
   if (args.channelConfigId) {
     const config = await ctx.db.get(args.channelConfigId);
     if (config && config.organizationId === organizationId) {
-      for (const ownerId of config.ownerMemberIds ?? []) {
-        const owner = await assignableHuman(ctx, organizationId, ownerId);
-        if (owner) return { member: owner, acceptor: "channel_owner" };
-      }
+      if (assignee && config.ownerMemberIds?.includes(assignee._id)) return { member: assignee, acceptor: "lead_assignee" };
+      const docs = await Promise.all((config.ownerMemberIds ?? []).map((id) => ctx.db.get(id)));
+      const owners = docs.filter((m): m is Doc<"teamMembers"> => m !== null && m.organizationId === organizationId);
+      const ownerId = effectiveChannelOwner(config.ownerMemberIds, owners);
+      // "shared" (não dá para saber quem respondeu) e "none" caem nos degraus seguintes.
+      const owner = owners.find((m) => m._id === ownerId);
+      if (owner) return { member: owner, acceptor: "channel_owner" };
     }
   }
+
+  if (assignee) return { member: assignee, acceptor: "lead_assignee" };
 
   // Índice em ordem de criação: o primeiro admin humano ativo é o mais antigo.
   const humans = await ctx.db
@@ -157,7 +176,7 @@ export async function resolveReplyAcceptor(
   for (const m of humans) {
     if (m.role !== "admin") continue;
     const admin = await assignableHuman(ctx, organizationId, m._id);
-    if (admin) return { member: admin, acceptor: "oldest_admin" };
+    if (admin) return { member: admin, acceptor: "oldest_admin", creditFallback: "admin" };
   }
   return null;
 }
@@ -165,7 +184,7 @@ export async function resolveReplyAcceptor(
 // ── Aceite ───────────────────────────────────────────────────────────────────
 
 export type HandoffReplyResult =
-  | { accepted: true; handoffId: Id<"handoffs">; memberId: Id<"teamMembers">; acceptor: HandoffReplyAcceptor }
+  | { accepted: true; handoffId: Id<"handoffs">; memberId: Id<"teamMembers">; acceptor: HandoffReplyAcceptor; creditFallback?: LeadCreditFallback }
   | {
       accepted: false;
       reason: "flag_off" | "not_one_to_one" | "no_pending" | "after_message" | "no_acceptor";
@@ -181,6 +200,8 @@ export async function acceptHandoffForReply(
   args: {
     handoff: Doc<"handoffs">;
     via: HandoffReplyVia;
+    /** Instante da mensagem que respondeu (registro de atribuição). */
+    at: number;
     senderMemberId?: Id<"teamMembers">;
     channelConfigId?: Id<"channelConfigs">;
     /** Op em massa: sem e-mail/sino de "repasse aceito" para quem pediu. */
@@ -199,10 +220,23 @@ export async function acceptHandoffForReply(
     handoff: args.handoff,
     member: chosen.member,
     via: args.via,
+    reply: {
+      at: args.at,
+      author: args.senderMemberId
+        ? { via: "app", memberId: args.senderMemberId }
+        : { via: "device", channelConfigId: args.channelConfigId },
+    },
+    ...(chosen.creditFallback ? { creditFallback: chosen.creditFallback } : {}),
     ...(args.silent ? { silent: true } : {}),
     ...(args.op ? { op: args.op } : {}),
   });
-  return { accepted: true, handoffId: args.handoff._id, memberId: chosen.member._id, acceptor: chosen.acceptor };
+  return {
+    accepted: true,
+    handoffId: args.handoff._id,
+    memberId: chosen.member._id,
+    acceptor: chosen.acceptor,
+    ...(chosen.creditFallback ? { creditFallback: chosen.creditFallback } : {}),
+  };
 }
 
 /**
@@ -257,6 +291,7 @@ export async function maybeAcceptHandoffOnReply(
   return await acceptHandoffForReply(ctx, {
     handoff,
     via: args.via,
+    at: args.at,
     senderMemberId: args.senderMemberId,
     channelConfigId: args.channelConfigId ?? conversation.channelConfigId,
   });

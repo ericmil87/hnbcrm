@@ -138,6 +138,7 @@ Texto literal retirado de `.claude/rules/tests.md` ao enxugar a regra (a regra m
 - `routerPermissions`: every REST route has a `ROUTE_PERMISSIONS` entry and a permission gate (fail-closed).
 - `webhookDispatchPort`: webhooks scheduled only through `lib/webhookDispatch`.
 - `leadStageMovePort`: `leads.stageId` changes only inside `lib/leadStageMove` (exceptions listed in the test with a reason).
+- `leadAssignPort`: `leads.assignedTo` of an existing lead changes only inside `lib/leadAssign`; a lead born assigned calls `recordInitialAssignment` after the insert (exceptions listed in the test with a reason).
 - `metricsRollupPort`: `metricsDaily` is written only inside `lib/metricsRollup.ts` (exceptions listed in the test with a reason).
 - `schedulingPort`: `schedAppointments`/`schedAllocations` are written only inside `lib/schedBookingOps.ts` (exceptions listed in the test with a reason).
 - `llmOutputGuardWiring`: attendant, group posts and group agent import `detectLeakedModelMarkup`.
@@ -261,6 +262,7 @@ Project-specific rules that change how code must be written. Official Convex rul
 ## Single ports — extend them, never bypass
 | Concern | Port | Build guard |
 | Lead stage change (any actor) | `moveLeadToStageCore` (`convex/lib/leadStageMove.ts`), emits `lead.won`/`lead.lost` once | `leadStageMovePort.test.ts` fails on `patch(…{stageId})` outside the core |
+| Lead assignment (any actor) | `assignLeadCore` (`convex/lib/leadAssign.ts`): audit `assign`, activity, previous owner's notices resolved, `lead.assigned` once with `via`; the caller checks permission, wallet and agent × person first | `leadAssignPort.test.ts` |
 | Handoff creation (human, keyword, tool, failure, bot, budget) | `createHandoffCore` (`convex/handoffs.ts`); `handoffs.origin` values `bot_suspect`/`ai_budget` are refused by the public validator | — |
 | Platform super-admin (`/admin`, cross-org) | `requirePlatformAdmin(ctx)` (`convex/lib/platformAdmin.ts`: env `PLATFORM_ADMIN_EMAILS` + `emailVerificationTime`, fail-closed) as the FIRST handler statement of every public function in `convex/platform*.ts`/`supportAdmin*.ts` (exempt: `platformAdmin.me`, `platformPresence.heartbeat`); `emailVerificationTime` written only by the 6-digit code flow, never by an op; admin writes audited by `logPlatformAdminAction` in `platformAdminAudit` (`docs/architecture/platform-admin.md`) | `platformAdminPort.test.ts` |
 | Outbound e-mail | `sendTransactionalEmail` (`convex/email.ts`): validates address, checks `emailSuppressions`, never throws, returns boolean | `emailConfig.test.ts` |

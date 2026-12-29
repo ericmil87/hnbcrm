@@ -12,6 +12,7 @@ import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
+import { assignLeadCore } from "./lib/leadAssign";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
 import { proposeLeadBatch } from "./lib/copilotLeadBatch";
 import { loadMemberScope } from "./lib/memberScopeDb";
@@ -1727,6 +1728,106 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
       (await ctx.db.query("auditLogs").collect()).find((a) => a.entityId === taskId && (a.metadata as any)?.reopened),
     );
     expect(audit).toBeDefined();
+  });
+
+  // Porta única de atribuição (`lib/leadAssign.ts`): o Desfazer devolve o lead com evento e rastro.
+  async function acceptThenUndo(s: Seed, messageId: number, between?: () => Promise<unknown>) {
+    await t.run((ctx) =>
+      ctx.db.insert("webhooks", {
+        organizationId: s.organizationId, name: "Atribuição", url: "https://example.test/hook", events: ["lead.assigned"],
+        secret: "segredo", isActive: true, createdAt: Date.now(),
+      }),
+    );
+    await pendingHandoff(s);
+    const { steps } = await autoRun(s, "acceptHandoff", {});
+    expect(steps.map((st) => st.kind)).toEqual(["accept_handoff"]);
+    await between?.();
+    const stamp = (await t.run((ctx) => ctx.db.get(s.leadId)))!.lastActivityAt;
+    await undoRecord(s, messageId, steps);
+    await tap(messageId, `un:${s.conversationId}`);
+    return await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(s.leadId))!;
+      expect(lead.lastActivityAt).toBe(stamp); // desfazer não é atividade nova
+      return {
+        lead,
+        undone: (await ctx.db.system.query("_scheduled_functions").collect())
+          .filter((j) => j.name.includes("internalEnqueueEvent"))
+          .map((j) => (j.args[0] as any).payload)
+          .filter((p) => p.via === "undo"),
+        audits: (await ctx.db.query("auditLogs").collect()).filter((x) => x.action === "assign" && (x.metadata as any)?.undo === true),
+        activities: (await ctx.db.query("activities").collect()).filter((x) => (x.metadata as any)?.undo === true),
+      };
+    });
+  }
+
+  test("Desfazer do aceite devolve o lead ao dono anterior: um lead.assigned (undo) e uma auditoria", async () => {
+    const s = await seed();
+    const r = await acceptThenUndo(s, 813);
+    expect(r.lead.assignedTo).toBe(s.agentId);
+    expect(r.undone).toEqual([{ leadId: s.leadId, oldAssignedTo: s.adminId, newAssignedTo: s.agentId, via: "undo" }]);
+    expect(r.audits).toHaveLength(1);
+    expect(r.activities).toHaveLength(1);
+  });
+
+  test("Desfazer do aceite no registro de atribuição: a linha de quem aceitou vira undone e a da pessoa anterior reabre", async () => {
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    const s = await seed();
+    const ana = await addHuman(s, "Ana");
+    const actor = (await t.run((ctx) => ctx.db.get(s.adminId)))!;
+    await t.run(async (ctx) =>
+      assignLeadCore(ctx, { lead: (await ctx.db.get(s.leadId))!, toMemberId: ana.memberId, actor, via: "app", notify: "none" }),
+    );
+    vi.advanceTimersByTime(60_000);
+    const { lead } = await acceptThenUndo(s, 816);
+    const rows = await t.run((ctx) => ctx.db.query("leadAssignments").withIndex("by_lead", (q) => q.eq("leadId", s.leadId)).collect());
+    expect(rows.map((r) => [r.memberId, r.via, r.endReason])).toEqual([[ana.memberId, "app", undefined], [s.adminId, "handoff", "undone"]]);
+    expect(rows[1].requestedAt).toBeTypeOf("number");
+    expect(lead).toMatchObject({ assignedTo: ana.memberId, assignedAt: rows[0].assignedAt, pendingAssignmentId: rows[0]._id });
+  });
+
+  test("Desfazer com o mesmo responsável restaura o handoffState sem evento nem auditoria", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: s.adminId }));
+    const r = await acceptThenUndo(s, 814);
+    expect(r.lead.assignedTo).toBe(s.adminId);
+    expect(r.lead.handoffState).toBeUndefined();
+    expect(r.undone).toEqual([]);
+    expect(r.audits).toEqual([]);
+  });
+
+  test("Desfazer quando o dono anterior saiu da equipe: o lead volta sem responsável, sem travar o resto", async () => {
+    const s = await seed();
+    const r = await acceptThenUndo(s, 815, () => t.run((ctx) => ctx.db.patch(s.agentId, { removedAt: Date.now() })));
+    expect(r.lead.assignedTo).toBeUndefined();
+    expect(r.undone).toHaveLength(1);
+  });
+
+  test.each(["acceptHandoff", "instructAttendant"])("Desfazer (%s) devolve ao dono anterior o aviso que o passo tirou, e só esse", async (tool) => {
+    const s = await seed();
+    const ana = await addHuman(s, "Ana");
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: ana.memberId }));
+    const notice = (extra: Record<string, unknown> = {}) =>
+      t.run((ctx) =>
+        ctx.db.insert("notifications", {
+          organizationId: s.organizationId, memberId: ana.memberId, type: "new_message", title: "Mensagem",
+          conversationId: s.conversationId, createdAt: Date.now(), ...extra,
+        } as any),
+      );
+    const old = await notice({ readAt: Date.now(), data: { resolvedAt: Date.now(), resolvedReason: "lead_reassigned" } });
+    const waiting = await notice();
+    vi.advanceTimersByTime(60_000);
+    await pendingHandoff(s);
+    const { steps } = await autoRun(s, tool, tool === "acceptHandoff" ? {} : { instruction: "ofereça 10%" });
+    await drain(); // turno instruído: é ele que entrega o lead à IA
+    expect((await t.run((ctx) => ctx.db.get(s.leadId)))!.assignedTo).toBe(tool === "acceptHandoff" ? s.adminId : s.agentId);
+    expect((await t.run((ctx) => ctx.db.get(waiting)))!.data?.resolvedReason).toBe("lead_reassigned");
+    await undoRecord(s, 816, steps);
+    await tap(816, `un:${s.conversationId}`);
+    const [lead, oldAfter, waitingAfter] = await t.run((ctx) => Promise.all([ctx.db.get(s.leadId), ctx.db.get(old), ctx.db.get(waiting)]));
+    expect(lead!.assignedTo).toBe(ana.memberId);
+    expect(waitingAfter!.readAt).toBeUndefined();
+    expect(waitingAfter!.data?.resolvedReason).toBeUndefined();
+    expect(oldAfter!.readAt).toBeDefined();
   });
 
   test("tarefa concluída de novo na mão depois do passo: não reabre", async () => {

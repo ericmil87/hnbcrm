@@ -774,6 +774,24 @@ describe("consultas", () => {
     await expect(t.query(api.metrics.getToday, args)).rejects.toThrow();
   });
 
+  test.each([true, false])("gerente e admin recebem hoje e série com a carteira ligada: %s", async (memberScope) => {
+    const s = await seed({ memberScope });
+    enable();
+    await receive(s);
+    const asManager = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", {});
+      await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId, name: "Gerente", role: "manager", type: "human", status: "active", createdAt: 0, updatedAt: 0,
+      });
+      return userId;
+    }).then((userId) => t.withIdentity({ subject: `${userId}|s1` }));
+    for (const who of [s.asAdmin, asManager]) {
+      const today = await who.query(api.metrics.getToday, { organizationId: s.organizationId, days: ["2026-12-08"] });
+      const series = await who.query(api.metrics.getSeries, { organizationId: s.organizationId, metrics: ["messages_in"], fromDay: "2026-12-08", toDay: "2026-12-08" });
+      expect([today!.rows.length > 0, series!.rows.length > 0]).toEqual([true, true]);
+    }
+  });
+
   test("sem o módulo de carteira, quem tem reports:view vê os números", async () => {
     const s = await seed();
     enable();

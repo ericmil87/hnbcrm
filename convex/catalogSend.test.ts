@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import sharp from "sharp";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { normalizeProduct } from "./lib/catalog";
@@ -189,6 +189,38 @@ describe("enviar produtos", () => {
     // Ids, e nenhum código (o automático contém o nome do item).
     expect(sent[0].metadata).toMatchObject({ productIds: [s.lixa, s.gloss, s.base] });
     expect(sent[0].metadata).not.toHaveProperty("productCodes");
+  });
+
+  test("crédito por pessoa: um envio com 4 mensagens agenda 1 e soma 1; metricsDaily segue por mensagem", async () => {
+    vi.stubEnv("METRICS_ROLLUP", "on");
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    try {
+      const s = await seed();
+      const result = await as(s.agent).action(api.catalogSend.sendProducts, {
+        conversationId: s.conversationId,
+        intro: "Separei estas opções:",
+        items: [{ productId: s.lixa }, { productId: s.gloss }, { productId: s.base }],
+      });
+      expect(result.messages).toBe(4);
+      const jobs = (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((j) => j.name.includes("internalBumpMemberDaily"));
+      expect(jobs).toHaveLength(1);
+      await t.mutation(internal.memberMetrics.internalBumpMemberDaily, jobs[0].args[0]);
+      const rows = await t.run((ctx) => ctx.db.query("metricsMemberDaily").collect());
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ memberKey: s.agent.memberId, msgsApp: 1 });
+      const daily = await t.run((ctx) => ctx.db.query("metricsDaily").collect());
+      expect(daily.find((r) => r.metric === "messages_out" && r.dim === "human")?.total).toBe(4);
+      const activities = await t.run((ctx) => ctx.db.query("activities").collect());
+      expect(activities.filter((a) => a.type === "message_sent")).toHaveLength(4);
+    } finally {
+      vi.unstubAllEnvs();
+      await t.run(async (ctx) => {
+        for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+          if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+        }
+      });
+      await t.finishInProgressScheduledFunctions();
+    }
   });
 
   test("foto que falha no download vai para a lista em texto", async () => {
