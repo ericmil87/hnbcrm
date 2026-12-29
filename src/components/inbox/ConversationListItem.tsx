@@ -38,6 +38,7 @@ import {
 import type { ConversationAiMode } from "../../../convex/lib/conversationAiMode";
 import type { ListPreview } from "@/lib/listPreview";
 import { holdListLabel, humanHoldOf, type HumanHoldFields } from "@/lib/humanHoldUi";
+import { autoReturnAtOf, autoReturnListLabel } from "@/lib/assumeIdleUi";
 import { cn } from "@/lib/utils";
 import { defineCopy } from "@/i18n/defineCopy";
 import { t } from "@lingui/core/macro";
@@ -89,6 +90,8 @@ export interface ConversationListEntry {
   /** Espera por resposta da equipe (`lib/humanHoldUi`): só muda o rótulo do ícone da IA. */
   aiPausedByAgentId?: string | null;
   aiPauseInfo?: HumanHoldFields["aiPauseInfo"];
+  /** Volta para a IA agendada (`lib/assumeIdleUi`): só muda o rótulo do ícone da IA. */
+  aiAutoReturnAt?: number | null;
 }
 
 export interface ConversationListLabel {
@@ -299,7 +302,12 @@ function ConversationRow({
   const hasCentral = Boolean(central && (central.unit || central.department || central.attribution));
   const aiMode = visibleAiMode(conversation, now ?? Date.now(), showAi);
   const hold = aiMode === "off" ? humanHoldOf(conversation, now ?? Date.now()) : null;
-  const pausedLabel = hold ? holdListLabel(hold) : undefined;
+  const autoReturnAt = aiMode === "off" ? autoReturnAtOf(conversation, now ?? Date.now()) : null;
+  const pausedLabel = hold
+    ? holdListLabel(hold)
+    : autoReturnAt
+      ? autoReturnListLabel(autoReturnAt, now ?? Date.now())
+      : undefined;
   const handoffPending = isHandoffPending(conversation.lead?.handoffState);
   const membersCount = conversation.groupChat?.participantsCount ?? 0;
   const assignee = desktop ? conversation.assignee : null;

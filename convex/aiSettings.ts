@@ -159,7 +159,13 @@ export const getAiStatus = query({
       copilotEnabled: aiConfig?.copilotEnabled !== false,
       attendantEnabled: aiConfig?.attendantEnabled !== false,
       visionEnabled: aiConfig?.visionEnabled === true,
-      humanHold: aiConfig?.humanHold ?? null,
+      // `assumeIdleSince` é interno (corte do passivo): a tela não recebe.
+      humanHold: aiConfig?.humanHold
+        ? {
+            replyHoldMinutes: aiConfig.humanHold.replyHoldMinutes,
+            assumeIdleMinutes: aiConfig.humanHold.assumeIdleMinutes,
+          }
+        : null,
       groupAgentEnabled: aiConfig?.groupAgentEnabled === true,
       groupAutopilotAckDone: aiConfig?.groupAutopilotAck !== undefined,
       bridgeAiAckDone: aiConfig?.bridgeAiAck !== undefined,
@@ -239,8 +245,10 @@ export const setFeatureToggles = mutation({
 export const setHumanHold = mutation({
   args: {
     organizationId: v.id("organizations"),
-    // 15 | 30 | 60 | 120 | "until_returned"; null = não esperar.
-    replyHoldMinutes: v.union(v.number(), v.literal("until_returned"), v.null()),
+    // 15 | 30 | 60 | 120 | "until_returned"; null = não esperar; ausente = não muda.
+    replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"), v.null())),
+    // "Volta depois de assumir" (`lib/assumeIdle.ts`): 60 | 240 | 720 | 1440; null = nunca; ausente = não muda.
+    assumeIdleMinutes: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -248,7 +256,13 @@ export const setHumanHold = mutation({
     await requireAccountWithEmail(ctx);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    return await setHumanHoldCore(ctx, { org, member, replyHoldMinutes: args.replyHoldMinutes, via: "settings" });
+    return await setHumanHoldCore(ctx, {
+      org,
+      member,
+      replyHoldMinutes: args.replyHoldMinutes,
+      assumeIdleMinutes: args.assumeIdleMinutes,
+      via: "settings",
+    });
   },
 });
 

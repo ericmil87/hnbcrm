@@ -9,6 +9,7 @@
  */
 import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
+import { armAssumeIdle } from "./assumeIdle";
 import { createNotification } from "./notify";
 import { notificationCopy } from "./notificationCopy";
 import { resolveEntityNotifications } from "./notificationResolve";
@@ -86,6 +87,9 @@ export async function transferConversationCore(
     updatedAt: now,
     ...(await lastMessagePatchForId(ctx, conversation, noteMessageId)),
   });
+
+  // Transferir para uma pessoa é ela assumir: a volta à IA (`lib/assumeIdle`) recomeça a contar para ela.
+  if (toMember?.type === "human") await armAssumeIdle(ctx, conversation._id, { takeoverBy: toMember._id });
 
   // B2: quem deixou de ser o responsável não fica com "mensagem nova"/"resposta
   // sugerida" não lidas de uma conversa que não é mais dele (porta única).

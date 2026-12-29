@@ -3093,6 +3093,10 @@ msgstr "1 photo"
 msgid "1 h"
 msgstr "1 h"
 
+#: src/lib/assumeIdleUi.ts
+msgid "1 hora"
+msgstr "1 hour"
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "1 hora antes"
 msgstr "1 hour before"
@@ -3202,6 +3206,10 @@ msgstr "11. Changes to this Policy"
 msgid "11. Inteligência artificial"
 msgstr "11. Artificial intelligence"
 
+#: src/lib/assumeIdleUi.ts
+msgid "12 horas"
+msgstr "12 hours"
+
 #: src/pages/DevelopersPage.tsx
 msgid "12 tools"
 msgstr "12 tools"
@@ -3306,6 +3314,7 @@ msgid "2026 HNBCRM. Todos os direitos reservados."
 msgstr "2026 HNBCRM. All rights reserved."
 
 #: src/components/inbox/GroupSummaryModal.tsx
+#: src/lib/assumeIdleUi.ts
 msgid "24 horas"
 msgstr "24 hours"
 
@@ -3358,6 +3367,10 @@ msgstr "30 s after the failure"
 #: src/pages/DevelopersPage.tsx
 msgid "3ª"
 msgstr "3rd"
+
+#: src/lib/assumeIdleUi.ts
+msgid "4 horas"
+msgstr "4 hours"
 
 #: src/pages/DevelopersPage.tsx
 #: src/pages/DevelopersPage.tsx
@@ -11893,6 +11906,10 @@ msgstr "Conversation taken over"
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Conversa assumida — abrindo"
 msgstr "Conversation taken over — opening"
+
+#: src/components/settings/attendant/AssumeIdleCard.tsx
+msgid "Conversa assumida sem resposta"
+msgstr "Taken-over conversation with no reply"
 
 #: src/components/inbox/ConversationHeader.tsx
 msgid "Conversa assumida. A IA da sala fica em silêncio por 24 h"
@@ -21041,6 +21058,10 @@ msgstr "AI paused until someone hands it back"
 msgid "IA pausada nesta conversa"
 msgstr "AI paused in this conversation"
 
+#: src/lib/assumeIdleUi.ts
+msgid "IA pausada. {frase}"
+msgstr "AI paused. {frase}"
+
 #: src/components/central/ServiceTab.tsx
 msgid "IA pediu ajuda humana"
 msgstr "AI asked for human help"
@@ -27525,6 +27546,10 @@ msgstr "Couldn't save the limit."
 msgid "Não foi possível salvar o mapeamento."
 msgstr "Couldn't save the mapping."
 
+#: src/components/settings/attendant/AssumeIdleCard.tsx
+msgid "Não foi possível salvar o prazo de volta para a IA."
+msgstr "Couldn't save the time limit for returning to the AI."
+
 #: src/components/tasks/ProjectFormModal.tsx
 msgid "Não foi possível salvar o projeto."
 msgstr "Couldn't save the project."
@@ -29816,6 +29841,7 @@ msgstr "numbers with no prior conversation — the biggest risk"
 msgid "nunca"
 msgstr "never"
 
+#: src/lib/assumeIdleUi.ts
 #: src/lib/groupMedia.ts
 msgid "Nunca"
 msgstr "Never"
@@ -33983,6 +34009,10 @@ msgstr "Post in monitored rooms"
 msgid "Prazo"
 msgstr "Deadline"
 
+#: src/components/settings/attendant/AssumeIdleCard.tsx
+msgid "Prazo de volta para a IA atualizado"
+msgstr "Time limit for returning to the AI updated"
+
 #: src/components/groups/posts/PendingApprovalCard.tsx
 msgid "prazo vencido"
 msgstr "deadline passed"
@@ -37643,6 +37673,7 @@ msgstr "Saving..."
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
+#: src/components/settings/attendant/AssumeIdleCard.tsx
 #: src/components/settings/attendant/ReplyHoldCard.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -37910,6 +37941,10 @@ msgstr "If you go over {limiteUpgrade} people a month, <0>{nomeUpgrade}</0> beco
 #: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
 msgid "Se preferir ajuda para montar tudo com a gente."
 msgstr "If you prefer help setting it all up with us."
+
+#: src/components/settings/attendant/AssumeIdleCard.tsx
+msgid "Se quem assumiu não responder o cliente"
+msgstr "If whoever took over doesn't reply to the customer"
 
 #: src/components/inbox/ProductSendPicker.tsx
 msgid "Se uma foto não carregar, vai em texto na lista."
@@ -39519,6 +39554,10 @@ msgstr "Classify only turned on. The AI classifies and moves leads between stage
 #: src/lib/groupMedia.ts
 msgid "só com a gente"
 msgstr "only with us"
+
+#: src/components/settings/attendant/AssumeIdleCard.tsx
+msgid "Só conta com o cliente esperando resposta e com o Atendente em \"Responder sozinha\". Passado o prazo, a conversa e o lead voltam para a IA e quem estava atendendo recebe um aviso. Na dúvida, a conversa continua com quem assumiu: por exemplo, se o cliente pediu uma pessoa, se há mensagem agendada ou se o limite do mês foi atingido."
+msgstr "Only counts while the customer is waiting for a reply and with the assistant set to \"Reply on its own\". After the time limit, the conversation and the lead go back to the AI and whoever was handling it is notified. When in doubt, the conversation stays with whoever took over: for example, if the customer asked for a person, if there is a scheduled message or if the monthly limit was reached."
 
 #: src/components/funnel/NoContactFilterField.tsx
 msgid "Só contam leads em etapas abertas, com ao menos uma mensagem trocada."
@@ -42938,6 +42977,7 @@ msgstr "Applies to {matching} {many}, such as: {examples}."
 msgid "Vale para 1 {one}: {examples}."
 msgstr "Applies to 1 {one}: {examples}."
 
+#: src/components/settings/attendant/AssumeIdleCard.tsx
 #: src/components/settings/attendant/ReplyHoldCard.tsx
 msgid "Vale para a conta toda. A mudança é salva na hora."
 msgstr "Applies to the whole account. The change is saved right away."
@@ -44377,6 +44417,14 @@ msgstr "Do you do the setup?"
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Volta para a conversa de onde parou."
 msgstr "Goes back to the conversation where you left off."
+
+#: src/lib/assumeIdleUi.ts
+msgid "Volta para a IA às {hora} se ninguém responder"
+msgstr "Goes back to the AI at {hora} if no one replies"
+
+#: src/lib/assumeIdleUi.ts
+msgid "Volta para a IA em {dia} às {hora} se ninguém responder"
+msgstr "Goes back to the AI on {dia} at {hora} if no one replies"
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Voltando…"

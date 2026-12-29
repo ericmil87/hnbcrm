@@ -42,6 +42,7 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   handoff_requested: ATTENDANCE,
   new_message: ATTENDANCE,
   conversation_transferred: ATTENDANCE,
+  conversation_returned_to_ai: ATTENDANCE,
   task_comment_mention: ATTENDANCE,
   group_mention: ATTENDANCE,
   ai_draft_pending: ATTENDANCE,

@@ -102,6 +102,7 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   ai_followup_needs_human: Bot,
   // Central — conversa transferida para você ou para o seu setor.
   conversation_transferred: ArrowRightLeft,
+  conversation_returned_to_ai: Bot,
   // Suporte — o time respondeu (ou resolveu) um chamado seu.
   support_reply: LifeBuoy,
   // REST/MCP — um agente pede um ato que só pessoa faz (lançar campanha, ativar publicação...).
