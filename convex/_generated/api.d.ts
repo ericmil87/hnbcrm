@@ -71,6 +71,7 @@ import type * as conversationRouting from "../conversationRouting.js";
 import type * as conversations from "../conversations.js";
 import type * as copilot from "../copilot.js";
 import type * as copilotHttp from "../copilotHttp.js";
+import type * as copilotProposalOutcomes from "../copilotProposalOutcomes.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as demoSim from "../demoSim.js";
@@ -763,6 +764,7 @@ declare const fullApi: ApiFromModules<{
   conversations: typeof conversations;
   copilot: typeof copilot;
   copilotHttp: typeof copilotHttp;
+  copilotProposalOutcomes: typeof copilotProposalOutcomes;
   crons: typeof crons;
   dashboard: typeof dashboard;
   demoSim: typeof demoSim;

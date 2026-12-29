@@ -92,8 +92,8 @@ function currentViewport(): { bp: FabBreakpoint; v: FabViewport } {
 }
 
 export function CopilotFab({ onOpen, hidden = false, organizationId }: CopilotFabProps) {
-  // Mesma assinatura do painel (o Convex junta as duas); só muda quando uma proposta muda.
-  const count = useQuery(api.copilot.listPendingActions, organizationId ? { organizationId } : "skip")?.length ?? 0;
+  // Só o número (com teto): a lista traria o texto inteiro de cada cartão.
+  const count = useQuery(api.copilotProposalOutcomes.openCount, organizationId ? { organizationId } : "skip") ?? 0;
   const [pos, setPos] = useState<{ x: number; y: number; side: FabSide } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [active, setActive] = useState(false); // hover/foco
