@@ -2175,6 +2175,10 @@ async function runWriteTool(
         targetStageId = (resolved.filters.stageIds as Id<"stages">[] | undefined)?.[0];
       }
 
+      const review = await reviewDates("createCampaignDraft", variants.join("\n\n"));
+      // `next` porque a saída passa pela lista de campos da ferramenta (`resultFields` em `agentTools.ts`).
+      if (review.bounce) return { status: review.bounce.status, next: review.bounce.instruction };
+
       const campaignId = await createCampaignHandler(ctx, {
         organizationId,
         name,
@@ -2219,7 +2223,7 @@ async function runWriteTool(
         recipientsAdded,
         invalid,
         url: CAMPAIGN_URL(campaignId),
-        next: `Rascunho salvo no canal "${channel.displayName}" (${provider}). O lançamento é feito por um humano na tela de Campanhas, onde ficam os aceites obrigatórios${provider === "bridge" ? " (inclusive o risco de banimento do bridge)" : ""}${kind === "group_members" ? " e o aceite de mandar mensagem privada a quem não iniciou conversa" : ""}.`,
+        next: `Rascunho salvo no canal "${channel.displayName}" (${provider}). O lançamento é feito por um humano na tela de Campanhas, onde ficam os aceites obrigatórios${provider === "bridge" ? " (inclusive o risco de banimento do bridge)" : ""}${kind === "group_members" ? " e o aceite de mandar mensagem privada a quem não iniciou conversa" : ""}.${review.warnings.length ? ` Diga à pessoa, em uma frase, o aviso de data: ${review.warnings.join(" ")}` : ""}`,
       };
     }
 
