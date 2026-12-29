@@ -1,3 +1,5 @@
+import { MESSAGE_CARD_TOOLS } from "../../convex/lib/pendingPreview";
+
 /**
  * How the Copilot confirmation card reads `pendingActions.preview`
  * (contract in `docs/architecture/ai-copilot.md`).
@@ -16,27 +18,27 @@ export const CONFIG_TOOLS: ReadonlySet<string> = new Set([
   "setHandoffRules",
 ]);
 
-/** Same as `MESSAGE_CARD_TOOLS` in `convex/lib/pendingPreview.ts` (the test compares them). */
-export const MESSAGE_TOOLS: ReadonlySet<string> = new Set([
-  "sendCustomerReply",
-  "sendGroupMessage",
-  "activateGroupPost",
-  "instructAttendant",
-  "regenerateAiReply",
-  "moveLeadsBatch",
-]);
-
 export function previewKindOf(tool: string): PreviewKind {
   if (CONFIG_TOOLS.has(tool)) return "config";
-  if (MESSAGE_TOOLS.has(tool)) return "message";
+  if (MESSAGE_CARD_TOOLS.has(tool)) return "message";
   return "plain";
 }
 
-/** Header and literal body are separated by the FIRST blank line. */
-export function splitMessagePreview(preview: string): { header: string; body: string | null } {
-  const at = preview.indexOf("\n\n");
-  if (at === -1) return { header: preview, body: null };
-  return { header: preview.slice(0, at), body: preview.slice(at + 2) };
+/**
+ * Warning lines the server writes in a card ("Atenção: este contato pediu para não receber…"). They
+ * are split off so the screen highlights them and never folds them away: confirming counts as
+ * accepting them. Pass only the text written by the server (the header of a message card, never its
+ * body). There, third-party names are flattened to one line and never start it, and diff lines carry
+ * a prefix, so nobody can imitate a warning.
+ */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- matched against the server text, never shown from here
+const WARNING_PREFIX = "Atenção: ";
+
+export function splitWarnings(text: string): { rest: string; warnings: string[] } {
+  const lines = text.split("\n");
+  const warnings = lines.filter((line) => line.startsWith(WARNING_PREFIX));
+  if (warnings.length === 0) return { rest: text, warnings };
+  return { rest: lines.filter((line) => !line.startsWith(WARNING_PREFIX)).join("\n"), warnings };
 }
 
 /**

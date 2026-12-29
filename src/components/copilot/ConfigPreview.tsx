@@ -3,13 +3,14 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { splitMessageCard } from "../../../convex/lib/pendingPreview";
 import {
   COLLAPSED_LINES,
   DATE_SECTION_HEADINGS,
   estimateVisualLines,
   previewKindOf,
   splitDateSection,
-  splitMessagePreview,
+  splitWarnings,
 } from "@/lib/copilotPreview";
 
 type LineKind = "label" | "remove" | "add" | "context" | "plain";
@@ -50,65 +51,76 @@ export function ConfigPreview({
 }) {
   const kind = previewKindOf(tool);
   const { header, body } =
-    kind === "message" ? splitMessagePreview(preview) : { header: preview, body: null };
+    kind === "message" ? splitMessageCard(preview) : { header: preview, body: null };
   const { main, dates } =
-    kind === "config" ? splitDateSection(preview) : { main: preview, dates: null };
+    kind === "config" ? splitDateSection(header) : { main: header, dates: null };
+  const { rest, warnings } = splitWarnings(main);
+  const attention = [...warnings, ...(dates === null ? [] : dates.split("\n"))];
 
   return (
     <div className={cn("text-sm leading-5 whitespace-pre-wrap break-words", className)}>
       {kind === "config" ? (
-        <>
-          <Collapsible text={main}>
-            {main.split("\n").map((line, i) => {
-              const lineKind = classify(line);
-              return (
-                <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
-                  {line === "" ? " " : line}
-                </div>
-              );
-            })}
-          </Collapsible>
-          {dates !== null && (
-            // Outside the fold: a date warning must be read before confirming.
-            <div
-              data-testid="preview-dates"
-              className="mt-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-text-primary"
-            >
-              {dates.split("\n").map((line, i) => (
-                <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
-                  {line}
-                </div>
-              ))}
-            </div>
-          )}
-        </>
+        <Collapsible text={rest}>
+          {rest.split("\n").map((line, i) => {
+            const lineKind = classify(line);
+            return (
+              <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
+                {line === "" ? " " : line}
+              </div>
+            );
+          })}
+        </Collapsible>
       ) : kind === "plain" ? (
-        <Collapsible text={preview}>
-          <div className="text-text-secondary">{preview}</div>
+        <Collapsible text={rest}>
+          <div className="text-text-secondary">{rest}</div>
         </Collapsible>
       ) : body === null ? (
-        <Collapsible text={header}>
-          <div className="font-semibold text-text-primary">{header}</div>
+        <Collapsible text={rest}>
+          <MessageHeader text={rest} />
         </Collapsible>
       ) : (
-        <>
-          <div className="font-semibold text-text-primary">{header}</div>
-          <Collapsible
-            text={body}
-            frame={(content) => (
-              <div
-                data-testid="preview-body"
-                className="mt-2 rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-text-primary"
-              >
-                {content}
-              </div>
-            )}
-          >
-            <div className="whitespace-pre-wrap">{body}</div>
-          </Collapsible>
-        </>
+        <MessageHeader text={rest} />
+      )}
+      {attention.length > 0 && (
+        // Outside the fold: confirming counts as accepting these warnings.
+        <div
+          data-testid="preview-attention"
+          className="mt-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-text-primary"
+        >
+          {attention.map((line, i) => (
+            <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
+              {line}
+            </div>
+          ))}
+        </div>
+      )}
+      {body !== null && (
+        <Collapsible
+          text={body}
+          frame={(content) => (
+            <div
+              data-testid="preview-body"
+              className="mt-2 rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-text-primary"
+            >
+              {content}
+            </div>
+          )}
+        >
+          <div className="whitespace-pre-wrap">{body}</div>
+        </Collapsible>
       )}
     </div>
+  );
+}
+
+/** The first line says what will happen; the others are detail. */
+function MessageHeader({ text }: { text: string }) {
+  const [title, ...details] = text.split("\n");
+  return (
+    <>
+      <div className="font-semibold text-text-primary">{title}</div>
+      {details.length > 0 && <div className="mt-0.5 text-[13px] text-text-secondary">{details.join("\n")}</div>}
+    </>
   );
 }
 
@@ -165,6 +177,7 @@ function Collapsible({
 
   const hidden = measured ?? estimated - COLLAPSED_LINES;
   const collapsible = hidden > 0;
+  const total = COLLAPSED_LINES + hidden;
 
   return (
     <>
@@ -190,7 +203,8 @@ function Collapsible({
           ref={toggleRef}
           variant="ghost"
           size="sm"
-          className="mt-1 w-full min-h-11 whitespace-normal"
+          // brand-400: the ghost default (brand-500) is under 4.5:1 on the card in WhatsApp escuro.
+          className="mt-1 w-full min-h-11 whitespace-normal text-brand-400"
           aria-expanded={expanded}
           aria-controls={regionId}
           onClick={() => {
@@ -205,9 +219,7 @@ function Collapsible({
           )}
           {expanded
             ? t`Ver menos`
-            : hidden === 1
-              ? t`Ver tudo (mais ${hidden} linha)`
-              : t`Ver tudo (mais ${hidden} linhas)`}
+            : t`Ver tudo (${total} linhas)`}
         </Button>
       )}
     </>
