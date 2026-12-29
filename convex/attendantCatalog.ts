@@ -80,7 +80,7 @@ import { detectLeakedModelMarkup } from "./lib/llmOutputGuard";
 import { withMessageSearch } from "./lib/messageSearch";
 import { modulesOf } from "./lib/orgModules";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
-import { wrapUntrusted } from "./lib/promptEnvelope";
+import { wrapUntrustedJsonText } from "./lib/promptEnvelope";
 import { photoLine, replacePhotoLines, splitReply, type ReplyPhoto } from "./lib/replyParts";
 import type { ClaimCatalog } from "./lib/schedClaimGuard";
 import { customerTail } from "./lib/schedIntent";
@@ -749,7 +749,7 @@ function sealed(result: Record<string, unknown>): Record<string, unknown> {
   const out = { ...result };
   for (const field of CATALOG_DATA_FIELDS) {
     const value = out[field];
-    if (Array.isArray(value) && value.length > 0) out[field] = wrapUntrusted("registros do catálogo", JSON.stringify(value));
+    if (Array.isArray(value) && value.length > 0) out[field] = wrapUntrustedJsonText("registros do catálogo", JSON.stringify(value));
   }
   return out;
 }

@@ -33,7 +33,12 @@ export function wrapUntrusted(label: string, data: string): string {
 
 /** Envelopa um objeto serializado (contexto de lead/contato/histórico). */
 export function wrapUntrustedJson(label: string, data: unknown): string {
-  return wrapUntrusted(label, neutralizeDelimitersInJson(JSON.stringify(data, null, 1)));
+  return wrapUntrustedJsonText(label, JSON.stringify(data, null, 1));
+}
+
+/** O mesmo, para JSON que quem chama já serializou (formato próprio). Nunca `wrapUntrusted(JSON.stringify(...))`. */
+export function wrapUntrustedJsonText(label: string, json: string): string {
+  return wrapUntrusted(label, neutralizeDelimitersInJson(json));
 }
 
 /**
