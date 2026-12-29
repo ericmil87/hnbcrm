@@ -30,8 +30,20 @@ const NOW = at("2026-12-12T15:00:00Z");
 
 vi.setConfig({ testTimeout: 30_000 });
 
+/** Faz a gravação de um dia falhar `times` vezes. */
+const writeFailure = vi.hoisted(() => ({ day: "", times: 0 }));
+vi.mock("./lib/memberMetrics", async (original) => {
+  const real = await original<typeof import("./lib/memberMetrics")>();
+  const replaceMemberDay: typeof real.replaceMemberDay = async (ctx, args) => {
+    if (args.day === writeFailure.day && writeFailure.times-- > 0) throw new Error("disputa simulada");
+    return await real.replaceMemberDay(ctx, args);
+  };
+  return { ...real, replaceMemberDay };
+});
+
 let t: TestConvex<typeof schema>;
 beforeEach(() => {
+  writeFailure.times = 0;
   vi.useFakeTimers();
   vi.setSystemTime(at("2026-12-01T12:00:00Z"));
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
@@ -445,6 +457,39 @@ describe("histórico incompleto ou ambíguo", () => {
   });
 });
 
+describe("verba de leitura das atribuições", () => {
+  test("a execução para antes do fim da página e a seguinte continua, sem pular nem repetir lead", async () => {
+    const s = await seed();
+    enableLedger();
+    const filler = "x".repeat(1024 * 1024);
+    const leads: Id<"leads">[] = [];
+    // Mesmo `createdAt` em todos, como numa importação: o cursor desempata.
+    for (let i = 0; i < 5; i++) {
+      const leadId = await addLead(s, { assignedTo: s.bia.memberId });
+      leads.push(leadId);
+      for (let k = 0; k < 4; k++) await audit(s, leadId, "assign", `2026-12-02T1${k}:00:00Z`, { to: s.bia.memberId, metadata: { filler } });
+    }
+    goTo(NOW);
+    const first = await assignments(s, { dryRun: true });
+    expect(first).toMatchObject({ scanned: 2, isDone: false });
+    const seen = [first.scanned];
+    for (let cursor = first.nextCursor; cursor; ) {
+      const page: typeof first = await assignments(s, { dryRun: true, cursor });
+      seen.push(page.scanned);
+      expect(page.isDone).toBe(page.nextCursor === null);
+      cursor = page.nextCursor;
+    }
+    expect(seen).toEqual([2, 2, 1]);
+
+    await assignments(s, { dryRun: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const rows = await ledger(s);
+    expect(rows).toHaveLength(5 * 4);
+    expect([...new Set(rows.map((r) => r.leadId))].sort()).toEqual([...leads].sort());
+    await expect(assignments(s, { cursor: "lixo" })).rejects.toThrow("cursor");
+  });
+});
+
 describe("fechamento com admin por falta de opção", () => {
   test("sem mensagem humana depois da atribuição, nenhuma conversa nem mensagem é lida", async () => {
     const s = await seed();
@@ -465,7 +510,7 @@ describe("fechamento com admin por falta de opção", () => {
           lead: (await ctx.db.get(leadId))!, closedType: "won", closureEvent: "won", closedBy: undefined, now: Date.now(),
         })
       );
-      return { owner: patch.closedOwnerId, read: [stats.docsByTable.conversations, stats.docsByTable.messages] };
+      return { owner: patch.fields.closedOwnerId, read: [stats.docsByTable.conversations, stats.docsByTable.messages] };
     };
     expect(await close(undefined)).toEqual({ owner: "shared", read: [undefined, undefined] });
     expect(await close(NOW - 1)).toEqual({ owner: "shared", read: [undefined, undefined] });
@@ -544,7 +589,7 @@ async function oldDay(s: Seed) {
 }
 
 const memberDaily = (s: Seed, extra: Record<string, unknown> = {}) =>
-  t.mutation(internal.opsTeamBackfill.internalBackfillMemberDaily, {
+  t.action(internal.opsTeamBackfill.internalBackfillMemberDaily, {
     organizationId: s.organizationId, fromDay: DAY, beforeDay: CUT_DAY, ...extra,
   });
 const verify = (s: Seed, day = DAY) => t.query(internal.opsTeamBackfill.internalVerifyMemberDaily, { organizationId: s.organizationId, day });
@@ -583,6 +628,62 @@ describe("internalBackfillMemberDaily", () => {
     expect(again.days.map((d) => [d.written, d.deleted])).toEqual([[0, 0], [0, 0]]);
     expect(await rollup(s)).toEqual(first);
     expect(await verify(s)).toMatchObject({ ok: true, divergences: [], compared: 3 });
+  });
+
+  test("importado já fechado não é ganho do dia; arquivado depois de fechar conta, como nas telas", async () => {
+    const s = await seed();
+    const bia = s.bia.memberId;
+    const closedAt = at("2026-12-08T20:00:00Z");
+    goTo("2026-12-08T20:00:00Z");
+    const won = { assignedTo: bia, closedType: "won" as const, closedAt };
+    await addLead(s, { ...won, value: 10, archivedAt: closedAt + 3_600_000 });
+    await addLead(s, { ...won, value: 20, archivedAt: closedAt - 1 });
+    await addLead(s, { ...won, value: 40, importedAt: closedAt });
+    goTo(NOW);
+    enableRollup();
+    await memberDaily(s, { dryRun: false });
+    expect(await rowOf(s, bia)).toMatchObject({ won: 1, wonValue: { BRL: 10 } });
+    expect(await verify(s)).toMatchObject({ ok: true });
+  });
+
+  test("dia com mensagens pesadas é pulado pelos bytes e a execução segue nos outros dias", async () => {
+    const s = await seed();
+    goTo("2026-12-07T12:00:00Z");
+    const { conversationId } = await conversation(s);
+    for (let i = 0; i < 11; i++) {
+      await message(s, conversationId, `2026-12-08T12:${10 + i}:00Z`, s.bia.memberId, { metadata: { filler: "x".repeat(1024 * 1024) } });
+    }
+    const light = await conversation(s);
+    await message(s, light.conversationId, "2026-12-09T15:00:00Z", s.bia.memberId);
+    goTo(NOW);
+    enableRollup();
+    const out = await memberDaily(s, { dryRun: false });
+    expect(out.days).toMatchObject([{ day: DAY, status: "skipped_too_big" }]);
+    expect(out.days[0].sourceDocs).toBeLessThan(11);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await rowOf(s, s.bia.memberId)).toBeUndefined();
+    expect(await rowOf(s, s.bia.memberId, NEXT_DAY)).toMatchObject({ msgsApp: 1 });
+  });
+
+  test("falha num dia sai em skippedDays e não para os outros", async () => {
+    const s = await seed();
+    await oldDay(s);
+    enableRollup();
+    // Uma falha passageira é repetida e passa.
+    writeFailure.day = DAY;
+    writeFailure.times = 2;
+    expect((await memberDaily(s, { dryRun: false })).days.map((d) => d.status)).toEqual(["replaced", "replaced"]);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("metricsMemberDaily").collect()) await ctx.db.delete(row._id);
+    });
+    writeFailure.times = Infinity;
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const out = await memberDaily(s, { dryRun: false });
+    expect(out.days.map((d) => [d.day, d.status])).toEqual([[DAY, "skipped_error"], [NEXT_DAY, "replaced"]]);
+    expect(out).toMatchObject({ isDone: true, skippedDays: [{ day: DAY }] });
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+    expect(await rowOf(s, s.caio.memberId, NEXT_DAY)).toMatchObject({ msgsApp: 1 });
   });
 
   test("a conferência acusa linha alterada, e o backfill corrige e apaga o que sobra", async () => {

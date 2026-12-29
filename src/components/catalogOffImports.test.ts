@@ -7,6 +7,7 @@ const SCREENS: [string, string][] = [
   ["Inbox.tsx", "@/components/inbox/ConversationOrderCard"],
   ["inbox/Composer.tsx", "@/components/inbox/ProductSendPicker"],
   ["DashboardOverview.tsx", "@/components/catalog/orders/CatalogSalesShortcut"],
+  ["cards/registry.ts", "@/components/catalog/orders/CatalogSalesCard"],
   ["contacts/detail/ContactDetailPanel.tsx", "@/components/catalog/orders/CustomerOrdersBlock"],
   ["leads/detail/LeadDetailsTab.tsx", "@/components/catalog/orders/CustomerOrdersBlock"],
   ["settings/DataSection.tsx", "@/components/catalog/CatalogExportModal"],

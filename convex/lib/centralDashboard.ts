@@ -32,7 +32,7 @@
 import { isLostReasonKey } from "./lostReasons";
 import { LOST_REASON_TEXT } from "./lostReasonText";
 import { Doc, Id } from "../_generated/dataModel";
-import { isOffBusiness } from "./contactRelation";
+import { isBusinessLead, isOffBusiness } from "./contactRelation";
 
 export type DashboardInput = {
   from: string; // YYYY-MM-DD (fuso da org)
@@ -96,7 +96,6 @@ export function addDays(date: string, n: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-const isLeadKind = (kind: string | undefined) => kind === undefined || kind === "lead";
 const ratio = (num: number, den: number): number => (den > 0 ? num / den : 0);
 const ratioOrNull = (num: number, den: number): number | null => (den > 0 ? num / den : null);
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -115,9 +114,7 @@ export function computeCentralDashboard(input: DashboardInput) {
   const convUnit = (c: Doc<"conversations">) => c.unitId ?? leadOf(c)?.unitId;
   const inUnit = (u: Id<"units"> | undefined) => !unitId || u === unitId;
 
-  const nonCustomer = input.nonCustomerContactIds;
-  const isLead = (l: Doc<"leads">) =>
-    isLeadKind(l.contactKind) && !(l.contactId && nonCustomer?.has(l.contactId));
+  const isLead = (l: Doc<"leads">) => isBusinessLead(l, input.nonCustomerContactIds);
   const conversations = input.conversations.filter(
     (c) => inUnit(convUnit(c)) && !isOffBusiness(c.contactRelation)
   );

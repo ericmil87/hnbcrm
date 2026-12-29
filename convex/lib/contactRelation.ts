@@ -82,6 +82,19 @@ export function isOffBusiness(relation?: ContactRelation | null): boolean {
   return relation !== undefined && relation !== null && relation !== "customer";
 }
 
+/**
+ * O lead é contato comercial? ÚNICA regra da Central, de Relatórios e dos abertos da equipe. Fora: lead classificado como
+ * hóspede, fornecedor, agência ou outro (`contactKind`, que `setConversationKind` grava também no lead) e lead de contato
+ * fora do comercial (`contacts.relation`), quando quem chama leu esses contatos. Vale a marca de hoje.
+ */
+export function isBusinessLead(
+  lead: { contactKind?: string; contactId?: string },
+  offBusinessContactIds?: ReadonlySet<string>,
+): boolean {
+  if (lead.contactKind !== undefined && lead.contactKind !== "lead") return false;
+  return !(lead.contactId && offBusinessContactIds?.has(lead.contactId));
+}
+
 /** Motivo que barra a IA para este tipo, ou null (mesma regra nos dois pontos do atendente). */
 export function aiBlockReason(relation?: ContactRelation | null): typeof CONTACT_RELATION_AI_REASON | null {
   return isOffBusiness(relation) ? CONTACT_RELATION_AI_REASON : null;

@@ -94,6 +94,10 @@ export function compareRows(): CompareRow[] {
       cells: perPlan(() => includedLabel()),
     },
     {
+      label: t`Painel da equipe: quem tem cliente esperando, tempo de resposta e ficha de cada pessoa`,
+      cells: perPlan(() => includedLabel()),
+    },
+    {
       label: t`Grupos de WhatsApp`,
       cells: perPlan((k) => {
         if (PLANS[k].modules.includes("groups")) return includedLabel();
@@ -104,7 +108,8 @@ export function compareRows(): CompareRow[] {
     { label: t`Departamentos e filas`, cells: moduleCell("departments") },
     { label: t`Tradução automática`, cells: moduleCell("translation") },
     { label: t`API, webhooks e MCP`, cells: moduleCell("api") },
-    { label: t`Central com várias unidades e custo por unidade`, cells: moduleCell("central") },
+    { label: t`Relatórios por período e por campanha, com páginas e cartões montados por você`, cells: moduleCell("central") },
+    { label: t`Várias unidades, com resultado e gasto em anúncios de cada uma`, cells: moduleCell("units") },
     { label: t`Exportação dos dados`, cells: perPlan(() => t`Sempre liberada`) },
     { label: t`Suporte`, cells: perPlan((k) => PLAN_SUPPORT[k]) },
   ];

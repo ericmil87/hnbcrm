@@ -10,7 +10,7 @@
  * inteira revelaria o volume dos colegas (mesma regra de `centralAnalytics.getCentralDashboard`).
  * Sem `Date.now()`: os dias vêm do cliente.
  */
-import { v, ConvexError } from "convex/values";
+import { v, ConvexError, type Infer } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
@@ -24,8 +24,10 @@ import {
   METRIC_KEYS,
   type MetricKey,
 } from "./lib/metricsCatalog";
-import { readMetricRows } from "./lib/metricsRollup";
+import { safeMetricsTimezone } from "./lib/metricsRead";
+import { readMeasuredSince, readMetricRows } from "./lib/metricsRollup";
 import { utcDaySpan, utcDayStart } from "./lib/metricsRules";
+import { reportsV2Enabled } from "./lib/reportsAccess";
 
 /** Fonte única das chaves devolvidas (o `convex-test` não valida `returns`; o runtime recusa campo a mais). */
 export const METRIC_ROW_FIELDS = {
@@ -36,6 +38,19 @@ export const METRIC_ROW_FIELDS = {
   total: v.number(),
 };
 const rowValidator = v.object(METRIC_ROW_FIELDS);
+/** Exportado para o teste de paridade. */
+export const seriesReturns = v.union(
+  v.null(),
+  v.object({
+    rows: v.array(rowValidator),
+    truncated: v.boolean(),
+    /**
+     * Dia LOCAL desde o qual TODAS as métricas pedidas são medidas na conta; `null` = coleta desligada ou sem dado ainda.
+     * Ausente com `REPORTS_V2` desligada para a conta (e nada a mais é lido).
+     */
+    measuredSince: v.optional(v.union(v.string(), v.null())),
+  }),
+);
 
 function toRow(doc: Doc<"metricsDaily">) {
   return { day: doc.day, metric: doc.metric, dim: doc.dim, hours: doc.hours, total: doc.total };
@@ -90,8 +105,8 @@ export const getSeries = query({
     toDay: v.string(),
   },
   // null = membro restrito pela carteira. `truncated`: a faixa passou do teto de linhas; peça menos.
-  returns: v.union(v.null(), v.object({ rows: v.array(rowValidator), truncated: v.boolean() })),
-  handler: async (ctx, args) => {
+  returns: seriesReturns,
+  handler: async (ctx, args): Promise<Infer<typeof seriesReturns>> => {
     const me = await requirePermission(ctx, args.organizationId, "reports", "view");
     if (!(await loadMemberScope(ctx, me)).all) return null;
     if (utcDayStart(args.fromDay) === null || utcDayStart(args.toDay) === null) {
@@ -119,6 +134,10 @@ export const getSeries = query({
       if (page.length > remaining) truncated = true;
       for (const doc of page.slice(0, remaining)) rows.push(toRow(doc));
     }
-    return { rows, truncated };
+    if (!reportsV2Enabled(args.organizationId)) return { rows, truncated };
+    const org = await ctx.db.get(args.organizationId);
+    const timeZone = safeMetricsTimezone(org?.settings.timezone);
+    const measuredSince = await readMeasuredSince(ctx, { organizationId: args.organizationId, metrics, timeZone });
+    return { rows, truncated, measuredSince };
   },
 });

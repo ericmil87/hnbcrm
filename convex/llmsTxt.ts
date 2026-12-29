@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (126 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (127 tools for AI agents) — the 127th, crm_get_team_report, ships in the next published package version
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -133,7 +133,7 @@ Paths below omit the \`/api/v1\` prefix:
 | \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`catalog: view\` | GET /catalog/items, GET /catalog/items/get, GET /catalog/fields, POST /catalog/items/flag |
 | \`catalog: edit_own\` | POST /catalog/items/create, POST /catalog/items/update, POST /catalog/items/availability, POST /catalog/items/upsert, POST /catalog/items/archive |
-| \`reports: view\` | GET /dashboard |
+| \`reports: view\` | GET /dashboard, GET /reports/team (the key member's own report access applies on top — see **Team numbers**) |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
 | \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
 | \`tasks: edit_own\` | POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, POST /tasks/comments/add |
@@ -253,8 +253,8 @@ A message thread on a lead, scoped by channel.
 | botSuspicion | object? | Anti-bot guardrail (v0.65): \`{ at, source: "heuristic"|"model", reason, score?, signals?, clearedAt?, clearedBy? }\`. Present without \`clearedAt\` = the AI attendant stopped replying because the other side looks like a bot (auto-reply, ticket confirmation, newsletter, another AI assistant); a \`bot_suspect\` handoff is open and the lead carries the bot tag (default \`bot-suspeito\`). Only a human clears it (return the conversation to the AI in the app, or reject that handoff) |
 | translation | object? | Translation module (v0.80): \`{ lang?, source?: "auto"|"manual"|"contact", mode?: "auto"|"manual"|"off", detectedAt?, divergentStreak?, candidateLang? }\`. \`lang\` = the customer's language for this conversation; \`mode: "off"\` disables translation here; detection is sticky (a manual \`lang\` is never overwritten) |
 
-### Central de atendimento (v0.63, opcional por organização)
-Quatro módulos opcionais em \`organizations.settings.modules\`: \`units\` (unidades), \`departments\` (setores), \`attribution\` (origem de anúncio, investimento, ROAS/CAC) e \`central\` (painel /app/central). Todos ausentes = DESLIGADOS: a organização vê o comportamento anterior (queries devolvem vazio, mutations recusam com "Módulo não habilitado").
+### Unidades, departamentos, origem e Relatórios (v0.63, opcionais por organização)
+Quatro módulos opcionais em \`organizations.settings.modules\`: \`units\` (unidades), \`departments\` (setores), \`attribution\` (origem de anúncio, investimento, ROAS/CAC) e \`central\` (Relatórios, em /app/central). Todos ausentes = DESLIGADOS: a organização vê o comportamento anterior (queries devolvem vazio, mutations recusam com "Módulo não habilitado").
 
 | Table | Description |
 |-------|-------------|
@@ -1400,6 +1400,29 @@ Get pipeline analytics and summary statistics for the organization.
 
 **Response:** \`{ totalLeads, leadsByStage, leadsBySource, recentActivity, teamPerformance, ... }\`
 
+### Team numbers
+
+#### GET /api/v1/reports/team
+The same numbers, in the same structure, as the Team screens of the app.
+
+**Query params:**
+- \`view\`: \`now\` (default, snapshot of this moment), \`period\`, \`tasks\` (open tasks right now) or \`tasks_period\` (tasks created and completed in a period)
+- \`from\`, \`to\`: \`YYYY-MM-DD\`, local days of the organization, inclusive; required with \`view=period\` and \`view=tasks_period\`, refused with the others; at most 92 days
+- \`memberId\` (optional): one person instead of the team (only with \`now\` and \`period\`)
+
+**Access** is that of the key's member: managers (admin or manager role with \`reports: view\`) read the team and any person; everyone else reads only their own (pass their own \`memberId\`, see \`GET /me\`); a key that acts as an agent (an AI member's key, or a person's key created with \`actsAs: agent\`) needs \`reports: full\` on the key itself to read the team or another person. With \`reports: view\`, a person's agent key reads only that person's own numbers and an AI member's key gets 403.
+
+**Response:**
+- \`view=now\`: \`{ access, now, activePeople, rows, totals, needsYou, median, stages, truncated, waitingMeasured, noFirstReplyMeasured }\`; with \`memberId\`: \`{ access, now, isSelf, member, median, stages, truncated, ... }\`
+- \`view=period\`: \`{ access, now, current, previous: null, measuredSince }\`; \`current\` has \`rows\` and \`totals\` (team) or \`member\`, \`weeks\` and \`loss\` (one person)
+
+- \`view=tasks\` (the key also needs \`tasks: view_own\`): for managers \`{ view: "team", access, now, today, rows, unassigned, totals, median, truncated }\`, one row per person AND per AI agent (\`type: "human" | "ai"\`, \`removed\` for someone who left and still holds open tasks) with \`open\`, \`overdue\`, \`dueToday\` and \`noDueDate\`, in alphabetical order; everyone else gets their own \`{ view: "mine", today, timeZone, memberId, counts, items, truncated }\` (\`items\`: up to 5 overdue, 5 due later today and 5 upcoming). A task with two assignees counts in both rows and once in \`totals\`. \`dueToday\` is the organization's local day at any hour, so a task due earlier today is in \`overdue\` and in \`dueToday\`. For the overdue tasks themselves, with assignee, use \`GET /tasks/overdue\`
+- \`view=tasks_period\` (also \`tasks: view_own\`): \`{ view: "period", access, fromDay, toDay, days: [{ day, created, completed }], created, completed, onTime, late, noDueDate, medianMs, byKind, truncated }\`. \`onTime\`/\`late\` compare the completion with the due date the task has now; \`medianMs\` (creation to completion) is \`null\` under 5 completed tasks; \`byKind\` splits completed tasks by the main assignee (\`human\`, \`ai\`, \`unassigned\`; the task does not record who completed it) and is \`null\` for non-managers, who get only the tasks they are assigned to. Deleted tasks are not counted
+
+Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned, with one exception: a hand-written loss reason (\`loss.reasons[].text\`, up to 120 characters) comes in full to managers whose key also reads leads (\`leads: view_own\` or higher) and may contain whatever the team typed; otherwise it counts in \`loss.others\`. Every \`now\` and \`period\` response has \`notMeasured\`, the list of fields that were not measured (for example \`["received", "cohort"]\`): ignore their value even when it is 0, and say "not measured", never zero. In \`view=period\`, measuring starts on \`measuredSince\` (\`assignments\`: received and conversion; \`assignmentsLive\`: time to first reply, left without reply and still waiting; \`metrics\`: messages, reply time, won and lost). Before that day, or when it is \`null\`, the number is not measured; when the period starts before it, the number only counts from that day on. \`truncated\` flags tell when a number was cut.
+
+**Errors:** **400** invalid \`view\`, dates or period over 92 days, or \`memberId\` with a tasks view; **403** team or another person's report without permission, a tasks view without \`tasks: view_own\`, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization (an AI agent has no sheet). Do not retry a 403.
+
 ### Search Endpoint
 
 #### GET /api/v1/contacts/search
@@ -1551,7 +1574,7 @@ Submit data to a published form. Creates a lead + contact automatically.
 | newMessage | New inbound message on assigned lead |
 | dailyDigest | Daily summary of CRM activity |
 | aiDraftPending | In-app: an AI draft is waiting for review on your lead |
-| conversationTransferred | In-app: a conversation was transferred to you or your department (Central module) |
+| conversationTransferred | In-app: a conversation was transferred to you or your department (departments module) |
 | channelSessionLost | In-app + e-mail (v0.69.1): a WhatsApp number lost its connection (logged out, banned, or offline) or an Instagram/Messenger connection needs reconnecting (expired, invalid or removed on Facebook) — sent to members with settings:manage |
 | aiSpendAlert | In-app (\`ai_spend_warning\` / \`ai_spend_reached\`) + e-mail, admins only (settings:manage): the month's approximate AI spend crossed the warning % (default 80) or reached the R$ cap — once per month each (v0.69) |
 
@@ -1577,7 +1600,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 126 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents. The 127th, \`crm_get_team_report\`, ships in the next published package version:
 
 ### Lead Management
 
@@ -1619,6 +1642,9 @@ Delete a lead.
 Move a lead to a different pipeline stage.
 - **leadId** (string, required): The lead ID
 - **stageId** (string, required): Target stage ID
+- **closedReason** (string, optional): Short reason when the target is a won/lost stage (recommended for lost)
+- **lossReasonKey** (string, optional): Loss reason key, stored only on lost stages; one of price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other
+- **finalValue** (number, optional): Final deal value when closing (overwrites the lead value)
 
 #### crm_assign_lead
 Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
@@ -1770,6 +1796,13 @@ List the organization's custom fields (keys, types, options) — read before fil
 
 #### crm_get_dashboard
 Get pipeline analytics and summary statistics.
+
+#### crm_get_team_report
+Team numbers as on the Team screens (\`GET /reports/team\`). Returns no phone, e-mail or message content, except hand-written loss reasons (up to 120 characters, managers with lead read access only), which may contain whatever the team typed.
+- **view** (string, optional): now (default), period, tasks (open, overdue and due-today tasks per person and per AI agent, plus unassigned; your own tasks when you are not a manager) or tasks_period (created and completed per day, on time vs late, median time to complete)
+- **from**, **to** (string): YYYY-MM-DD, required with view=period and view=tasks_period, up to 92 days
+- **memberId** (string, optional): one person; required to read your own when you are not a manager; not accepted by the tasks views
+- A key that acts as an agent needs \`reports: full\` to read the team or someone else (tasks views included). Fields listed in \`notMeasured\` were not measured: never report them as zero.
 
 ### Activities
 

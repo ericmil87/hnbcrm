@@ -2,7 +2,56 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.105.0] - 2026-12-29
+
+### Veja quem na equipe tem cliente esperando (chega às contas aos poucos)
+
+As novidades deste bloco e dos três seguintes são liberadas conta por conta. Enquanto não chegam à sua, o Painel e os relatórios de antes continuam como estão.
+
+- **Equipe agora.** Uma tela mostra, pessoa por pessoa, o que está em aberto, quem tem cliente esperando e há quanto tempo, o que parou e as tarefas atrasadas. Está em todos os planos, para contas com duas pessoas ativas ou mais. Administradores e gerentes entram por "Ver números da equipe", no topo da página Equipe.
+- **O número abre a lista.** Toque em "3 esperando" e veja quem são os três. A lista usa a mesma conta do número, no mesmo instante.
+- **Ficha de cada pessoa.** Recebidos, fechados, tempo de resposta e motivos de perda dos últimos 7 ou 30 dias, com impressão e planilha. Este mês e datas à escolha fazem parte de Relatórios.
+- **Pelos seus campos.** Na ficha, os leads em atendimento da pessoa divididos pelos campos de seleção que a sua conta criou. Escolha até 4 campos e toque num número para abrir a lista.
+- **Sem ranking.** A tabela da equipe abre em ordem alfabética e não mostra quantas mensagens cada pessoa enviou. No celular, cada pessoa aparece com três números; o resto está na ficha.
+- **Cada um vê o que é seu.** Administradores e gerentes veem a equipe. Quem atende vê só a própria ficha e, quando a conta tem gente suficiente para não revelar o número de um colega, uma comparação com o meio da equipe, sem nomes nem posição.
+- **O que ainda não foi medido aparece como "não medido".** Esperas, tempos de resposta e recebidos começam a contar quando a medição é ligada na sua conta. O que for refeito do histórico aparece como aproximado, e nenhum dado que falta vira zero.
+
+### Um Painel que começa pelo que precisa de você (chega às contas aos poucos)
+
+- **Três partes: "Precisa de você", "Hoje" e "Tendências".** No celular, cada uma é uma aba; no computador, ficam na mesma página, nessa ordem. Quem administra abre no que está travado na conta; quem atende abre no próprio dia.
+- **Personalizar.** Mostre, esconda, reordene e mude o tamanho dos cartões, só para você ou como padrão da equipe. "Restaurar padrão" desfaz.
+- **O que o Painel de antes mostrava continua lá.** A agenda de hoje e os próximos compromissos, as suas tarefas, o funil com os leads ativos e o valor em aberto por etapa, os leads sem contato e, para quem tem a Loja do catálogo, as vendas do mês. A atividade recente pode ser adicionada em Personalizar, e os atalhos ficam no topo, no computador.
+- **Período "Hoje".** Além de 7 dias, 30 dias e este mês, nas contas com Relatórios.
+- **Quem já personalizou** recebe os cartões novos pela galeria do Personalizar, que agora também lista os cartões que precisam de algo antes, com o motivo.
+
+### Tarefas no Painel e nos Relatórios (chega às contas aos poucos)
+
+- **Minhas tarefas.** O que está atrasado, o que vence hoje e o que vem a seguir, com o botão de concluir na própria linha.
+- **Tarefas da equipe.** Para quem administra: quantas tarefas abertas, atrasadas e para hoje cada pessoa e cada agente de IA tem, e quantas estão sem responsável. A lista vem em ordem alfabética, e o número abre a tela de Tarefas já filtrada.
+- **Tarefas no período.** No Painel de quem administra e em Relatórios, em Atendimento: criadas e concluídas por dia, quantas saíram no prazo e o tempo típico até concluir. Está em todos os planos.
+
+### Relatórios no lugar da Central (chega às contas aos poucos)
+
+- **A antiga Central passa a se chamar Relatórios e serve a qualquer ramo.** São páginas prontas de visão geral, equipe, atendimento, origem e anúncios e, para quem usa, unidades. Os links antigos continuam abrindo.
+- **Monte as suas páginas.** Crie um cartão em três passos: o que medir, como dividir e como mostrar. Dá para dividir por um campo de seleção que a sua conta criou. São até 10 páginas da conta e 5 de cada pessoa, com 30 cartões à vista em cada uma.
+- **A conversão é contada de outro jeito.** Agora ela responde: das pessoas que entraram no período, quantas fecharam? Nunca passa de 100%, e por isso o número pode ser diferente do que você via. Quem usava a Central recebe um aviso na página, que pode ser dispensado.
+- **Leads importados não contam como contatos novos.** O período vai até 92 dias por vez; na Central ia até um ano.
+- **Gráficos também em tabela, e link do período.** Os gráficos por dia ganharam "Ver em tabela". "Copiar link deste período" leva as datas fixas: quem abrir depois vê o mesmo intervalo.
+- **Contas grandes.** Quando há mais leads do que dá para ler de uma vez, a tela mostra o que coube e avisa que o número é parcial, em vez de deixar de abrir.
+- **Para quem já é cliente.** Contas antigas, de antes dos planos, e contas do plano Empresa vão receber Relatórios já ligado quando a novidade chegar à conta, sem custo a mais e sem precisar fazer nada, mesmo que alguém o tenha desligado no passado. O Histórico registra a mudança. Se alguém da conta ligar ou desligar Relatórios a partir desta versão, vale a escolha da conta. Nas contas em teste e dos outros planos, quem administra passa a ver Relatórios no menu, com a explicação de que ele faz parte do plano Empresa.
+
+### O CRM fala as palavras do seu negócio (chega às contas aos poucos)
+
+- **Matrículas, reservas, contratos ou vendas.** O Painel, a Equipe e os Relatórios usam as palavras do seu ramo, e você troca em Configurações, em "Palavras do seu negócio". Sem ramo definido, a tela diz "vendas".
+- **Motivos de perda do seu ramo.** Ao marcar um lead como perdido, a lista já vem com os motivos comuns do seu ramo, e o relatório soma os iguais.
+
+### O que muda para todas as contas nesta versão
+
+- **Ligar Relatórios confere o plano.** O módulo faz parte do plano Empresa. Quem já o usa continua usando, e as contas de antes dos planos não têm essa conferência.
+- **A exportação de leads ganhou uma coluna no fim.** `lossReasonKey` traz o motivo de perda padronizado. As colunas de antes não mudaram de lugar.
+- **A API aceita o motivo de perda padronizado.** Ao mover um lead para uma etapa de perda, dá para mandar `lossReasonKey`. Um valor fora da lista é recusado com 400; quem não manda o campo não muda nada.
+- **O motivo da perda também ao mover vários leads.** Mover vários leads de uma vez para uma etapa de perda agora pergunta o motivo, que vale para todos os selecionados. O MCP registra o motivo pela mesma lista da tela; o atendente IA e o Copiloto passam a fazer o mesmo quando as telas novas chegarem à conta.
+- **Leads criados já como ganhos ou perdidos** entram nos números de quem é responsável.
 
 ### Lead perdido não recebe mais o retorno que a IA tinha agendado
 
@@ -26,6 +75,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### API
 
+- **Números da equipe pela API, pelo MCP e pelo Copiloto.** Os mesmos números das telas de Equipe, agora ou num período, em `GET /api/v1/reports/team`, no Copiloto e na ferramenta `crm_get_team_report` do MCP (a partir da versão 0.11.0 do pacote), com a mesma regra de acesso e com permissão de relatórios: a gestão vê a equipe e cada pessoa vê os próprios. Vale nas contas com os relatórios da equipe ligados.
+- **Tarefas da equipe para agentes.** A mesma rota e a mesma ferramenta aceitam `view=tasks` (quem está com o quê, agora) e `view=tasks_period` (criadas, concluídas e prazo no período).
+- **O que não foi medido vem dito.** A resposta traz `notMeasured` com os números que ainda não têm medição, para o agente não ler zero onde não há dado.
+- **Chave que age como agente.** Para ver a equipe inteira, a chave precisa de permissão total em Relatórios; com permissão de leitura, vê só os números do próprio membro.
 - **A API mostra quando o lead veio de importação.** O lead passa a trazer `importedAt` (data e hora da importação, em milissegundos) quando foi criado por importação de planilha ou de contatos do celular; nos demais, o campo não aparece.
 
 ## [0.104.0] - 2026-12-29

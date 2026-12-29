@@ -8,11 +8,19 @@ import { sizeBucket } from "@/lib/analytics/buckets";
 import type { BulkAction } from "@/lib/analytics/events";
 import { bulkMoveNotice, type BulkNotice } from "@/lib/bulkMoveNotice";
 import { t } from "@lingui/core/macro";
+import type { LostReasonKey } from "../../../convex/lib/lostReasons";
 
 export interface PendingBulk {
-  run: () => Promise<void>;
+  run: () => Promise<unknown>;
   title: string;
   description: string;
+}
+
+/** Lote rumo a uma etapa de perda, à espera do motivo (um só para todos). */
+export interface BulkLoss {
+  count: number;
+  submit: (reason: { closedReason: string | undefined; lossReasonKey?: LostReasonKey }) => Promise<boolean>;
+  cancel: () => void;
 }
 
 /**
@@ -22,6 +30,7 @@ export interface PendingBulk {
 export function useFunnelBulkActions(organizationId: Id<"organizations">, showArchived: boolean) {
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
   const [pendingBulk, setPendingBulk] = useState<PendingBulk | null>(null);
+  const [lossStageId, setLossStageId] = useState<Id<"stages"> | null>(null);
   const selectedCount = selectedLeadIds.size;
 
   const bulkMoveLeads = useMutation(api.leads.bulkMoveLeads);
@@ -49,7 +58,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     successMsg: (n: number, result: R) => string | BulkNotice
   ) => {
     const ids = Array.from(selectedLeadIds) as Id<"leads">[];
-    if (ids.length === 0) return;
+    if (ids.length === 0) return false;
     try {
       const result = await fn(ids);
       const size_bucket = sizeBucket(ids.length);
@@ -58,26 +67,38 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
       if (typeof message === "string") toast.success(message);
       else toast[message.tone](message.text);
       clearSelection();
+      return true;
     } catch {
       toast.error(t`Não foi possível concluir a ação em lote.`);
+      return false;
     }
   };
-  const guardBulk = (run: () => Promise<void>, title: string, description: string) => {
+  const guardBulk = (run: () => Promise<unknown>, title: string, description: string) => {
     if (selectedLeadIds.size > 5) setPendingBulk({ run, title, description });
     else void run();
   };
 
-  const handleBulkMove = (stageId: string) =>
+  const runMove = (stageId: Id<"stages">, reason?: Parameters<BulkLoss["submit"]>[0]) =>
+    runBulk(
+      "move",
+      (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId, ...reason }),
+      (_, result) => bulkMoveNotice(result)
+    );
+  // Etapa de perda pede o motivo, e esse diálogo já é a confirmação do lote.
+  const handleBulkMove = (stageId: string, isLost: boolean) => {
+    if (isLost) {
+      setLossStageId(stageId as Id<"stages">);
+      return;
+    }
     guardBulk(
-      () =>
-        runBulk(
-          "move",
-          (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId: stageId as Id<"stages"> }),
-          (_, result) => bulkMoveNotice(result)
-        ),
+      () => runMove(stageId as Id<"stages">),
       t`Mover leads`,
       t`Mover ${selectedCount} leads para outra etapa?`
     );
+  };
+  const bulkLoss: BulkLoss | null = lossStageId
+    ? { count: selectedCount, submit: (reason) => runMove(lossStageId, reason), cancel: () => setLossStageId(null) }
+    : null;
   const handleBulkAssign = (memberId: string | null) =>
     guardBulk(
       () =>
@@ -127,6 +148,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     clearSelection,
     pendingBulk,
     setPendingBulk,
+    bulkLoss,
     handleBulkMove,
     handleBulkAssign,
     handleBulkAddTag,

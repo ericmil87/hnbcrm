@@ -28,6 +28,8 @@ const FREE_RANGE = { fromDay: "2026-11-20", toDay: "2026-12-10", now: NOW };
 
 beforeEach(() => {
   vi.stubEnv("REPORTS_V2", "on");
+  vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+  vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -174,7 +176,7 @@ describe("contas do período", () => {
     const { access, current, previous, measuredSince } = await team(t, o.ana, o);
     expect([access, previous, current.truncated]).toEqual(["team", null, NOT_CUT]);
     // Primeiro dia com dado na conta, não no período: 60 dias atrás.
-    expect(measuredSince).toEqual({ assignments: "2026-10-16", metrics: "2026-12-10" });
+    expect(measuredSince).toEqual({ assignments: "2026-10-16", metrics: "2026-12-10", assignmentsLive: "2026-10-16" });
     expect(current.approx).toEqual({ assignments: false, metrics: true });
 
     expect(rowOf(current, o.davi.memberId)).toEqual({
@@ -349,6 +351,56 @@ describe("contas do período", () => {
     for (const bucket of PERIOD_BUCKETS) expect((await list(t, davi, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
   });
 
+  test("a lista diz desde quando se mede, como a linha, também num período anterior à medição", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const before = { fromDay: "2026-09-01", toDay: "2026-09-30", now: NOW };
+    const { measuredSince } = await team(t, o.ana, o, before);
+    expect(measuredSince).toEqual({ assignments: "2026-10-16", metrics: "2026-12-10", assignmentsLive: "2026-10-16" });
+    expect(await list(t, o.ana, o, "all", "received", before)).toMatchObject({ total: 0, measuredSince });
+    expect(await list(t, o.davi, o, o.davi.memberId, "won")).toMatchObject({ total: 2, measuredSince });
+    const empty = await seedOrg(t);
+    const ana = await addMember(t, empty, "Ana", "admin");
+    expect((await list(t, ana, empty, "all", "received")).measuredSince).toEqual({ assignments: null, metrics: null, assignmentsLive: null });
+  });
+
+  test("coleta desligada = não medido, por fonte, mesmo com linhas antigas", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const since = async () => (await team(t, o.ana, o)).measuredSince;
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "");
+    expect(await since()).toEqual({ assignments: "2026-10-16", metrics: null, assignmentsLive: "2026-10-16" });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
+    expect(await since()).toEqual({ assignments: null, metrics: "2026-12-10", assignmentsLive: null });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "orgs:outra");
+    expect(await since()).toEqual({ assignments: null, metrics: null, assignmentsLive: null });
+  });
+
+  test("desde quando se registra ao vivo: as linhas refeitas do passado não contam", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const since = async () => {
+      const [line, file, page] = [await team(t, ana, org), await ficha(t, davi, org, davi), await list(t, ana, org, "all", "received")];
+      expect([returnsMismatch(teamPeriodReturns, line), returnsMismatch(memberPeriodReturns, file), returnsMismatch(periodLeadsReturns, page)]).toEqual([null, null, null]);
+      expect([file.measuredSince, page.measuredSince]).toEqual([line.measuredSince, line.measuredSince]);
+      return line.measuredSince;
+    };
+    const past = { via: "backfill" as const, approx: true };
+    await receive(t, org, davi, { ...past, assignedAt: NOW - 20 * DAY });
+    await receive(t, org, davi, { ...past, assignedAt: NOW - DAY });
+    expect(await since()).toEqual({ assignments: "2026-11-25", metrics: null, assignmentsLive: null });
+    // De outra conta: não vale aqui.
+    const other = await seedOrg(t);
+    await receive(t, other, await addMember(t, other, "Eva", "agent"), { assignedAt: NOW - 30 * DAY });
+    // 05/12, 1h em UTC = 04/12, 22h em São Paulo. Vale a mais antiga, qualquer que seja a `via`.
+    await receive(t, org, davi, { via: "app", assignedAt: NOW - 3 * DAY });
+    await receive(t, org, davi, { via: "inbound", assignedAt: Date.UTC(2026, 11, 5, 1) });
+    expect(await since()).toEqual({ assignments: "2026-11-25", metrics: null, assignmentsLive: "2026-12-04" });
+  });
+
   test("lead arquivado antes do período e atribuído dentro dele não é recebido: linha = ficha = lista", async () => {
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
     vi.useFakeTimers({ now: NOW - DAY });
@@ -489,6 +541,13 @@ describe("mediana da equipe", () => {
     const none = { enough: false, median: null, truncated: false };
     expect((await team(t, chefe, org)).current.median).toEqual(median);
     expect(await mine(t, chefe, org)).toEqual({ enough: true, median, truncated: false });
+    // Fonte desligada: `null` só nos campos dela.
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "");
+    expect((await mine(t, chefe, org)).median).toEqual({ ...median, messages: null, won: null, replyBucket: null });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
+    expect((await mine(t, chefe, org)).median).toEqual({ ...median, received: null, firstReplyMs: null });
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
     expect(await mine(t, um, org)).toEqual(none);
     await people(t, org, [7]);
     expect((await mine(t, chefe, org)).enough).toBe(true);

@@ -5,6 +5,8 @@ import { ConvexError } from "convex/values";
 import { httpAction } from "./_generated/server";
 import { Id, type TableNames } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { teamReportErrorStatus } from "./team";
+import { TASK_REPORT_FORBIDDEN } from "./taskReports";
 import { LLMS_TXT, LLMS_FULL_TXT } from "./llmsTxt";
 import { EMBED_SCRIPT } from "./embedScript";
 import { OPENAPI_SPEC } from "./openapiSpec";
@@ -519,6 +521,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
 
   // Painel e auditoria
   "GET /api/v1/dashboard": { category: "reports", level: "view" }, // dashboard.getDashboardStats (requireAuth)
+  "GET /api/v1/reports/team": { category: "reports", level: "view" }, // team.getTeamSnapshot/getTeamPeriod (+ `teamReportAccess` do membro da chave); view=tasks* também exige `tasks: view_own`, no handler
   "GET /api/v1/audit-logs": { category: "auditLogs", level: "view" }, // auditLogs.getAuditLogs (requireAuth)
 
   // Tarefas — convex/tasks.ts + convex/taskComments.ts. P0-3 (12/2026): ler = view_own, escrever = edit_own;
@@ -3541,6 +3544,67 @@ http.route({
       return jsonResponse(stats);
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
+// ---- Números da equipe ----
+
+// As mesmas estruturas das telas de Equipe. QUEM vê é decidido em `team.readTeamReport` (`teamReportAccess`).
+http.route({
+  path: "/api/v1/reports/team",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/reports/team");
+      if (denied) return denied;
+
+      const params = new URL(request.url).searchParams;
+      const view = params.get("view") || "now";
+      const fromDay = params.get("from") ?? undefined;
+      const toDay = params.get("to") ?? undefined;
+      if (view !== "now" && view !== "period" && view !== "tasks" && view !== "tasks_period") {
+        return errorResponse("Invalid view: use now, period, tasks or tasks_period", 400);
+      }
+      const ranged = view === "period" || view === "tasks_period";
+      if (ranged && (!fromDay || !toDay)) return errorResponse(`view=${view} requires from and to (YYYY-MM-DD)`, 400);
+      if (!ranged && (fromDay !== undefined || toDay !== undefined)) return errorResponse("from and to require view=period or view=tasks_period", 400);
+      const now = Math.floor(Date.now() / 60_000) * 60_000;
+
+      // Tarefas: as estruturas dos cartões do Painel (`taskReports.readTaskReport`). Exigem também ler tarefas.
+      if (view === "tasks" || view === "tasks_period") {
+        if (params.get("memberId") !== null) return errorResponse("memberId is not supported with view=tasks or view=tasks_period", 400);
+        if (!hasPermission(apiKeyRecord.permissions, "tasks", "view_own")) return errorResponse(TASK_REPORT_FORBIDDEN, 403);
+        const tasks = await ctx.runQuery(internal.taskReports.internalGetTaskReport, {
+          organizationId: apiKeyRecord.organizationId,
+          actorMemberId: apiKeyRecord.teamMemberId,
+          keyReportsFull: hasPermission(apiKeyRecord.permissions, "reports", "full"),
+          agentActor: apiKeyRecord.agentActor,
+          view,
+          now,
+          fromDay,
+          toDay,
+        });
+        return jsonResponse(tasks);
+      }
+
+      const report = await ctx.runQuery(internal.team.internalGetTeamReport, {
+        organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+        keyReportsFull: hasPermission(apiKeyRecord.permissions, "reports", "full"),
+        agentActor: apiKeyRecord.agentActor,
+        keyReadsLeads: hasPermission(apiKeyRecord.permissions, "leads", "view_own"),
+        view,
+        now,
+        fromDay,
+        toDay,
+        memberId: params.get("memberId") ?? undefined,
+      });
+      return jsonResponse(report);
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : "Internal server error";
+      return errorResponse(raw, raw.includes(TASK_REPORT_FORBIDDEN) ? 403 : teamReportErrorStatus(raw));
     }
   }),
 });
@@ -7309,6 +7373,7 @@ http.route({ path: "/api/v1/me", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/field-definitions", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/activities", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/dashboard", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/reports/team", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/contacts/search", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/lead-sources", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/audit-logs", method: "OPTIONS", handler: optionsHandler });

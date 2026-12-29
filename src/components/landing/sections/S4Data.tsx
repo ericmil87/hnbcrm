@@ -47,13 +47,13 @@ const UNIT_BARS = defineCopy(() => [
   { name: t`Sul`, count: 35 },
 ] as const);
 
-/** Mini-painel da Central (números ilustrativos): três KPIs e conversas por unidade. */
-function CentralPanel() {
+/** Mini-painel de Relatórios (números ilustrativos): três KPIs e conversas por unidade. */
+function ReportsPanel() {
   const max = Math.max(...UNIT_BARS.map((u) => u.count));
   return (
     <div className="flex flex-col justify-center rounded-card border border-border-subtle bg-surface-raised p-3 shadow-card">
       <p className="flex items-center justify-between gap-2 text-sm font-semibold text-text-primary">
-        <Trans>Central</Trans>
+        <Trans>Relatórios</Trans>
         <span className="text-caption font-normal text-text-muted"><Trans>números ilustrativos</Trans></span>
       </p>
       <dl className="mt-3 grid grid-cols-3 gap-2">
@@ -337,9 +337,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = defineCopy(() => [
       },
       {
         today: t`O gestor não enxerga a operação.`,
-        with: t`A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas.`,
-        sceneLabel: t`Exemplo: painel Central`,
-        scene: <CentralPanel />,
+        with: t`Os Relatórios mostram a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas.`,
+        sceneLabel: t`Exemplo: tela de Relatórios`,
+        scene: <ReportsPanel />,
       },
       {
         today: t`O hóspede escreve em outro idioma.`,

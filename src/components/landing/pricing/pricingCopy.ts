@@ -55,14 +55,14 @@ export function planCardLines(plan: PlanDisplay): string[] {
     case "escala":
       return [attendances, t`${canais} canais`, t`Suporte prioritário`];
     case "empresa":
-      return [t`Central e painel por unidade`, t`Contrato, SLA e nota fiscal`, t`Gerente de conta`];
+      return [t`Relatórios com resultado por unidade`, t`Contrato, SLA e nota fiscal`, t`Gerente de conta`];
   }
 }
 
 export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe, avisos no celular, API, webhooks e MCP.`;
 
 export const compareNote = () =>
-  t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.`;
+  t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta. O painel da equipe e as páginas e cartões montados por você nos Relatórios chegam às contas aos poucos.`;
 
 export const NOT_CHARGED: readonly string[] = defineCopy(() => [
   t`**Usuários:** a equipe inteira, em qualquer plano.`,

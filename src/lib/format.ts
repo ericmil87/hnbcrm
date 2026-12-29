@@ -73,7 +73,7 @@ const MINUTE = 60_000;
 export type RelativeKind = "now" | "ago" | "date" | "empty";
 
 export interface RelativeParts {
-  /** `now` = "agora"; `ago` = "há 5 min"/"há 3h"/"há 2 dias"; `date` = data curta; `empty` = valor ausente. */
+  /** `now` = "agora"; `ago` = "há 5 min"/"há 3 h"/"há 2 dias"; `date` = data curta; `empty` = valor ausente. */
   kind: RelativeKind;
   text: string;
 }
@@ -89,7 +89,7 @@ export function formatRelativeParts(ts: Timestamp, now: number, { timeZone }: Ti
   if (minutes < 1) return { kind: "now", text: t`agora` };
   if (minutes < 60) return { kind: "ago", text: t`há ${minutes} min` };
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return { kind: "ago", text: t`há ${hours}h` };
+  if (hours < 24) return { kind: "ago", text: t`há ${hours} h` };
   const days = Math.floor(hours / 24);
   if (days < 7) return { kind: "ago", text: days > 1 ? t`há ${days} dias` : t`há ${days} dia` };
   const text = new Date(time).toLocaleDateString(formatLocale(), {
@@ -102,7 +102,7 @@ export function formatRelativeParts(ts: Timestamp, now: number, { timeZone }: Ti
 }
 
 /**
- * Tempo decorrido: "agora", "há 5 min", "há 3h", "há 2 dias"; a partir de 7
+ * Tempo decorrido: "agora", "há 5 min", "há 3 h", "há 2 dias"; a partir de 7
  * dias, a data curta ("09 de mar. de 2025"). Futuro conta como "agora".
  */
 export function formatRelative(ts: Timestamp, now: number, opts: TimeZoneOption = {}): string {
@@ -111,15 +111,15 @@ export function formatRelative(ts: Timestamp, now: number, opts: TimeZoneOption 
 
 /**
  * Prazo por dia de calendário (tarefas): "3d atrás", "Ontem", "Hoje",
- * "Amanhã", "4d" (até 7 dias) e depois "09 de mar.". Usa o fuso do navegador.
+ * "Amanhã", "4d" (até 7 dias) e depois "09 de mar.". Dia de calendário no fuso informado (padrão: o do navegador).
  */
-export function formatDueRelative(dueDate: number, now: number): string {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const dueDay = new Date(dueDate);
-  dueDay.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.round((dueDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+export function formatDueRelative(dueDate: number, now: number, { timeZone }: TimeZoneOption = {}): string {
+  // O dia de calendário como número de dias (UTC do próprio dia): a diferença não sente horário de verão.
+  const dayIndex = (value: number) => {
+    const [y, m, d] = new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).split("-").map(Number);
+    return Date.UTC(y, m - 1, d) / (1000 * 60 * 60 * 24);
+  };
+  const diffDays = dayIndex(dueDate) - dayIndex(now);
 
   const daysAgo = Math.abs(diffDays);
   if (diffDays < -1) return t`${daysAgo}d atrás`;
@@ -127,7 +127,7 @@ export function formatDueRelative(dueDate: number, now: number): string {
   if (diffDays === 0) return t`Hoje`;
   if (diffDays === 1) return t`Amanhã`;
   if (diffDays <= 7) return t`${diffDays}d`;
-  return new Date(dueDate).toLocaleDateString(formatLocale(), { day: "2-digit", month: "short" });
+  return new Date(dueDate).toLocaleDateString(formatLocale(), { day: "2-digit", month: "short", timeZone });
 }
 
 interface MoneyOptions {
@@ -195,6 +195,32 @@ export function formatDuration(seconds: number | null | undefined): string {
   const rest = min % 60;
   // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return rest ? `${h} h ${rest} min` : `${h} h`;
+}
+
+/**
+ * Espera ou tempo corrido: "45 s", "3 h 10 min"; a partir de 2 dias, "5 dias". É a base de tudo que diz "há …"
+ * sobre uma espera.
+ */
+export function formatWait(ms: number): string {
+  const days = Math.floor(ms / 86_400_000);
+  if (days >= 2) return t`${days} dias`;
+  return formatDuration(Math.max(0, ms) / 1000);
+}
+
+/** "terça-feira, 1 de dezembro"; `short` abrevia o dia da semana. */
+export function formatWeekdayDate(ts: Timestamp, { timeZone, short = false }: TimeZoneOption & { short?: boolean } = {}): string {
+  if (!isValid(ts)) return EMPTY;
+  return new Intl.DateTimeFormat(formatLocale(), { weekday: short ? "short" : "long", day: "numeric", month: "long", timeZone }).format(ts);
+}
+
+/** Dia da semana de uma chave de dia: "2026-12-01" → "terça-feira". Meio-dia UTC: nenhum fuso muda o dia. */
+export function formatWeekday(date: string, style: "short" | "long" = "long"): string {
+  return new Intl.DateTimeFormat(formatLocale(), { weekday: style, timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+}
+
+/** Número com até `digits` casas: 3,5. */
+export function formatDecimal(n: number, digits = 1): string {
+  return new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: digits }).format(n);
 }
 
 /** Chave de dia "2026-09-28" → "28/09". */

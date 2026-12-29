@@ -1,5 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { HnbCrmClient } from "../client.js";
+import { z } from "zod";
+import { HnbCrmApiError, HnbCrmClient } from "../client.js";
+import { errorResult, successResult } from "../utils.js";
 
 export function registerPipelineTools(
   server: McpServer,
@@ -67,6 +69,37 @@ export function registerPipelineTools(
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
+    }
+  );
+
+  server.tool(
+    "crm_get_team_report",
+    "Team numbers as on the app's Team screens: open leads, stalled, waiting replies, overdue tasks (view=now), or received leads, reply times, won and lost in a period (view=period, up to 92 days). Tasks: view=tasks gives open, overdue and due-today tasks per person and per AI agent plus the unassigned ones (non-managers get their own tasks; no memberId; for the overdue tasks themselves use crm_list_overdue_tasks), and view=tasks_period gives tasks created and completed per day, completed on time vs late and the median time to complete; both also need tasks: view_own. Use memberId for one person. Managers see the whole team; anyone else only their own numbers (pass your own memberId, see crm_whoami), and a key that acts as an agent (every AI member key, and human keys created as agent) needs reports: full on the key to see the team or anyone else. Times are in milliseconds. notMeasured lists the fields that were not measured: ignore their value even when it is 0 and say 'not measured', never zero. With view=period, measuring starts on measuredSince (assignments: received and conversion; assignmentsLive: time to first reply, left without reply, still waiting; metrics: messages, reply time, won, lost): before that day, or when it is null, the number is not measured, and a period that starts earlier only counts from that day on. Returns no phone, e-mail or message content, with one exception: a hand-written loss reason (loss.reasons[].text, up to 120 characters) comes in full to managers whose key also reads leads, and may contain whatever the team typed.",
+    {
+      view: z.enum(["now", "period", "tasks", "tasks_period"]).optional().describe("now (default): this moment; period: between from and to; tasks: open tasks by person right now; tasks_period: tasks created and completed between from and to"),
+      from: z.string().optional().describe("First day, YYYY-MM-DD in the organization's timezone (required with view=period and view=tasks_period)"),
+      to: z.string().optional().describe("Last day, YYYY-MM-DD, inclusive (required with view=period and view=tasks_period)"),
+      memberId: z.string().optional().describe("One person instead of the team (view=now and view=period only)"),
+    },
+    { title: "Get team report", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    async (args) => {
+      try {
+        const params: Record<string, string> = {};
+        if (args.view) params.view = args.view;
+        if (args.from) params.from = args.from;
+        if (args.to) params.to = args.to;
+        if (args.memberId) params.memberId = args.memberId;
+        return successResult(await client.get("/api/v1/reports/team", params));
+      } catch (error) {
+        const status = error instanceof HnbCrmApiError ? error.status : undefined;
+        const nextStep =
+          status === 403
+            ? "Do not retry. If you asked for the team or for someone else, ask again with your own memberId (crm_whoami). A key that acts as an agent needs reports: full to see more than that. The tasks views also need tasks: view_own on the key. Otherwise these numbers are not available to this key or organization (or a person's period other than the last 7 or 30 days needs the Reports module): ask a manager to check in the app."
+            : status === 404
+              ? "That memberId is not a person of this organization (AI agents have no sheet): take a human member from crm_list_team."
+              : undefined;
+        return errorResult(error, nextStep ? { nextStep } : undefined);
+      }
     }
   );
 }

@@ -46,6 +46,7 @@ import { ChannelTransport, channelDisplayName, configTransport } from "./lib/cha
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
 import {
   ATTENDANT_TOOLS,
+  withLossReasonKey,
   toChatTools,
   toolSpecByName,
   projectToolResult,
@@ -166,10 +167,14 @@ import {
 import { FOLLOW_UP_NOTE_MAX, sanitizeFollowUpNote } from "./lib/followUpNote";
 import {
   missingLossReasonError,
+  readModelLossReason,
   moveLeadToStageCore,
   moveThisLeadProposalError,
   sanitizeCloseReason,
 } from "./lib/leadStageMove";
+import { lostReasonLine } from "./lib/lostReasonText";
+import type { LostReasonKey } from "./lib/lostReasons";
+import { lossReasonsOffered } from "./lib/reportsAccess";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import {
   CLASSIFY_COMMIT_REFUSED_REASON,
@@ -623,6 +628,8 @@ export function describeAttendantAction(
    * ao cliente, e a data PEDIDA pode não ser a que o sistema reserva.
    */
   effectiveWhen?: string,
+  /** Etapas do funil: a chave do motivo só entra no texto se o destino for de perda, como no executor. */
+  stages: ReadonlyArray<{ name: string; isClosedLost?: boolean }> = [],
   /** O servidor já sabe que quem executa é a equipe (ex.: lead perdido), mesmo que o modelo tenha pedido "ai". */
   teamExecutes?: boolean
 ): string {
@@ -634,7 +641,10 @@ export function describeAttendantAction(
   }
   switch (name) {
     case "moveThisLead": {
-      const motivo = sanitizeCloseReason(a.reason);
+      const stageName = typeof a.stageName === "string" ? a.stageName.toLowerCase().trim() : "";
+      const toLost = stages.some((s) => s.isClosedLost === true && s.name.toLowerCase() === stageName);
+      const loss: ReturnType<typeof readModelLossReason> = toLost ? readModelLossReason(a) : { reason: sanitizeCloseReason(a.reason) };
+      const motivo = lostReasonLine(loss.key, loss.reason);
       return `Mover o lead para "${typeof a.stageName === "string" ? a.stageName : "?"}"${
         motivo ? ` — motivo: ${motivo}` : ""
       }`;
@@ -2095,6 +2105,7 @@ export const internalClaimForProcessing = internalMutation({
         conversationLang: conversation.translation?.lang ?? null,
         advanceRules: profile.pipelineConfig?.advanceRules ?? null,
         allowMoveStages: profile.pipelineConfig?.allowMoveStages !== false,
+        lossReasons: lossReasonsOffered(org!),
         captureFields: await resolveCaptureFields(
           ctx,
           item.organizationId,
@@ -2858,8 +2869,10 @@ export async function executeAttendantToolCore(
         }
         // T03: perda exige motivo (sem ele o relatório de perdas fica cego) —
         // erro INSTRUTIVO ao modelo, não exceção.
-        const reason = sanitizeCloseReason(parsed.reason);
-        if (target.isClosedLost && !reason) {
+        const { reason, key: lossReasonKey }: ReturnType<typeof readModelLossReason> = target.isClosedLost
+          ? readModelLossReason(parsed)
+          : { reason: sanitizeCloseReason(parsed.reason) };
+        if (target.isClosedLost && !reason && !lossReasonKey) {
           return { error: missingLossReasonError(target.name) };
         }
         const oldStage = stages.find((s) => s._id === lead.stageId);
@@ -2869,6 +2882,7 @@ export async function executeAttendantToolCore(
           newStageId: target._id,
           actor: { type: "ai", memberId: agent._id },
           closedReason: reason || undefined,
+          lossReasonKey,
           metadata: { via: "attendant" },
           auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (atendente IA)`,
           activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" pelo atendente IA`,
@@ -4526,6 +4540,8 @@ type RunContext = {
   conversationLang?: string | null;
   advanceRules: string | null;
   allowMoveStages: boolean;
+  /** Motivos de perda que `moveThisLead` oferece; ausente = sem a chave (`REPORTS_V2` desligada). */
+  lossReasons?: readonly LostReasonKey[];
   captureFields: CaptureFieldDef[];
   disclosure: string;
   needsDisclosure: boolean;
@@ -4725,7 +4741,7 @@ function noteStamp(at: number | undefined, timezone: string | undefined): string
 // P4: allowMoveStages:false remove moveThisLead das tools da run (subtração do
 // registry estático — nunca adição). O executor recusa por conta própria também.
 function attendantToolsFor(
-  context: Pick<RunContext, "allowMoveStages" | "followUp" | "pendingFollowUps"> & {
+  context: Pick<RunContext, "allowMoveStages" | "lossReasons" | "followUp" | "pendingFollowUps"> & {
     externalAgenda?: ExternalAgendaRunConfig | null;
     catalog?: CatalogRun;
     botGuardEnabled?: boolean;
@@ -4737,6 +4753,7 @@ function attendantToolsFor(
   let base = context.allowMoveStages
     ? ATTENDANT_TOOLS
     : ATTENDANT_TOOLS.filter((t) => t.name !== "moveThisLead");
+  base = withLossReasonKey(base, context.lossReasons);
   // Agenda externa (v0.64): a tool só existe com a agenda configurada e ligada.
   if (!context.externalAgenda) base = base.filter((t) => t.name !== "consultarAgenda");
   base = withCatalogTools(base, context.catalog);
@@ -6228,6 +6245,7 @@ export const internalProcessQueueItem = internalAction({
                   name,
                   tc.function.arguments,
                   typeof preview.quando === "string" ? preview.quando : undefined,
+                  context.stages,
                   preview.aiExecutes === false
                 ),
               });
@@ -8320,7 +8338,7 @@ export const simulateAttendant = action({
             actions.push(
               tc.function.name === "requestHandoff" && context.followUp
                 ? SIM_FOLLOW_UP_TEAM_ACTION
-                : describeAttendantAction(tc.function.name, tc.function.arguments)
+                : describeAttendantAction(tc.function.name, tc.function.arguments, undefined, context.stages)
             );
             catalog?.noteHandoff(tc.function.name, actions);
             messages.push({
@@ -8493,6 +8511,7 @@ export const internalGetSimulatorSetup = internalQuery({
       language: profile.language ?? "pt-BR",
       advanceRules: profile.pipelineConfig?.advanceRules ?? null,
       allowMoveStages: profile.pipelineConfig?.allowMoveStages !== false,
+      lossReasons: lossReasonsOffered(org),
       captureFields: await resolveCaptureFields(
         ctx,
         args.organizationId,

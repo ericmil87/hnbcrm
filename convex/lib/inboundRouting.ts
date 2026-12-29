@@ -13,7 +13,7 @@ import { buildSearchText } from "./searchText";
 import { insertContact } from "./contactEvents";
 import { leadCreationStagePatch } from "./leadStageMove";
 import { bumpLeadCreated } from "./metricsHooks";
-import { recordInitialAssignment } from "./leadAssign";
+import { initialAssignmentFields, recordInitialAssignment } from "./leadAssign";
 import { orgAiActive } from "./agentSecurity";
 import { configTransport } from "./channelTransport";
 
@@ -325,6 +325,9 @@ export async function ensureLeadForContact(
   // PR1: contato fora do comercial (Pessoal, Equipe…) ganha o lead só como
   // âncora técnica da conversa — nasce ARQUIVADO, fora do funil.
   const archivePatch = autoLeadArchivePatch(contact?.relation, now);
+  const channelFields = leadChannelInsertFields(resolvedLead, args.portfolioChannel);
+  const currency = org?.settings.currency || "USD";
+  const initial = await initialAssignmentFields(ctx, { organizationId: args.organizationId, assignedTo, stage: firstStage, now });
   const leadId = await ctx.db.insert("leads", {
     organizationId: args.organizationId,
     title,
@@ -332,9 +335,10 @@ export async function ensureLeadForContact(
     boardId: board._id,
     stageId: firstStage._id,
     assignedTo,
-    ...leadChannelInsertFields(resolvedLead, args.portfolioChannel),
+    ...initial,
+    ...channelFields,
     value: 0,
-    currency: org?.settings.currency || "USD",
+    currency,
     priority: "medium",
     temperature: "cold",
     tags: [],
@@ -347,7 +351,10 @@ export async function ensureLeadForContact(
     updatedAt: now,
   });
   await bumpLeadCreated(ctx, { organizationId: args.organizationId, at: now });
-  await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, via: "inbound", stage: firstStage, now });
+  await recordInitialAssignment(ctx, {
+    organizationId: args.organizationId, leadId, lead: { assignedTo, ...channelFields, ...archivePatch, value: 0, currency },
+    initial, via: "inbound", stage: firstStage, now,
+  });
 
   await ctx.db.insert("activities", {
     organizationId: args.organizationId,

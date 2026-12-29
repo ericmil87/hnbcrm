@@ -35,6 +35,17 @@ export function countingCtx<C extends { db: any }>(ctx: C, stats: ReadStats): C 
       get(target, prop, receiver) {
         const value = Reflect.get(target, prop, receiver);
         if (typeof value !== "function") return value;
+        // `for await`: conta só o que foi consumido.
+        if (prop === Symbol.asyncIterator) {
+          return async function* () {
+            stats.calls++;
+            for await (const doc of target) {
+              stats.docs++;
+              stats.docsByTable[table] = (stats.docsByTable[table] ?? 0) + 1;
+              yield doc;
+            }
+          };
+        }
         if (CHAIN.has(prop as string)) return (...a: any[]) => wrapQuery(value.apply(target, a), table);
         if (prop === "first" || prop === "unique") {
           return async (...a: any[]) => {

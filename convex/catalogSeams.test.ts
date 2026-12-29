@@ -199,6 +199,11 @@ const SEAMS: Record<string, Seam> = {
     only: ["src/components/catalog/orders/CatalogSalesShortcut"],
     lazy: true,
   },
+  "src/components/cards/registry.ts": {
+    why: "cartão de vendas do catálogo no Painel novo (o registro exige o módulo e a extensão Loja)",
+    only: ["src/components/catalog/orders/CatalogSalesCard"],
+    lazy: true,
+  },
   "src/components/contacts/detail/ContactDetailPanel.tsx": {
     why: "pedidos do cliente na ficha do contato",
     only: ["src/components/catalog/orders/CustomerOrdersBlock"],

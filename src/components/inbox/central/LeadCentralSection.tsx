@@ -2,6 +2,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { useHospitalityInbox } from "@/hooks/useHospitalityInbox";
 import { ColorChip } from "./CentralChips";
 import {
   attributionSourceMeta,
@@ -39,6 +40,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionProps) {
   const { modules, anyEnabled } = useOrgModules(organizationId);
   const units = useQuery(api.units.listUnits, modules.units && lead.unitId ? { organizationId } : "skip");
+  const hospitality = useHospitalityInbox(organizationId, modules);
   if (!anyEnabled) return null;
 
   const unit = lead.unitId ? units?.find((u) => u._id === lead.unitId) : undefined;
@@ -46,17 +48,21 @@ export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionP
   const attribution = modules.attribution ? lead.attribution : undefined;
   const stay = formatStayRange(lead.customFields?.checkin, lead.customFields?.checkout);
   const guests = lead.customFields?.hospedes;
+  const unitChip = modules.units && unit;
+  if (!hospitality && !unitChip && !attribution) return null;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1.5">
-        {modules.units && unit && (
+        {unitChip && (
           <ColorChip name={unit.name} color={unit.color} title={t`Unidade: ${unitName}`} className="max-w-[14rem]" />
         )}
-        <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-px text-caption font-medium text-text-secondary">
-          {contactKindLabel(lead.contactKind)}
-        </span>
-        {stay && (
+        {hospitality && (
+          <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-px text-caption font-medium text-text-secondary">
+            {contactKindLabel(lead.contactKind)}
+          </span>
+        )}
+        {hospitality && stay && (
           <span className="inline-flex items-center rounded-full bg-semantic-success/10 px-2 py-px text-caption font-medium text-semantic-success tabular-nums">
             {typeof guests === "number" || typeof guests === "string" ? (
               <Trans>Estadia {stay} · {guests} hósp.</Trans>
