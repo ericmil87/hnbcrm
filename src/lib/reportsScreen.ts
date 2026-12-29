@@ -1,0 +1,142 @@
+/** Decisões puras da tela de Relatórios: qual tela abrir, que cartões cabem na conta e o nome das páginas. */
+import { t } from "@lingui/core/macro";
+import { ConvexError } from "convex/values";
+import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
+import type { OrgModules } from "@/hooks/useOrgModules";
+import {
+  isWidgetId,
+  REPORT_PAGE_KEYS,
+  WIDGET_CATALOG,
+  widgetNeedsTeamAccess,
+  type CardConfig,
+  type CardSize,
+  type ReportPageKey,
+  type WidgetId,
+} from "../../convex/lib/widgetCatalog";
+
+/** `current` = a tela de antes, exatamente como é. */
+export type ReportsScreen = "current" | "new" | "invite" | "plan" | "forbidden" | "unavailable";
+
+/** Ponto único da decisão. Carregando (`undefined`), erro (`null`) e interruptor desligado ficam na tela de antes. */
+export function reportsScreen(access: ReportsAccessResult | null | undefined): ReportsScreen {
+  if (!access?.enabled) return "current";
+  if (access.access === "none") return "forbidden";
+  switch (access.reports) {
+    case "on":
+      return "new";
+    case "can_enable":
+      return "invite";
+    case "needs_plan":
+      return "plan";
+    default:
+      return "unavailable";
+  }
+}
+
+// eslint-disable-next-line lingui/no-unlocalized-strings -- comparadas com o erro do servidor, nunca exibidas
+const FORBIDDEN = ["Permissão insuficiente", "Você não tem acesso aos relatórios.", "Só a gestão pode ver a equipe.", "Você só pode ver a sua própria ficha."];
+
+/** O servidor recusou por permissão? Em produção só `ConvexError` chega com a frase; `Error` comum vem sem ela. */
+export function isPermissionError(error: unknown): boolean {
+  if (error instanceof ConvexError) return FORBIDDEN.includes(error.data as string);
+  return error instanceof Error && FORBIDDEN.some((text) => error.message.includes(text));
+}
+
+/** Item de menu: com o interruptor desligado vale o módulo, como antes; ligado, vale o que o servidor disse. */
+export function reportsNavVisible(access: ReportsAccessResult | null | undefined, moduleOn: boolean): boolean {
+  if (!access?.enabled) return moduleOn;
+  return access.reports !== "hidden";
+}
+
+// ── Cartões que cabem na conta ──────────────────────────────────────────────
+
+/** O que a conta tem, para o `requires` do catálogo. */
+export interface AccountFacts {
+  modules: Pick<OrgModules, "units" | "departments" | "attribution" | "scheduling">;
+  ai: boolean;
+  members: number;
+  sources: number;
+  numbers: number;
+  /** Há campo de seleção no lead. */
+  selectField: boolean;
+}
+
+/**
+ * O cartão faz sentido nesta conta? `needsValue` e `adSpend` não escondem: dependem do período, e o
+ * cartão vira convite para anotar.
+ */
+export function meetsRequirements(widgetId: WidgetId, facts: AccountFacts): boolean {
+  const needs = WIDGET_CATALOG[widgetId].requires;
+  if (!needs) return true;
+  if (needs.goal) return false;
+  if (needs.module && !facts.modules[needs.module]) return false;
+  if (needs.ai && !facts.ai) return false;
+  if (needs.minMembers && facts.members < needs.minMembers) return false;
+  // Com Origem e investimento ligado, a origem vem da atribuição, não do cadastro de origens.
+  if (needs.minSources && facts.sources < needs.minSources && !facts.modules.attribution) return false;
+  if (needs.minNumbers && facts.numbers < needs.minNumbers) return false;
+  if (needs.customField && !facts.selectField) return false;
+  return true;
+}
+
+export interface LayoutPageItem {
+  key?: string;
+  widgetId: string;
+  size: CardSize;
+  hidden?: boolean;
+  config?: unknown;
+}
+
+/** Os itens que vão mesmo para a tela, na ordem do layout. `has` diz se esta versão tem o cartão. */
+export function shownItems<T extends LayoutPageItem>(
+  items: readonly T[],
+  facts: AccountFacts,
+  { canSeeTeam, has }: { canSeeTeam: boolean; has: (widgetId: string) => boolean }
+): T[] {
+  return items.filter((item) => {
+    if (item.hidden || !isWidgetId(item.widgetId) || !has(item.widgetId)) return false;
+    if (!canSeeTeam && widgetNeedsTeamAccess(item.widgetId, item.config as CardConfig | undefined)) return false;
+    return meetsRequirements(item.widgetId, facts);
+  });
+}
+
+// ── Páginas ─────────────────────────────────────────────────────────────────
+
+/** Endereço da visão geral na URL (o servidor a devolve sem `pageKey`). */
+export const OVERVIEW_PAGE = "overview";
+
+export interface LayoutPage {
+  pageKey?: string;
+  kind: "builtin" | "org" | "member";
+  title?: string;
+}
+
+export const pageId = (page: Pick<LayoutPage, "pageKey">): string => page.pageKey ?? OVERVIEW_PAGE;
+
+export function pageTitle(page: LayoutPage): string {
+  if (page.title) return page.title;
+  const key = pageId(page);
+  const titles: Record<ReportPageKey, string> = {
+    overview: t`Visão geral`,
+    team: t`Equipe`,
+    service: t`Atendimento`,
+    sources: t`Origem e anúncios`,
+    units: t`Unidades`,
+  };
+  return (REPORT_PAGE_KEYS as readonly string[]).includes(key) ? titles[key as ReportPageKey] : t`Página sem nome`;
+}
+
+/** Abas da tela de antes (`?aba=`): link salvo continua abrindo o lugar certo. */
+const OLD_TABS: Record<string, ReportPageKey> = {
+  geral: "overview",
+  hoteis: "units",
+  marketing: "sources",
+  atendimento: "service",
+};
+
+/** A página pedida na URL; `null` = nenhuma, ou a de antes que virou a visão geral. */
+export function requestedPage(params: URLSearchParams): string | null {
+  const page = params.get("pagina");
+  if (page) return page;
+  return OLD_TABS[params.get("aba") ?? ""] ?? null;
+}

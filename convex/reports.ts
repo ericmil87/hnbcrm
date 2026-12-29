@@ -7,40 +7,45 @@
  * `convex/metrics.ts`. Não assine: leem os leads do período. Leia ao abrir e no Atualizar.
  *
  * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB), com lead e número de 2 KiB SUPOSTOS:
- *  - divisão: 3.001 leads (5,9 MiB) + membros e números 402 (0,6) + origens 201 = ~3.600 docs, ~6,6 MiB;
- *    acima de ~2,4 KiB por lead passa da metade, e de ~5 KiB o Convex recusa: meça com
+ *  - divisão: 3.001 leads (5,9 MiB) + membros e números 402 (0,6) + origens 201 + contatos fora do comercial 1.001 (1,0,
+ *    a 1 KiB) = ~4.600 docs, ~7,6 MiB; acima de ~2,1 KiB por lead passa da metade, e de ~5 KiB o Convex recusa: meça com
  *    `opsTeam:internalMeasureLeadSize` (`scope: "all"`) e baixe `SPLIT_LEADS_CAP`;
- *  - divisão por `metricsDaily`: até 3.001 linhas (~1 MiB);
- *  - desfecho: 2.001 leads (3,9 MiB); com `compare`, 2 × 1.501 (5,9 MiB).
+ *  - divisão por `metricsDaily`: até 3.001 linhas (~1 MiB) + 17 de `readMeasuredSince`;
+ *  - desfecho: 2.001 leads (3,9 MiB); com `compare`, 2 × 1.501 (5,9 MiB); mais os mesmos 1.001 contatos.
+ * Só conta contato comercial (`isBusinessLead`, a regra da Central): fora hóspede, fornecedor, agência e lead de contato "não
+ * é cliente". Mais de `OFF_BUSINESS_CONTACTS_CAP` contatos desses acende `truncated`.
  * Corte: ficam os leads mais recentes do período e `truncated` avisa. Nas medidas de leads CRIADOS os importados nem são
  * lidos. Nas de leads FECHADOS (vendas, valor, perdidos) o importado direto numa etapa final sai DEPOIS da leitura e
  * gasta o teto, como o arquivado sem fechamento em todas.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
+import { isBusinessLead } from "./lib/contactRelation";
 import { countsForMetric, isLeadMetric, matchesFilters, readsCreated, splitLeads, splitRollup, type RollupMetric, type SplitGroup } from "./lib/leadSplit";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import type { MetricKey } from "./lib/metricsCatalog";
 import { safeMetricsTimezone, utcDaysForLocalRange } from "./lib/metricsRead";
-import { metricsRollupEnabled, readMetricRows } from "./lib/metricsRollup";
+import { metricsRollupEnabled, readMeasuredSince, readMetricRows } from "./lib/metricsRollup";
 import { assertReportsModule, reportsV2Enabled, resolveReportsAccess } from "./lib/reportsAccess";
 import { MEMBER_REPORT_FORBIDDEN, assertCanSeeMember, teamReportAccess, type TeamReportAccess } from "./lib/teamCredit";
 import { countsInReports, leadState, previousPeriod, resolvePeriod } from "./lib/teamPeriod";
 import { currencyTotalValidator, replyBucketValidator } from "./lib/teamPeriodReturns";
 import { SNAPSHOT_NOW_INVALID, isValidSnapshotNow } from "./lib/teamSnapshot";
-import { cut, loadPeople } from "./lib/teamSnapshotDb";
+import { cut, loadOffBusinessIds, loadPeople } from "./lib/teamSnapshotDb";
 import { CUSTOM_CARD_ID, cardViews, isValidCardConfig, widgetNeedsTeamAccess } from "./lib/widgetCatalog";
 
 export const REPORTS_DISABLED = "Os relatórios ainda não estão ligados nesta conta.";
 export const REPORTS_FORBIDDEN = "Você não tem acesso aos relatórios.";
+export const AS_OF_INVALID = "Instante de comparação inválido.";
 export const SPLIT_LEADS_CAP = 3000;
 export const OUTCOME_LEADS_CAP = 2000;
 /** Por período, com `compare` (os dois na mesma execução). */
 export const OUTCOME_COMPARE_LEADS_CAP = 1500;
 const SPLIT_ROLLUP_ROWS = 3000;
 export const SOURCES_CAP = 200;
+export const OFF_BUSINESS_CONTACTS_CAP = 1000;
 
 export const getAccess = query({
   args: { organizationId: v.id("organizations") },
@@ -153,6 +158,13 @@ export const leadSplitReturns = v.union(
     medianBucket: v.union(replyBucketValidator, v.null()),
     /** `false` = a coleta de mensagens e repasses está desligada para a conta: mostre "não medido", não 0. */
     measured: v.boolean(),
+    /**
+     * Só nas medidas que dependem de coleta (tempo de resposta, mensagens, pedidos da IA): dia LOCAL desde o qual a conta as
+     * mede. `null` = coleta desligada ou sem dado ainda. Período que começa antes dele não tem zero, tem falta de medida.
+     */
+    measuredSince: v.optional(v.union(v.string(), v.null())),
+    /** Só nas mesmas medidas e com `asOf`: `true` = o número tem dias inteiros e vai além de `asOf`. */
+    wholeDays: v.optional(v.boolean()),
     truncated: v.boolean(),
   }),
 );
@@ -191,11 +203,20 @@ export const getLeadSplit = query({
     /** O próprio, ou qualquer pessoa da conta para quem vê a equipe. */
     memberId: v.optional(v.id("teamMembers")),
     sourceId: v.optional(v.id("leadSources")),
+    /**
+     * "No mesmo ponto", em ms: contatos novos = criados até ali; conversão = criados até ali, e ganho só se fechou até ali;
+     * vendas, valor e perdidos = fechados até ali. Os grupos por dia continuam no período inteiro, zerados depois dele. Nas
+     * medidas de coleta não corta nada: veja `wholeDays`.
+     */
+    asOf: v.optional(v.number()),
   },
   returns: leadSplitReturns,
-  handler: async (ctx, args) => {
+  // Tipo declarado: sem ele, os campos opcionais só existiriam num dos ramos e a tela não os enxergaria.
+  handler: async (ctx, args): Promise<Infer<typeof leadSplitReturns>> => {
     const { organizationId, metric, splitBy, fieldKey, boardId, memberId, sourceId } = args;
     const { me, access } = await enterReports(ctx, args);
+    if (args.asOf !== undefined && !Number.isFinite(args.asOf)) throw new ConvexError(AS_OF_INVALID);
+    const asOf = args.asOf ?? null;
     const config = { metric, splitBy, period: "page", view: cardViews(metric, splitBy)[0], ...(fieldKey === undefined ? {} : { fieldKey }) };
     if (!isValidCardConfig(config)) throw new ConvexError("Combinação de medida e divisão inválida.");
     if (widgetNeedsTeamAccess(CUSTOM_CARD_ID, config) && access !== "team") throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
@@ -208,13 +229,11 @@ export const getLeadSplit = query({
     if (!isLeadMetric(metric)) {
       if (boardId || memberId || sourceId) throw new ConvexError("Filtro ainda não disponível para esta medida.");
       const days = utcDaysForLocalRange(range.fromDay, range.toDay, timeZone);
-      const read = await readMetricRows(ctx, {
-        organizationId,
-        metric: ROLLUP_SOURCE[metric],
-        fromDay: days[0],
-        toDay: days[days.length - 1],
-        limit: SPLIT_ROLLUP_ROWS + 1,
-      });
+      const source = ROLLUP_SOURCE[metric];
+      const [read, measuredSince] = await Promise.all([
+        readMetricRows(ctx, { organizationId, metric: source, fromDay: days[0], toDay: days[days.length - 1], limit: SPLIT_ROLLUP_ROWS + 1 }),
+        readMeasuredSince(ctx, { organizationId, metrics: [source], timeZone }),
+      ]);
       const rows = cut(read, SPLIT_ROLLUP_ROWS);
       const split = splitRollup(rows.rows, { metric, splitBy, range, timeZone });
       return {
@@ -223,6 +242,8 @@ export const getLeadSplit = query({
         groups: split.groups.map(toGroup),
         medianBucket: split.medianBucket,
         measured: metricsRollupEnabled(organizationId),
+        measuredSince,
+        ...(asOf === null ? {} : { wholeDays: range.end > asOf + 1 }),
         truncated: rows.truncated,
       };
     }
@@ -234,13 +255,15 @@ export const getLeadSplit = query({
     }
     const field = splitBy === "custom_field" && fieldKey ? await loadSelectField(ctx, organizationId, fieldKey) : null;
 
-    const [leads, people, sources] = await Promise.all([
+    const { start } = range;
+    const end = asOf === null ? range.end : Math.max(start, Math.min(range.end, asOf + 1));
+    const [leads, people, sources, offBusiness] = await Promise.all([
       readsCreated(metric)
-        ? loadCreated(ctx, organizationId, range, SPLIT_LEADS_CAP)
+        ? loadCreated(ctx, organizationId, { start, end }, SPLIT_LEADS_CAP)
         : ctx.db
             .query("leads")
             .withIndex("by_organization_and_closed", (q) =>
-              q.eq("organizationId", organizationId).gte("closedAt", range.start).lt("closedAt", range.end),
+              q.eq("organizationId", organizationId).gte("closedAt", start).lt("closedAt", end),
             )
             .order("desc")
             .take(SPLIT_LEADS_CAP + 1)
@@ -255,13 +278,16 @@ export const getLeadSplit = query({
             .take(SOURCES_CAP + 1)
             .then((rows) => cut(rows, SOURCES_CAP))
         : { rows: [], truncated: false },
+      loadOffBusinessIds(ctx, organizationId, OFF_BUSINESS_CONTACTS_CAP),
     ]);
+    const counted = { asOf, offBusiness: offBusiness.ids };
     const split = splitLeads(
-      leads.rows.filter((lead) => countsForMetric(lead, metric) && matchesFilters(lead, { boardId, sourceId, memberId }, people)),
+      leads.rows.filter((lead) => countsForMetric(lead, metric, counted) && matchesFilters(lead, { boardId, sourceId, memberId }, people)),
       {
         metric,
         splitBy,
         range,
+        asOf,
         timeZone,
         members: people.members,
         channelOwners: people.channelOwners,
@@ -275,7 +301,7 @@ export const getLeadSplit = query({
       groups: split.groups.map(toGroup),
       medianBucket: null,
       measured: true,
-      truncated: leads.truncated || people.truncated || sources.truncated,
+      truncated: leads.truncated || people.truncated || sources.truncated || offBusiness.truncated,
     };
   },
 });
@@ -301,7 +327,7 @@ export const leadOutcomeReturns = v.union(
   }),
 );
 
-/** De cada lead CRIADO no período (sem os importados), o que aconteceu. `null` = membro restrito pela carteira. */
+/** De cada lead CRIADO no período (sem os importados e sem contato não comercial), o que aconteceu. `null` = membro restrito pela carteira. */
 export const getLeadOutcome = query({
   args: { ...PERIOD_ARGS, boardId: v.optional(v.id("boards")), compare: v.optional(v.boolean()) },
   returns: leadOutcomeReturns,
@@ -313,15 +339,17 @@ export const getLeadOutcome = query({
     await assertBoard(ctx, organizationId, boardId);
 
     const cap = args.compare ? OUTCOME_COMPARE_LEADS_CAP : OUTCOME_LEADS_CAP;
+    const offBusiness = await loadOffBusinessIds(ctx, organizationId, OFF_BUSINESS_CONTACTS_CAP);
     const outcome = async (period: { fromDay: string; toDay: string; start: number; end: number }, asOf: number | null) => {
       const { rows, truncated } = await loadCreated(ctx, organizationId, period, cap);
       const count = { won: 0, lost: 0, open: 0 };
       for (const lead of rows) {
         if ((boardId && lead.boardId !== boardId) || lead.importedAt !== undefined || !countsInReports(lead, asOf)) continue;
+        if (!isBusinessLead(lead, offBusiness.ids)) continue;
         count[leadState(lead, asOf)]++;
       }
       const { won, lost, open } = count;
-      return { fromDay: period.fromDay, toDay: period.toDay, total: won + lost + open, won, lost, open, truncated };
+      return { fromDay: period.fromDay, toDay: period.toDay, total: won + lost + open, won, lost, open, truncated: truncated || offBusiness.truncated };
     };
     const previous = args.compare ? previousPeriod(range, args.now, timeZone) : null;
     const [current, before] = await Promise.all([

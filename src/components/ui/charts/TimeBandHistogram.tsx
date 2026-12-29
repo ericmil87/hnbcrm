@@ -34,10 +34,10 @@ export function TimeBandHistogram({ bands, ariaLabel, formatValue = formatCount,
     <ul aria-label={ariaLabel}>
       {bands.map((band, i) => (
         <li key={band.key} className="grid min-h-8 grid-cols-[minmax(96px,40%)_1fr_auto] items-center gap-2 text-sm">
-          <span className="min-w-0 text-text-secondary">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-text-secondary">
             <span className="tabular-nums">{band.label}</span>
             {i === median && (
-              <span className="ml-1.5 inline-block rounded-full border border-border-strong px-1.5 text-micro font-semibold text-text-primary">
+              <span className="inline-block rounded-full border border-border-strong px-1.5 text-micro font-semibold text-text-primary">
                 <Trans>mediana</Trans>
               </span>
             )}

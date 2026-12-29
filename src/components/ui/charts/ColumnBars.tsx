@@ -1,11 +1,13 @@
 import { t } from "@lingui/core/macro";
+import { EMPTY } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TONE_CLASS } from "./colors";
 
 export interface ColumnItem {
   key: string;
   label: string;
-  value: number;
+  /** `null` = não medido: a coluna fica com "—", nunca com 0. */
+  value: number | null;
   /** A coluna em destaque usa a cor da marca; havendo destaque, as demais ficam em cinza. */
   highlight?: boolean;
 }
@@ -21,7 +23,7 @@ export interface ColumnBarsProps {
 
 /** Barras verticais por categoria (ex.: recebidos por semana). Para série diária, use `TimeSeriesChart`. */
 export function ColumnBars({ items, formatValue, ariaLabel, height = 96, emptyText }: ColumnBarsProps) {
-  const max = Math.max(0, ...items.map((i) => i.value));
+  const max = Math.max(0, ...items.map((i) => i.value ?? 0));
   if (items.length === 0 || max === 0) {
     return <p className="py-4 text-sm text-text-muted">{emptyText ?? t`Sem dados no período.`}</p>;
   }
@@ -35,13 +37,13 @@ export function ColumnBars({ items, formatValue, ariaLabel, height = 96, emptyTe
           {items.map((item) => (
             <div key={item.key} className="flex min-w-0 flex-1 flex-col items-center justify-end">
               {items.length <= 12 && (
-                <span className="text-micro font-semibold text-text-primary tabular-nums">{formatValue(item.value)}</span>
+                <span className="text-micro font-semibold text-text-primary tabular-nums">{item.value === null ? EMPTY : formatValue(item.value)}</span>
               )}
               <div className="flex w-full max-w-8 items-end" style={{ height }}>
                 <div
                   data-part="column"
                   className={cn("w-full rounded-t", TONE_CLASS[!hasHighlight || item.highlight ? "primary" : "muted"])}
-                  style={{ height: `${item.value > 0 ? Math.max(2, (item.value / max) * 100) : 0}%` }}
+                  style={{ height: `${item.value ? Math.max(2, (item.value / max) * 100) : 0}%` }}
                 />
               </div>
             </div>
@@ -58,7 +60,7 @@ export function ColumnBars({ items, formatValue, ariaLabel, height = 96, emptyTe
       <ul className="sr-only">
         {items.map((item) => (
           <li key={item.key}>
-            {item.label}: {formatValue(item.value)}
+            {item.label}: {item.value === null ? t`não medido` : formatValue(item.value)}
           </li>
         ))}
       </ul>

@@ -15,6 +15,7 @@
 import type { PermissionCategory } from "./permissions";
 import { SCHED_ATTENDANT_TOOLS } from "./schedAttendantTools";
 import { SCHED_COPILOT_READ_TOOLS, SCHED_COPILOT_WRITE_TOOLS } from "./schedCopilotTools";
+import { TEAM_REPORT_TOOL_SPEC } from "./teamCopilotTool";
 
 export interface AgentToolSpec {
   name: string;
@@ -552,6 +553,8 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
     effect: "read",
     resultFields: ["stats"],
   },
+  // Só entra no turno com `REPORTS_V2` ligada (`teamReportOffered`).
+  TEAM_REPORT_TOOL_SPEC,
   {
     name: "listTeamMembers",
     description: "Lista os membros da equipe (nome, papel, status) — sem dados sensíveis.",

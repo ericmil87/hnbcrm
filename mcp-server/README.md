@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **126 tools across 16 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals, notification preferences and the product/service catalog via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **127 tools across 16 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals, notification preferences and the product/service catalog via AI agents.
 
 ## Before you connect an agent
 
@@ -70,6 +70,10 @@ mcp-publisher publish           # run from mcp-server/
 ```
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
+
+## Unreleased (127 tools)
+
+Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
 ## Release 0.10.3 (126 tools)
 
@@ -325,7 +329,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_accept_handoff` | Accept a pending handoff (a person; an AI member only one addressed to it) |
 | `crm_reject_handoff` | Reject a pending handoff with optional feedback (same rule as accept) |
 
-### Pipeline & Analytics (4 tools)
+### Pipeline & Analytics (6 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -333,6 +337,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
+| `crm_get_team_report` | Team numbers, now or for a period, with the access rules of the Team screens |
 | `crm_list_field_definitions` | List the organization's custom fields (keys, types, options) |
 
 ### Activities (2 tools)

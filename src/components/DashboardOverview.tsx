@@ -18,6 +18,7 @@ import { TAB_ROUTES } from "@/lib/routes";
 import { homeWithoutDashboard } from "@/lib/nav";
 import { canSeeDashboard } from "../../convex/lib/permissions";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
+import { AiActivationBanner, useShowAiActivation } from "@/components/onboarding/AiActivationBanner";
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -38,7 +39,6 @@ import {
   Users,
   Kanban,
   MessageSquare,
-  Sparkles,
   ChevronRight,
   BarChart3,
   RefreshCw,
@@ -95,7 +95,7 @@ function DashboardContent() {
   const { can } = usePermissions(organizationId);
   const canConfigure = can("settings", "manage");
   // Banner discreto de ativação da IA — só aparece quando a IA ainda não está ativa.
-  const aiStatus = useQuery(api.aiSettings.getAiStatus, canConfigure ? { organizationId } : "skip");
+  const showAiActivation = useShowAiActivation(organizationId, canConfigure);
   // "Requer atenção": mesma regra e mesma assinatura do contador do menu (o cliente deduplica).
   const canSeeAttention = can("inbox", "view_own");
   const pendingAttention = useQuery(api.handoffs.getPendingHandoffCount, canSeeAttention ? { organizationId } : "skip");
@@ -125,7 +125,7 @@ function DashboardContent() {
       />
 
       {/* Banner discreto — ativação da IA (só quando ainda não está ativa) */}
-      {canConfigure && aiStatus?.active === false && (
+      {showAiActivation && (
         <AiActivationBanner onClick={() => onTabChange("settings")} />
       )}
 
@@ -520,22 +520,6 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
         })}
       </div>
     </Card>
-  );
-}
-
-function AiActivationBanner({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full min-h-11 flex items-center gap-3 rounded-card border border-brand-500/30 bg-brand-500/5 px-4 py-3 text-left hover:bg-brand-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
-    >
-      <Sparkles size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-      <span className="flex-1 min-w-0 text-sm text-text-primary">
-        <Trans>Ative o atendente IA — responda clientes no WhatsApp com revisão humana</Trans>
-      </span>
-      <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
-    </button>
   );
 }
 

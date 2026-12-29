@@ -2389,6 +2389,98 @@ const OPENAPI_BASE = `{
         }
       }
     },
+    "/api/v1/reports/team": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "Obter os números da equipe",
+        "description": "Os mesmos números das telas de Equipe. view=now (padrão): a foto de agora. view=period: um período de até 92 dias locais da conta (from e to). Com memberId, a ficha de uma pessoa em vez da equipe. O acesso é o do membro dono da chave: gestão (admin ou gerente com reports: view) vê a equipe e qualquer ficha; os demais só a própria (informe o próprio memberId; GET /api/v1/me diz qual é); chave de membro de IA só com reports: full. A ficha num período fora de 7 ou 30 dias até hoje exige o módulo Relatórios. Não traz telefone, e-mail nem conteúdo de mensagem, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão, quando a chave também lê leads (leads: view_own ou mais), e pode conter o que a equipe digitou; sem isso ele soma em loss.others. Requer permissão reports: view na chave de API.",
+        "operationId": "getTeamReport",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "now",
+                "period"
+              ],
+              "default": "now"
+            },
+            "description": "Foto de agora ou período"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "AAAA-MM-DD, dia local da conta, inclusive. Obrigatório com view=period; recusado com view=now"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "AAAA-MM-DD, inclusive. Obrigatório com view=period; no máximo 92 dias"
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Uma pessoa em vez da equipe"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "view=now sem memberId: access, now, activePeople, rows, totals, needsYou, median, stages, truncated. view=now com memberId: access, now, isSelf, member, median, stages, truncated. view=period: access, now, current (rows e totals, ou member, weeks e loss), previous (sempre null), measuredSince. Tempos em milissegundos; valores por moeda. waitingMeasured e noFirstReplyMeasured false = não medido (não é zero)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access": {
+                      "type": "string",
+                      "enum": [
+                        "team",
+                        "self"
+                      ]
+                    },
+                    "now": {
+                      "type": "number",
+                      "description": "Instante de referência (ms, minuto cheio, relógio do servidor)"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "memberId não é de uma pessoa desta organização (um agente de IA não tem ficha)"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/lead-sources": {
       "get": {
         "tags": ["Fontes"],

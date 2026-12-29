@@ -273,6 +273,73 @@ describe("leitura compartilhada", () => {
     await comeBack();
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  it("everyMs relê só com a aba do navegador visível e para quando o cartão sai", async () => {
+    vi.useFakeTimers();
+    const query = vi.fn().mockResolvedValue(1);
+    function Live() {
+      return <p>{useCardQuery(ref, { organizationId: "org", now: 0 }, { everyMs: 60_000 }).status}</p>;
+    }
+    const { unmount } = renderWithRouter(
+      <CardDataProvider client={{ query } as unknown as CardQueryClient}>
+        <Live />
+      </CardDataProvider>
+    );
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await pass(0);
+    expect(query).toHaveBeenCalledTimes(1);
+    await pass(60_000);
+    expect(query).toHaveBeenCalledTimes(2);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await pass(180_000);
+    expect(query).toHaveBeenCalledTimes(2);
+    visibility.mockRestore();
+    unmount();
+    await pass(180_000);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("releitura de fundo que falha", () => {
+  const ref = makeFunctionReference<"query", { organizationId: string }, number>("metrics:getToday");
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("mantém o número anterior e volta a ler depois; o erro da primeira leitura continua erro", async () => {
+    vi.useFakeTimers();
+    const query = vi.fn().mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x")).mockResolvedValue(4);
+    function Live() {
+      const { status, data } = useCardQuery(ref, { organizationId: "org" }, { everyMs: 60_000 });
+      return (
+        <p>
+          {status} {data}
+        </p>
+      );
+    }
+    const show = () =>
+      renderWithRouter(
+        <CardDataProvider client={{ query } as unknown as CardQueryClient}>
+          <Live />
+        </CardDataProvider>
+      );
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const view = show();
+    await pass(0);
+    expect(screen.getByText("ready 1")).toBeInTheDocument();
+    for (const calls of [2, 3]) {
+      await pass(60_000);
+      expect(query).toHaveBeenCalledTimes(calls);
+      expect(screen.getByText("ready 1")).toBeInTheDocument();
+    }
+    await pass(60_000);
+    expect(screen.getByText("ready 4")).toBeInTheDocument();
+    view.unmount();
+    query.mockReset().mockRejectedValue(new Error("x"));
+    show();
+    await pass(60_000);
+    expect(screen.getByText("error")).toBeInTheDocument();
+  });
 });
 
 describe("textos dos cartões", () => {

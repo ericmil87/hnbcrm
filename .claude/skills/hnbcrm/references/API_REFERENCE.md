@@ -83,6 +83,7 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `GET /api/v1/activities` | `leads: view_own` | sim |
 | `POST /api/v1/activities` | `leads: view_own` | sim |
 | `GET /api/v1/dashboard` | `reports: view` | sim |
+| `GET /api/v1/reports/team` | `reports: view` + acesso do membro (`teamReportAccess`) | sim |
 | `GET /api/v1/audit-logs` | `auditLogs: view` | **não** |
 | `GET /api/v1/tasks` | `tasks: view_own` | sim |
 | `GET /api/v1/tasks/get` | `tasks: view_own` | sim |
@@ -703,6 +704,16 @@ Get pipeline analytics and summary statistics.
 **REST:** `GET /api/v1/dashboard`
 
 **Response:** `{ totalLeads, leadsByStage, leadsBySource, recentActivity, teamPerformance, ... }`
+
+---
+
+### crm_get_team_report
+
+Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem (exceção: motivo de perda escrito à mão, até 120 caracteres, para a gestão com leitura de leads). Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave de membro de IA exige `reports: full`.
+
+**MCP Parameters:** `view` (`now` padrão | `period`), `from`/`to` (AAAA-MM-DD, obrigatórios em `period`, até 92 dias), `memberId` (opcional)
+
+**REST:** `GET /api/v1/reports/team`
 
 ---
 

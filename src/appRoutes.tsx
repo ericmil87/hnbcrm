@@ -102,7 +102,7 @@ export const ROUTES: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="painel" replace /> },
           { path: "abrir", ...appPage(() => import("./components/layout/OpenLinkPage").then(m => ({ default: m.OpenLinkPage }))) },
-          { path: "painel", ...appPage(() => import("./components/DashboardOverview").then(m => ({ default: m.DashboardOverview }))) },
+          { path: "painel", ...appPage(() => import("./components/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage }))) },
           { path: "pipeline", ...appPage(() => import("./components/KanbanBoard").then(m => ({ default: m.KanbanBoard }))) },
           { path: "contatos", ...appPage(() => import("./components/ContactsPage").then(m => ({ default: m.ContactsPage }))) },
           // PR6: importar contatos do celular (.vcf) — recurso avançado, fora do onboarding.
@@ -112,6 +112,10 @@ export const ROUTES: RouteObject[] = [
           { path: "calendario", ...appPage(() => import("./components/agenda/AgendaEntry").then(m => ({ default: m.AgendaEntry }))) },
           { path: "repasses", ...appPage(() => import("./components/HandoffQueue").then(m => ({ default: m.HandoffQueue }))) },
           { path: "equipe", ...appPage(() => import("./components/TeamPage").then(m => ({ default: m.TeamPage }))) },
+          // Equipe e ficha (env REPORTS_V2): com ela desligada, as três voltam ao Painel (TeamReportRoute).
+          { path: "equipe/agora", ...appPage(() => import("./components/teamReport/TeamNowPage").then(m => ({ default: m.TeamNowPage }))) },
+          { path: "equipe/:memberId", ...appPage(() => import("./components/teamReport/MemberSheetPage").then(m => ({ default: m.MemberSheetPage }))) },
+          { path: "equipe/:memberKey/lista", ...appPage(() => import("./components/teamReport/MemberListPage").then(m => ({ default: m.MemberListPage }))) },
           { path: "auditoria", ...appPage(() => import("./components/AuditLogs").then(m => ({ default: m.AuditLogs }))) },
           { path: "formularios", ...appPage(() => import("./components/forms/FormListPage").then(m => ({ default: m.FormListPage }))) },
           { path: "formularios/:formId", ...appPage(() => import("./components/forms/FormBuilderPage").then(m => ({ default: m.FormBuilderPage }))) },
@@ -121,7 +125,7 @@ export const ROUTES: RouteObject[] = [
           { path: "catalogo", ...appPage(() => import("./components/catalog/CatalogPage").then(m => ({ default: m.CatalogPage }))) },
           { path: "campanhas", ...appPage(() => import("./components/CampaignsPage").then(m => ({ default: m.CampaignsPage }))) },
           { path: "grupos", ...appPage(() => import("./components/groups/GroupsPage").then(m => ({ default: m.GroupsPage }))) },
-          { path: "central", ...appPage(() => import("./components/central/CentralPage").then(m => ({ default: m.CentralPage }))) },
+          { path: "central", ...appPage(() => import("./components/reports/ReportsEntry").then(m => ({ default: m.ReportsEntry }))) },
           { path: "configuracao-inicial", ...appPage(() => import("./components/onboarding/v2/OnboardingWizardV2").then(m => ({ default: m.OnboardingWizardV2 }))) },
           // Chamados de suporte: entrada pela Ajuda (sem item no menu); o sino e o e-mail abrem /app/suporte?ticket=<id>.
           { path: "suporte", ...appPage(() => import("./components/support/SupportPage").then(m => ({ default: m.SupportPage }))) },
