@@ -218,6 +218,9 @@ export async function proposeLeadBatch(
   const closes = plans.some((p) => p.closedType !== null);
   // Entre etapas do mesmo fechamento não há evento de fechar, mas o motivo novo é gravado por cima.
   const reasonReplaced = reason ? plans.filter((p) => p.closedType !== null && p.closureEvent === null).length : 0;
+  // Primeira linha: o que o cartão faz e em quantos (a tela só destaca ela). Depois, uma consequência por linha.
+  const origins = new Map<string, number>();
+  for (const { from } of picked) origins.set(from, (origins.get(from) ?? 0) + 1);
   const header = [
     `Mover ${leadCount(picked.length)} para «${stageName}»`,
     ...(closing("won") ? [`Fecha ${leadCount(closing("won"))} como ${closing("won") === 1 ? "ganho" : "ganhos"}.`] : []),
@@ -232,6 +235,7 @@ export async function proposeLeadBatch(
     "As integrações ligadas à empresa serão avisadas de cada mudança.",
     "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ...(skips.total ? [`Ficaram de fora: ${skips.text(stageName)}.`] : []),
+    ...(origins.size > 1 ? [`Saem de: ${[...origins].map(([from, n]) => `${n} de «${from}»`).join(", ")}.`] : []),
   ].join("\n");
 
   const boardNames = new Map<string, string>();

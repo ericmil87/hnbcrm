@@ -261,6 +261,17 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect([reasonOf(a), reasonOf(b)]).toEqual(["sumiu", undefined]);
   });
 
+  test("leads de várias etapas: a primeira linha diz o que faz; o resumo por origem vem antes da lista", async () => {
+    const s = await seed();
+    const novos = await addLeads(s, 2);
+    const propostas = await addLeads(s, 3, { stage: "Proposta" });
+    await ask(s, "marta", [batch([...novos, ...propostas], "Perdido", "sumiu")]);
+    const [card] = await pendings();
+    const header = card.preview.split("\n\n")[0].split("\n");
+    expect(header[0]).toBe("Mover 5 leads para «Perdido»");
+    expect(header.at(-1)).toBe("Saem de: 2 de «Novo», 3 de «Proposta».");
+  });
+
   test("etapa aberta: reabrir aparece no cartão, sem falar em perda", async () => {
     const s = await seed();
     const closed = await addLeads(s, 2, { stage: "Perdido", closed: true });
