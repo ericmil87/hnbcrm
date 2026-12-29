@@ -34,6 +34,7 @@ import {
 } from "./lib/bridgeGateway";
 import { runBridgeReconnectStep, type ReconnectStep } from "./lib/channelReconnectCore";
 import { auditIgnoredListDroppedWithChannel } from "./lib/ignoredChatsOps";
+import { deleteDeviceAutoTexts } from "./lib/humanHold";
 import { friendlyPairingError } from "./lib/pairingErrors";
 import { consumePairingAttempt } from "./lib/pairingQuota";
 import { normalizeCampaignPhone } from "./lib/phone";
@@ -786,6 +787,8 @@ export const deleteChannelConfig = mutation({
     });
     // Contatos fora do CRM: a lista do número some na cascata acima; fica registrado quantos eram.
     await auditIgnoredListDroppedWithChannel(ctx, { channel: config, actor: userMember, now: Date.now() });
+    // Textos automáticos aprendidos são do número (`lib/humanHold.ts`).
+    await deleteDeviceAutoTexts(ctx, args.configId);
 
     await ctx.db.delete(args.configId);
 

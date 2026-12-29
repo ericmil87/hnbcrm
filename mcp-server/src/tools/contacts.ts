@@ -136,7 +136,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_contact",
-    "Update an existing contact's information. Only provided fields are changed; omitted fields remain unchanged. `relation` sets the contact type: personal/team/supplier/partner/automated mark the contact as NOT a customer (the AI attendant stops replying and processing, follow-ups/campaigns stop, open leads are archived); customer brings it back as a lead (restores the most recent lead or creates one); null clears it — and clearing a non-customer type ALSO brings the contact back as a lead (restores the most recent one or CREATES a new lead), because an unclassified contact is treated as a customer. Changing `relation` needs contacts:edit and a key that acts as a PERSON (agent keys, including every AI member key, get 403).",
+    "Update an existing contact's information. Only provided fields are changed; omitted fields remain unchanged. `relation` sets the contact type: personal/team/supplier/partner/automated mark the contact as NOT a customer (the AI attendant stops replying and processing, follow-ups/campaigns stop, open leads are archived); customer brings it back as a lead (restores the most recent lead or creates one); null clears it — and clearing a non-customer type ALSO brings the contact back as a lead (restores the most recent one or CREATES a new lead), because an unclassified contact is treated as a customer. Changing `relation` needs contacts:edit and a key that acts as a PERSON (agent keys, including every AI member key, get 403). With an agent key, changing phone/whatsappNumber of a customer a person is serving, or writing that number onto another contact, fails with 409 human_owns_conversation.",
     {
       contactId: z.string().describe("ID of the contact to update"),
       ...extendedContactFields,
@@ -159,7 +159,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_enrich_contact",
-    "Write enrichment data to a contact after AI research (e.g. from web scraping, LinkedIn lookup). Tracks data source and confidence for each enriched field.",
+    "Write enrichment data to a contact after AI research (e.g. from web scraping, LinkedIn lookup). Tracks data source and confidence for each enriched field. With an agent key, phone/whatsappNumber of a customer a person is serving cannot be changed (409 human_owns_conversation).",
     {
       contactId: z.string().describe("ID of the contact to enrich"),
       fields: z.record(z.any()).describe("Key-value pairs of fields to update (e.g. { linkedinUrl: '...', industry: '...' })"),

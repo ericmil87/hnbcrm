@@ -18,6 +18,7 @@ import { ClassifyNotApplicableNote } from "./fields";
 import { FunnelRulesForm } from "./FunnelRulesForm";
 import { AttendantPanelFrame, SaveBar, usePanelSave, type ReadyProfileCtx } from "./AttendantPanelFrame";
 import { VoiceReplyCard } from "./VoiceReplyCard";
+import { ReplyHoldCard } from "./ReplyHoldCard";
 import { useFormDraft } from "./useAttendantProfile";
 
 function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: Id<"organizations"> }) {
@@ -59,6 +60,11 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
           classify={isClassifyMode(ctx.profile.mode)}
         />
       </SectionCard>
+      <ReplyHoldCard
+        organizationId={organizationId}
+        value={ctx.status?.humanHold?.replyHoldMinutes}
+        canManage={ctx.canManage}
+      />
       <SectionCard title={t`Funil dos leads`} description={t`Onde os leads novos caem e quando a IA pode movê-los de etapa.`}>
         <FunnelRulesForm
           value={funnel.value}

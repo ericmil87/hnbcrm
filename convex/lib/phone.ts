@@ -308,3 +308,13 @@ export function phoneLookupCandidates(phone: string): string[] {
   }
   return out;
 }
+
+/** `a` e `b` são o mesmo telefone? Compara normalizados, aceitando a outra grafia BR (9º dígito). */
+export function isSameNumber(a: string, b: string, defaultCountry: string): boolean {
+  const key = (value: string) => {
+    const normalized = normalizeCampaignPhone(value, defaultCountry);
+    return normalized.ok ? normalized.phone : value.replace(/\D/g, "");
+  };
+  const first = key(a);
+  return first !== "" && phoneLookupCandidates(first).includes(key(b));
+}

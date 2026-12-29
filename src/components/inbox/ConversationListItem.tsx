@@ -37,6 +37,7 @@ import {
 } from "@/lib/inboxState";
 import type { ConversationAiMode } from "../../../convex/lib/conversationAiMode";
 import type { ListPreview } from "@/lib/listPreview";
+import { holdListLabel, humanHoldOf, type HumanHoldFields } from "@/lib/humanHoldUi";
 import { cn } from "@/lib/utils";
 import { defineCopy } from "@/i18n/defineCopy";
 import { t } from "@lingui/core/macro";
@@ -85,6 +86,9 @@ export interface ConversationListEntry {
   aiMode?: string | null;
   /** Pausa da IA (prazo ou indefinida): o servidor não lê o relógio, a linha confere com `now`. */
   aiPausedUntil?: number | null;
+  /** Espera por resposta da equipe (`lib/humanHoldUi`): só muda o rótulo do ícone da IA. */
+  aiPausedByAgentId?: string | null;
+  aiPauseInfo?: HumanHoldFields["aiPauseInfo"];
 }
 
 export interface ConversationListLabel {
@@ -143,12 +147,13 @@ const AI_LABEL: Record<ConversationAiMode, string> = defineCopy(() => ({
  * (`AiControlMenu`; `Bot` âmbar da linha é "Suspeita de robô"). Atendendo =
  * `text-ai-400`; desligada = cinza e riscado. Ponto único de troca do símbolo.
  */
-export function AiRowIndicator({ mode }: { mode: ConversationAiMode }) {
+export function AiRowIndicator({ mode, pausedLabel }: { mode: ConversationAiMode; pausedLabel?: string }) {
   const off = mode === "off";
   return (
     <span
       role="img"
-      aria-label={AI_LABEL[mode]}
+      aria-label={pausedLabel ?? AI_LABEL[mode]}
+      title={pausedLabel}
       className={cn("relative inline-flex shrink-0 items-center justify-center", off ? "text-text-muted" : "text-ai-400")}
     >
       {mode === "classify" ? (
@@ -293,6 +298,8 @@ function ConversationRow({
   const accountLabel = showAccount && account ? accountBadgeLabel(account) : "";
   const hasCentral = Boolean(central && (central.unit || central.department || central.attribution));
   const aiMode = visibleAiMode(conversation, now ?? Date.now(), showAi);
+  const hold = aiMode === "off" ? humanHoldOf(conversation, now ?? Date.now()) : null;
+  const pausedLabel = hold ? holdListLabel(hold) : undefined;
   const handoffPending = isHandoffPending(conversation.lead?.handoffState);
   const membersCount = conversation.groupChat?.participantsCount ?? 0;
   const assignee = desktop ? conversation.assignee : null;
@@ -430,7 +437,7 @@ function ConversationRow({
               <Bot size={12} aria-hidden />
             </span>
           )}
-          {aiMode && <AiRowIndicator mode={aiMode} />}
+          {aiMode && <AiRowIndicator mode={aiMode} pausedLabel={pausedLabel} />}
           {unread > 0 && (
             <span className={cn(BADGE_CLASS, "h-5 min-w-[20px] px-1.5")} aria-label={t`${unread} mensagens não lidas`}>
               {unread > 99 ? "99+" : unread}

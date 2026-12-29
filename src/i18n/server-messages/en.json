@@ -664,5 +664,7 @@
   "Cartão criado exige o módulo Relatórios ligado": "Custom cards require the Reports module to be on",
   "Campo personalizado inválido": "Invalid custom field",
   "O título do cartão aceita até 60 caracteres": "The card title can have up to 60 characters",
-  "Combinação de cartão não permitida": "This card combination isn't allowed"
+  "Combinação de cartão não permitida": "This card combination isn't allowed",
+  "A IA não está pausada por uma resposta da equipe nesta conversa: use \"Devolver à IA\"": "The AI isn't paused because of a team reply in this conversation: use \"Return to AI\"",
+  "A IA também está pausada pelo agente de integração nesta conversa: use \"Devolver à IA\"": "The integration agent has also paused the AI in this conversation: use \"Return to AI\""
 }

@@ -35,7 +35,7 @@ import {
 } from "./lib/leadStageMove";
 import { bumpLeadCreated, scheduleMemberClosures, type MemberClosure } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
+import { assertAgentMayDeleteLead, assertAgentMayReassignLead, isRestAgent, assertAgentMayCloseLead } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
 import {
@@ -1288,6 +1288,16 @@ export const internalEnsureLeadForContact = internalMutation({
     title: v.optional(v.string()),
     /** Número por onde a mensagem entra (carteira por responsável: lead por número). */
     channelConfigId: v.optional(v.id("channelConfigs")),
+    /** Canal da conversa que vai receber (roteamento: não puxa lead atendido com essa conversa arquivada). */
+    inboundChannel: v.optional(v.union(
+      v.literal("whatsapp"),
+      v.literal("telegram"),
+      v.literal("email"),
+      v.literal("webchat"),
+      v.literal("internal"),
+      v.literal("instagram"),
+      v.literal("messenger")
+    )),
     /**
      * Carteira por responsável: membro da chave da REST (`/conversations/receive`). Restrito = recebe
      * um lead que ELE vê (o mais recente visível do contato, ou o do número dele, ou um novo dele),
@@ -1693,6 +1703,8 @@ export const internalDeleteLead = internalMutation({
     deleteContact: v.optional(v.boolean()),
     /** REST: a chave usada vai para a auditoria da exclusão (P2-3). */
     apiKeyId: v.optional(v.id("apiKeys")),
+    /** REST: `actsAs` da chave (agente não exclui o lead de uma pessoa). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1708,6 +1720,7 @@ export const internalDeleteLead = internalMutation({
     // Carteira por responsável: lead fora dela responde como inexistente.
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    await assertAgentMayDeleteLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
 
     const { deletedContactId } = await hardDeleteLead(ctx, {
       lead,
@@ -1740,6 +1753,8 @@ export const internalMoveLeadToStage = internalMutation({
     lossReasonKey: v.optional(v.string()),
     /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
     actorPermissions: v.optional(permissionsValidator),
+    /** REST: `actsAs` da chave. Agente não fecha o lead que está com uma pessoa (`lib/restAgentOwnership.ts`). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1760,6 +1775,8 @@ export const internalMoveLeadToStage = internalMutation({
     if (args.finalValue !== undefined && (!Number.isFinite(args.finalValue) || args.finalValue < 0)) {
       throw new Error("finalValue inválido");
     }
+
+    await assertAgentMayCloseLead(ctx, teamMember, lead, args.stageId, isRestAgent(teamMember, args.apiKeyActsAs));
 
     await moveLeadToStageCore(ctx, {
       lead,

@@ -32,13 +32,13 @@ import {
   listScopedConversationsPage,
   loadMemberScope,
 } from "./lib/memberScopeDb";
-import { conversationAiMode, isAiPaused } from "./lib/conversationAiMode";
+import { conversationAiMode, isAiPaused, isHumanReplyHeld } from "./lib/conversationAiMode";
 import { getLeadRef } from "./lib/leadRef";
 import { batchGet } from "./lib/batchGet";
 import { getModules } from "./lib/orgModules";
 import { assertAssignableMember } from "./lib/auth";
 import { buildQueueCursor, isAfterQueueCursor, parseQueueCursor } from "./lib/conversationRestView";
-import { assertAgentMayAssume, assertAgentMayResumeAi, isRestAgent } from "./lib/restAgentOwnership";
+import { assertAgentMayAssume, assertAgentMayChangeAiPause, assertAgentMayResumeAi, isRestAgent } from "./lib/restAgentOwnership";
 import { assertAgentMayArchive, assertAgentMayReopen } from "./lib/restSendGuard";
 
 const CONVERSATION_NOT_FOUND_REST = "Conversation not found";
@@ -146,10 +146,13 @@ export const internalRestSetAiPaused = internalMutation({
   returns: v.object({ success: v.literal(true), paused: v.boolean(), changed: v.boolean() }),
   handler: async (ctx, args) => {
     const { actor, conversation } = await loadForWrite(ctx, args);
-    const wasPaused = isAiPaused(conversation.aiPausedUntil);
+    // Espera por resposta humana (`lib/humanHold.ts`): tem prazo, então só conta para quem quer RETOMAR (quem pede
+    // pausa a troca pela indefinida). Agente não mexe nela em nenhum sentido.
+    const agent = isRestAgent(actor, args.apiKeyActsAs);
+    await assertAgentMayChangeAiPause(ctx, actor, conversation, agent);
+    const wasPaused = isAiPaused(conversation.aiPausedUntil) || (!args.paused && isHumanReplyHeld(conversation, Date.now()));
     if (wasPaused === args.paused) return { success: true as const, paused: args.paused, changed: false };
     // Agente não tira a conversa de uma pessoa: só retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`).
-    const agent = isRestAgent(actor, args.apiKeyActsAs);
     if (!args.paused) await assertAgentMayResumeAi(ctx, actor, conversation, agent);
     await setAiPausedCore(ctx, { conversation, member: actor, paused: args.paused, via: "api", agent });
     await auditApiAct(ctx, {
@@ -212,7 +215,8 @@ export const internalRestAssume = internalMutation({
 const aiModeValidator = v.union(v.literal("auto"), v.literal("suggest"), v.literal("classify"), v.literal("off"));
 
 export const internalRestGetAiState = internalQuery({
-  args: actorArgs,
+  // `now` vem da httpAction (query não lê o relógio); só é usado quando há espera por resposta humana.
+  args: { ...actorArgs, now: v.optional(v.number()) },
   returns: v.union(
     v.null(),
     v.object({
@@ -220,6 +224,7 @@ export const internalRestGetAiState = internalQuery({
       mode: aiModeValidator,
       paused: v.boolean(),
       aiPausedUntil: v.union(v.number(), v.null()),
+      pauseSource: v.union(v.literal("human_reply"), v.null()),
       leadAssignedTo: v.union(v.id("teamMembers"), v.null()),
       leadAssignedToType: v.union(v.literal("ai"), v.literal("human"), v.null()),
       conversationAssignedTo: v.union(v.id("teamMembers"), v.null()),
@@ -250,11 +255,13 @@ export const internalRestGetAiState = internalQuery({
     const lead = await getLeadRef(ctx.db, conversation.leadId);
     const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
     const leadOwner = lead?.assignedTo ? await ctx.db.get(lead.assignedTo) : null;
+    const held = args.now !== undefined && isHumanReplyHeld(conversation, args.now);
     return {
       conversationId: conversation._id,
-      mode: conversationAiMode({ org, aiMembers, conversation, lead, contact }),
-      paused: isAiPaused(conversation.aiPausedUntil),
+      mode: conversationAiMode({ org, aiMembers, conversation, lead, contact, ...(held ? { now: args.now } : {}) }),
+      paused: held || isAiPaused(conversation.aiPausedUntil),
       aiPausedUntil: conversation.aiPausedUntil ?? null,
+      pauseSource: held ? ("human_reply" as const) : null,
       leadAssignedTo: lead?.assignedTo ?? null,
       leadAssignedToType: leadOwner ? (isRestAgent(leadOwner) ? ("ai" as const) : ("human" as const)) : null,
       conversationAssignedTo: conversation.assignedTo ?? null,
