@@ -373,7 +373,11 @@ describe("mutations por id: recusa sem escrita", () => {
     const before = await writesFor(s.leadA);
     const asB = as(s.B);
     const leadIds = [s.leadA, s.leadB];
-    expect(await asB.mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.b1.s2 })).toEqual({ moved: 1 });
+    expect(await asB.mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.b1.s2 })).toEqual({
+      moved: 1,
+      skipped: 1,
+      skippedByReason: { notAllowed: 0, archived: 0, sameStage: 0, otherBoard: 0, notFound: 1 },
+    });
     expect(await asB.mutation(api.leads.bulkAddTags, { organizationId: s.organizationId, leadIds, tags: ["novo"] })).toEqual({ updated: 1 });
     expect(await asB.mutation(api.leads.bulkRemoveTags, { organizationId: s.organizationId, leadIds, tags: ["t1"] })).toEqual({ updated: 1 });
     expect(await asB.mutation(api.leads.bulkAssignLeads, { organizationId: s.organizationId, leadIds, assignedTo: s.B.memberId })).toEqual({ updated: 1 });
