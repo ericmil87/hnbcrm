@@ -864,6 +864,64 @@ describe("modos (D22)", () => {
     expect(card.body.text).toContain('⚠️ "amanhã" muda de sentido');
   });
 
+  test.each([
+    [false, ["• Movi Marta &lt;Luz&gt; para Fechamento", "• Criei a tarefa «Ligar para Marta às 15h» (Marta &lt;Luz&gt;)", "• Instruí a IA na conversa com Maria Souza"]],
+    [true, ["• Movi M. &lt;. para Fechamento", "• Criei a tarefa «Ligar para M. &lt;. às 15h» (M. &lt;.)", "• Instruí a IA na conversa com M. S."]],
+  ])("'Resolvi sozinha' diz o que foi feito e em quem, mesmo em outro lead (discreto: %s)", async (discreet, expected) => {
+    const s = await seed({ discreet });
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    // Passos gravados direto no turno: o cartão descreve o registro, venha ele de que lead vier.
+    const other = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...lead } = (await ctx.db.get(s.leadId))!;
+      const { _id: _s, _creationTime: _c, ...stage } = (await ctx.db.get(s.stageId))!;
+      const leadId = await ctx.db.insert("leads", { ...lead, title: "Marta <Luz>" });
+      const taskId = await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, title: "Ligar para Marta às 15h", type: "task", status: "pending", priority: "medium",
+        leadId, createdBy: s.adminId, createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      return { leadId, taskId, stageId: await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 }) };
+    });
+    const runId = await t.mutation(internal.agentRuns.internalStartRun, {
+      organizationId: s.organizationId, memberId: s.adminId, kind: "telegram_copilot",
+    });
+    const lines = await t.run(async (ctx) => {
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId, memberId: s.adminId, title: "Assistente", createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      for (const [kind, refId, after] of [
+        ["move_stage", other.leadId, { stageId: other.stageId }],
+        ["create_task", other.taskId, { status: "pending" }],
+        ["instruct", s.conversationId, {}],
+      ] as const) {
+        await ctx.db.insert("telegramAutoSteps", { organizationId: s.organizationId, threadId, kind, refId, before: {}, after, runId, createdAt: Date.now() });
+      }
+      return await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId });
+    });
+    expect(lines.map((l) => `• ${l}`)).toEqual(expected);
+  });
+
+  test("'Resolvi sozinha' de ponta a ponta: mover etapa e criar tarefa com nome e destino", async () => {
+    const s = await seed();
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...stage } = (await ctx.db.get(s.stageId))!;
+      await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 });
+    });
+    llmQueue.push(
+      toolFrames("moveLead", JSON.stringify({ leadId: s.leadId, stageName: "Fechamento" })),
+      toolFrames("createTask", '{"title":"Ligar às 15h"}', "call_2"),
+      textFrames("Ela quer fechar."),
+    );
+    await messageEvent(s, "quero fechar");
+    await drain();
+    const card = sends().find((c) => String(c.body.text).includes("Resolvi sozinha"))!;
+    expect(String(card.body.text).split("Fiz:\n")[1]).toBe("• Movi Maria Souza para Fechamento\n• Criei a tarefa «Ligar às 15h» (Maria Souza)");
+    const record = await t.run(async (ctx) => (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.kind === "auto_record"));
+    expect(record!.undo!.steps.map((st) => st.kind)).toEqual(["move_stage", "create_task"]);
+  });
+
   test("hotfix 0.77.1: Copiloto com foco cria tarefa sem leadId → ligada ao lead da conversa em foco", async () => {
     const s = await seed();
     await setFocus(s);

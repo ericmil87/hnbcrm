@@ -52,7 +52,7 @@ import {
   AUTO_TURN_TRIGGERS,
   SUGGEST_TRIGGERS,
   AUTO_ACTIONS_PER_HOUR,
-  STEP_LABELS,
+  autoStepLine,
   SUGGEST_SYSTEM_TEXT,
   UNDO_WINDOW_MS,
   autoActionsLeft,
@@ -944,6 +944,39 @@ export const internalAutoStepsForRun = internalQuery({
   },
 });
 
+/** The same steps, in the same order, as the lines of the record card ("Movi Marta para Proposta"). */
+export const internalAutoStepLines = internalQuery({
+  args: { runId: v.id("agentRuns") },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("telegramAutoSteps")
+      .withIndex("by_run_id", (q) => q.eq("runId", args.runId))
+      .take(50);
+    if (rows.length === 0) return [];
+    const organizationId = rows[0]!.organizationId;
+    const discreet = (await ctx.db.get(organizationId))?.settings.telegram?.discreet === true;
+    const ofOrg = <T extends { organizationId: Id<"organizations"> }>(doc: T | null) =>
+      doc?.organizationId === organizationId ? doc : null;
+    const lines: string[] = [];
+    for (const row of rows) {
+      const leadStep = ctx.db.normalizeId("leads", row.refId);
+      const taskStep = ctx.db.normalizeId("tasks", row.refId);
+      const handoffStep = ctx.db.normalizeId("handoffs", row.refId);
+      const conversationStep = ctx.db.normalizeId("conversations", row.refId);
+      const task = taskStep ? ofOrg(await ctx.db.get(taskStep)) : null;
+      const handoff = handoffStep ? ofOrg(await ctx.db.get(handoffStep)) : null;
+      const conversation = conversationStep ? ofOrg(await ctx.db.get(conversationStep)) : null;
+      const lead = ofOrg(await getLeadRef(ctx.db, leadStep ?? task?.leadId ?? handoff?.leadId ?? conversation?.leadId));
+      const stageRef = (row.after as { stageId?: unknown } | undefined)?.stageId;
+      const stageId = typeof stageRef === "string" ? ctx.db.normalizeId("stages", stageRef) : null;
+      const stage = stageId ? ofOrg(await ctx.db.get(stageId)) : null;
+      lines.push(autoStepLine({ kind: row.kind, leadTitle: lead?.title, stageName: stage?.name, taskTitle: task?.title }, discreet));
+    }
+    return lines;
+  },
+});
+
 const suggestionValidator = v.object({
   tool: v.union(v.literal("instructAttendant"), v.literal("acceptHandoff"), v.literal("regenerateAiReply")),
   args: v.record(v.string(), v.string()),
@@ -1174,6 +1207,7 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     await sendPendingCards(ctx, target, outcome.pendingActionIds);
     return -1;
   }
+  const stepLines: string[] = await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId: outcome.agentRunId });
   const now = Date.now();
   const time = new Intl.DateTimeFormat("pt-BR", { timeZone: event.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(now));
   const contextHtml = outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
@@ -1182,8 +1216,8 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     contextHtml,
     "Fiz:",
     // Aviso de data do passo (`createTask`): aqui ninguém garante que o texto do modelo o conte.
-    ...steps.flatMap((st) => [
-      `• ${escapeHtml(STEP_LABELS[st.kind] ?? st.kind)}`,
+    ...steps.flatMap((st, i) => [
+      `• ${stepLines[i] ?? autoStepLine({ kind: st.kind }, false)}`,
       ...((st.before as { dateWarnings?: string[] } | undefined)?.dateWarnings ?? []).map((w) => `⚠️ ${escapeHtml(w)}`),
     ]),
   ]
