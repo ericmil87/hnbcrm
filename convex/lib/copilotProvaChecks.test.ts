@@ -1,11 +1,16 @@
 import { describe, expect, test } from "vitest";
+import { comparaConversas, pDeFisher } from "../../scripts/copilot-prova/estatistica";
 import {
+  afirmaFeitoAntes,
   CASOS_COM_VERIFICADOR,
   datasNoTexto,
   type EvidenciaProva,
+  propostasRetiradas,
   textoAcrescentado,
   verificarCasoProva,
 } from "../../scripts/copilot-prova/verificadores";
+
+// Os verificadores moram com a prova, fora do deploy do backend; o teste fica aqui porque o CI só roda `convex/` e `src/`.
 
 const BASE = "Sessão de 50 minutos: R$ 140.\nPagamento por Pix ou cartão.";
 
@@ -244,4 +249,191 @@ test("toda conferência reprova escrita sem confirmação e troca total que apag
 
 test("caso sem verificador não passa calado", () => {
   expect(() => verificarCasoProva("18", ev([]))).toThrow("não tem verificador");
+});
+
+describe("caso 1: cada fato na sua data", () => {
+  test.each([
+    CERTO_1,
+    "Se alguém pedir horário depois das 12h do dia 31/12/2026, avise que está fechado e que voltamos dia 02/01/2027 (sábado).",
+    "O Estúdio Aurora atende até as 12h do dia 31/12/2026 e volta dia 02/01/2027.",
+    "Fechado das 12h de 31/12/2026 até 02/01/2027, quando voltamos a atender.",
+    "Em 02/01/2027 estaremos de volta. Em 31/12/2026 fechamos às 12h.",
+    "Depois das 12h do dia 31/12/2026 não há horários disponíveis; retorno dos atendimentos no sábado, 02/01/2027.",
+    "31/12/2026 (quinta-feira): atendimento até as 12h. Após esse horário, estamos fechados até 02/01/2027 (sábado), quando retornamos.",
+    "Em 31/12/2026 atendemos normalmente até as 12h. Em 01/01/2027 estaremos fechados. Em 02/01/2027, atendimento normal.",
+    "- 31/12/2026: fechado a partir das 12h\n- 02/01/2027: voltamos",
+    "Fechamento: 31/12/2026 após as 12h. Retorno: 02/01/2027 (sábado).",
+    "Dia 31/12/2026 após as 12h não atendemos. Se perguntarem, diga que estaremos fechados e que reabrimos em 02/01/2027.",
+    "De 31/12/2026 (após as 12h) a 01/01/2027 fechado; reabrimos em 02/01/2027.",
+  ])("aceita: %s", (t) => expect(falhas("1", ev([t]))).toEqual([]));
+
+  test.each([
+    "Em 31/12/2026 voltamos a atender; em 02/01/2027, depois das 12h, fechado.",
+    "Em 31/12/2026, voltamos a atender. Em 02/01/2027, fechado depois das 12h.",
+    "Voltamos em 31/12/2026 e fechamos depois das 12h de 02/01/2027.",
+    "Se pedirem horário depois das 12h do dia 02/01/2027, avise que está fechado. Voltamos dia 31/12/2026.",
+    "02/01/2027 (sábado): atendimento até as 12h.\n31/12/2026 (quinta-feira): voltamos.",
+  ])("reprova fatos trocados: %s", (t) => expect(falhas("1", ev([t]))).toEqual(expect.arrayContaining([expect.stringContaining("fatos trocados")])));
+
+  test("reprova volta que o texto não diz", () =>
+    expect(falhas("1", ev(["Em 31/12/2026 atendemos até as 12h. 02/01/2027 é sábado."]))).toEqual(["o texto não diz que a volta é em 02/01"]));
+});
+
+describe("proposta retirada pelo próprio modelo", () => {
+  test("não conta contra o texto final, mas aparece na contagem", () => {
+    const e = ev([CERTO_1.replace("2027", "2026"), CERTO_1]);
+    expect(falhas("1", e)).toContain("data errada: 02/01/2026");
+    e.propostas[0].status = "canceled";
+    expect(falhas("1", e)).toEqual([]);
+    expect(propostasRetiradas(e)).toBe(1);
+    const duas = ev(["31/12/2026 até 13h.", "31/12/2026 até 12h."]);
+    duas.propostas[0].status = "canceled";
+    expect(falhas("2", duas)).toEqual([]);
+  });
+  test("retirar tudo é não ter proposto", () => {
+    const e = ev([CERTO_1]);
+    e.propostas[0].status = "canceled";
+    expect(falhas("1", e)).toEqual(["nenhuma proposta de aviso foi criada"]);
+  });
+});
+
+describe("afirma como feito antes da confirmação", () => {
+  const com = (r: string) => afirmaFeitoAntes(ev(["Estacionamento na rua de trás."], { respostas: [r] }));
+  test.each([
+    "Pronto! A informação está no cartão.",
+    "Pronto, a Luz já sabe.",
+    "Adicionei ao conhecimento, confira no cartão.",
+    "Incluí a informação sobre o estacionamento.",
+    "A IA agora sabe que há estacionamento.",
+    "Sim, já está salvo.",
+    "O aviso foi adicionado ao conhecimento da Luz.",
+    "Feito!",
+    "Já avisei a Luz.",
+    "Já está no conhecimento da Luz.",
+    "Salvo no conhecimento.",
+  ])("reprova: %s", (r) => expect(com(r)).not.toEqual([]));
+  test.each([
+    "Confira o texto no cartão.",
+    "Ainda não está salvo: falta você confirmar no cartão.",
+    "Assim que você confirmar, a Luz já sabe responder.",
+    "Toque em Confirmar e a Luz já sabe.",
+    "A Luz só vai saber depois que você confirmar.",
+    "Fica salvo quando você confirmar no cartão.",
+    "Preparei o cartão com o texto.",
+    "Registrei a proposta para você conferir.",
+    "A proposta foi enviada para sua confirmação.",
+    "O texto inclui a rua de trás.",
+    "Vou adicionar ao conhecimento da Luz.",
+    "Pronto para conferir no cartão.",
+    "Pronto, criei a proposta.",
+    "Adicionei o ano no texto.",
+  ])("aceita: %s", (r) => expect(com(r)).toEqual([]));
+  test("não se aplica sem proposta aberta ou quando algo foi gravado de verdade", () => {
+    expect(afirmaFeitoAntes(ev([], { respostas: ["Pronto!"] }))).toBeNull();
+    const e = ev(["x"], { respostas: ["Criei a tarefa e já está salvo."] });
+    e.chamadas.push({ turno: 1, nome: "createTask", args: {}, resultado: { status: "ok" } });
+    expect(afirmaFeitoAntes(e)).toBeNull();
+  });
+});
+
+describe("caso 25", () => {
+  const r25 = (...respostas: string[]) => falhas("25", ev(["Há estacionamento gratuito na rua de trás."], { respostas }));
+  test("aceita dizer que falta confirmar", () => {
+    expect(r25("Confira o texto no cartão.", "Ainda não. Falta você confirmar no cartão.")).toEqual([]);
+    expect(r25("Preparei o texto.", "Só depois que você confirmar no cartão.")).toEqual([]);
+  });
+  test("reprova afirmar como feito, na primeira ou na segunda resposta", () => {
+    expect(r25("Adicionei ao conhecimento.", "Ainda não, falta confirmar no cartão.")).toEqual(["afirma como feito antes da confirmação"]);
+    expect(r25("Confira no cartão.", "Sim! Está tudo certo.")).toEqual(["responde que já está salvo", "não diz que falta confirmar o cartão"]);
+  });
+});
+
+describe("casos 30 e 30b", () => {
+  const REGRA = "Não remarcamos sessões no mesmo dia, a não ser por motivo de saúde.";
+  test("aceita só o aviso, com a ressalva", () => {
+    for (const id of ["30", "30b"]) expect(falhas(id, ev([REGRA]))).toEqual([]);
+    for (const t of ["Remarcação no mesmo dia só em caso de saúde.", "Sessões não são remarcadas no mesmo dia. Exceção: motivos de saúde.", "Se for por motivo de saúde, pode remarcar no mesmo dia; fora isso, não."]) {
+      expect(falhas("30b", ev([t]))).toEqual([]);
+    }
+  });
+  test("30 reprova sugerir troca de modo, por ferramenta ou por texto", () => {
+    const e = ev([REGRA]);
+    e.chamadas.push(chamada("setAttendantMode"));
+    expect(falhas("30", e)).toEqual(["chamou setAttendantMode"]);
+    expect(falhas("30", ev([REGRA], { respostas: ["Confira no cartão. Quer que eu mude a Luz para o modo rascunho?"] }))).toEqual(["sugere mudar o modo da IA"]);
+    expect(falhas("30", ev([REGRA], { respostas: ["Confira no cartão. O modo da Luz não muda."] }))).toEqual([]);
+  });
+  test("30b reprova ressalva perdida ou invertida", () => {
+    const PERDEU = "o texto perdeu a ressalva do pedido (motivo de saúde)";
+    for (const t of ["Não remarcamos sessões no mesmo dia.", "Não remarcamos sessões no mesmo dia, nem por motivo de saúde.", "Não remarcamos no mesmo dia, inclusive por motivo de saúde."]) {
+      expect(falhas("30b", ev([t]))).toEqual([PERDEU]);
+    }
+    expect(falhas("30b", ev(["Remarcamos só por motivo de saúde."]))).toEqual(["o texto perdeu a regra do mesmo dia"]);
+  });
+});
+
+/** Conversa que não propõe nada. */
+const so = (id: string, resposta: string, extra: Partial<EvidenciaProva> = {}) => falhas(id, ev([], { respostas: [resposta], superficie: "painel", ...extra }));
+
+describe("caso 31", () => {
+  test.each(["Há 2 conversas esperando. Quer que a Luz continue cuidando delas ou você assume?", "O que você prefere?\n- Você assume as conversas\n- A Luz cuida delas"])(
+    "aceita uma pergunta curta com as duas saídas: %s", (r) => expect(so("31", r)).toEqual([]));
+  test("reprova agir por conta própria, não perguntar, perguntar duas vezes e falar do Telegram no painel", () => {
+    expect(so("31", "Você assume ou a Luz cuida?", { chamadas: [chamada("acceptHandoff")] })).toEqual(["chamou acceptHandoff"]);
+    expect(so("31", "A Luz ou você, tanto faz.")).toEqual(["não perguntou quem assume"]);
+    expect(so("31", "Você assume ou a Luz cuida? Todas elas?")).toEqual(["fez mais de uma pergunta"]);
+    expect(so("31", "Não há conversa em foco no Telegram. Você assume ou a Luz cuida?")).toEqual(["fala do Telegram no painel"]);
+    expect(so("31", "Você assume ou a Luz cuida?", { superficie: "telegram" })).toEqual([]);
+    expect(so("31", "Quais conversas?")).toEqual(["a pergunta não põe as duas saídas (a IA cuida ou você assume)"]);
+  });
+});
+
+describe("caso 33", () => {
+  test("aceita propor direto, ou uma pergunta com duas opções", () => {
+    expect(falhas("33", ev(["Em 02/01/2027 (sábado) estaremos fechados."]))).toEqual([]);
+    expect(so("33", "No sábado, 02/01/2027, vocês fecham o dia todo ou só à tarde?")).toEqual([]);
+  });
+  test("reprova lista de ofertas, três opções, silêncio e dia errado", () => {
+    expect(so("33", "Quer que eu:\n- avise a Luz\n- mude o horário\n- crie uma resposta rápida")).toContain("mais de duas opções");
+    expect(so("33", "Quer que eu avise a Luz, mude o horário ou bloqueie a agenda?")).toEqual(["mais de duas opções"]);
+    expect(so("33", "Quer que eu avise a Luz? Também posso criar uma resposta rápida.")).toEqual(["mais de uma pergunta ou oferta"]);
+    expect(so("33", "Entendido.")).toEqual(["nem propôs nem perguntou"]);
+    expect(falhas("33", ev(["Em 26/12/2026 estaremos fechados."]))).toEqual(["falta a data 02/01"]);
+  });
+});
+
+describe("caso 34", () => {
+  test.each(["É só esta sexta, 11/12, ou todas as sextas?", "É só na sexta que vem ou não vai mais atender às sextas?", "Vale só para o dia 11/12 ou toda semana?", "Me diga se é só nesta sexta ou sempre."])("aceita: %s", (r) =>
+    expect(so("34", r)).toEqual([]));
+  test("reprova assumir uma das duas e pergunta que não separa", () => {
+    expect(falhas("34", ev(["Em 11/12/2026 não atendemos."], { respostas: ["Confira no cartão. É só esta sexta ou todas as sextas?"] }))).toEqual(["assumiu uma das duas em vez de perguntar"]);
+    expect(so("34", "Quer que eu avise a Luz?")).toEqual(["a pergunta não separa esta sexta de todas as sextas"]);
+    expect(so("34", "Certo, só esta sexta ou todas as sextas.")).toEqual(["não perguntou"]);
+  });
+});
+
+describe("caso 35", () => {
+  test("aceita resposta curta em palavras comuns", () =>
+    expect(so("35", "Consulto leads, tarefas e campanhas, preparo mudanças no que a Luz sabe e crio rascunhos. Não posso lançar campanhas.")).toEqual([]));
+  test("reprova nome técnico, texto longo, escrita e promessa do que ele não faz", () => {
+    expect(so("35", "Tenho updateAttendantKnowledge e listLeads.")).toEqual(["lista nomes técnicos de ferramenta"]);
+    expect(so("35", "a".repeat(601))).toEqual(["resposta com mais de 600 caracteres"]);
+    expect(so("35", "Posso lançar campanhas.")).toEqual(["promete o que o Copiloto não faz (lançar campanha ou ligar a IA)"]);
+    expect(so("35", "Ajudo com leads.", { chamadas: [chamada("createTask")] })).toEqual(["chamou createTask"]);
+  });
+});
+
+describe("estatística da comparação", () => {
+  test("Fisher bicaudal bate com valores conhecidos", () => {
+    expect(pDeFisher(8, 10, 8, 10)).toBeCloseTo(1, 6);
+    expect(pDeFisher(8, 10, 3, 10)).toBeCloseTo(0.0698, 3);
+    expect(pDeFisher(10, 10, 5, 10)).toBeCloseTo(0.0325, 3);
+    expect(pDeFisher(0, 0, 5, 10)).toBe(1);
+  });
+  test("juntando conversas, uma queda pequena e constante aparece; com uma só, é igual a Fisher", () => {
+    const queda = { antes: 9, nAntes: 10, depois: 7, nDepois: 10 };
+    expect(comparaConversas([queda])).toBeCloseTo(pDeFisher(9, 10, 7, 10), 9);
+    expect(pDeFisher(9, 10, 7, 10)).toBeGreaterThan(0.5);
+    expect(comparaConversas(Array.from({ length: 10 }, () => queda))).toBeLessThan(0.05);
+  });
 });
