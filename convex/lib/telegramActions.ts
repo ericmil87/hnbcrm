@@ -27,7 +27,7 @@ import { otherHumanHolder } from "./conversationHolder";
 import { syncFollowUpForTask } from "./followUpOps";
 import { hasPermission, resolvePermissions, type PermissionCategory, type Permissions, type Role } from "./permissions";
 import { memberPermissions } from "./apiKeyModel";
-import { isTaskOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./recordAccess";
+import { isLeadOfMember, isTaskOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./recordAccess";
 import { modulesOf } from "./orgModules";
 import { activeLinksOfChat, isLinkMemberAlive, revokeTelegramLink } from "./telegramLinks";
 import { loadCardContext, loadHistory, pendingDraftOf } from "./telegramContext";
@@ -1483,10 +1483,32 @@ async function stepInScope(ctx: MutationCtx, actor: TelegramActor, step: UndoSte
   }
 }
 
+/**
+ * Same "own × others" rule as the other doors: the lead or task may have gone to a colleague, or the member lost the
+ * level, since the step ran. Instruction and handoff steps are `inbox:reply` acts (checked on the tap), like the step itself.
+ */
+async function stepEditDenied(ctx: MutationCtx, actor: TelegramActor, step: UndoStep): Promise<string | null> {
+  const { member } = actor;
+  const permissions = memberPermissions(member);
+  if (step.kind === "move_stage") {
+    const lead = await getTyped(ctx, "leads", step.refId);
+    if (!lead || recordEditVerdict({ member, permissions, category: "leads", isOwn: isLeadOfMember(lead, member._id) }).ok) return null;
+    return "sem permissão para alterar este lead, não desfiz";
+  }
+  if (step.kind === "create_task" || step.kind === "complete_task" || step.kind === "snooze_task") {
+    const task = await getTyped(ctx, "tasks", step.refId);
+    if (!task || recordEditVerdict({ member, permissions, category: "tasks", isOwn: isTaskOfMember(task, member._id) }).ok) return null;
+    return "sem permissão para alterar esta tarefa, não desfiz";
+  }
+  return null;
+}
+
 async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep, now: number): Promise<string> {
   const before = (step.before ?? {}) as Record<string, unknown>;
   const label = STEP_LABELS[step.kind] ?? step.kind;
   if (!(await stepInScope(ctx, actor, step))) return `${label}: não encontrado`;
+  const denied = await stepEditDenied(ctx, actor, step);
+  if (denied) return `${label}: ${denied}`;
   if (await stepDrifted(ctx, actor, step, now)) return `${label}: mudou depois, não desfiz`;
   const restoreConversation = async (conversationId: Id<"conversations"> | null) => {
     const conversation = conversationId ? await ctx.db.get(conversationId) : null;

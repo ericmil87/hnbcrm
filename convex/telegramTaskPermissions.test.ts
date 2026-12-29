@@ -218,3 +218,80 @@ describe("botões de tarefa do Telegram: mesma regra da tela", () => {
     expect((await t.run((ctx) => ctx.db.get(s.taskId)))!.status).toBe("completed");
   });
 });
+
+describe("Desfazer do modo automático: mesma regra da tela", () => {
+  /** Passo automático já feito (lead movido, tarefa concluída) e o cartão com "Desfazer" na conversa. */
+  async function autoRecord(s: Seed) {
+    return await t.run(async (ctx) => {
+      const now = Date.now();
+      const lead = (await ctx.db.get(s.leadId))!;
+      const { _id, _creationTime, ...stage } = (await ctx.db.get(lead.stageId))!;
+      const newStageId = await ctx.db.insert("stages", { ...stage, name: "Proposta", order: 1 });
+      await ctx.db.patch(s.leadId, { stageId: newStageId, assignedTo: s.martaId });
+      await ctx.db.patch(s.taskId, { status: "completed", completedAt: now, assignedTo: s.martaId, assigneeIds: [s.martaId] });
+      const link = (await ctx.db.query("telegramLinks").first())!;
+      await ctx.db.insert("telegramDeliveries", {
+        organizationId: s.organizationId, linkId: link._id, chatId: CHAT, messageId: 900, kind: "auto_record",
+        conversationId: s.conversationId, sentAt: now,
+        undo: {
+          expiresAt: now + 600_000,
+          steps: [
+            { kind: "move_stage", refId: s.leadId, before: { stageId: lead.stageId }, after: { stageId: newStageId } },
+            { kind: "complete_task", refId: s.taskId, before: { status: "pending" }, after: { completedAt: now } },
+          ],
+        },
+      });
+      return { oldStageId: lead.stageId, newStageId };
+    });
+  }
+  async function undo(s: Seed) {
+    await t.fetch("/webhooks/telegram/platform", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": SECRET },
+      body: JSON.stringify({
+        update_id: seq++,
+        callback_query: {
+          id: `cb${seq}`, from: { id: CHAT }, data: `un:${s.conversationId}`,
+          message: { message_id: 900, date: 1, chat: { id: CHAT, type: "private" } },
+        },
+      }),
+    });
+    await drain();
+    const state = await t.run(async (ctx) => ({
+      stageId: (await ctx.db.get(s.leadId))!.stageId, task: (await ctx.db.get(s.taskId))!.status,
+    }));
+    return { ...state, text: tgCalls.filter((c) => c.method === "editMessageText").at(-1)!.body.text as string };
+  }
+  const toLuz = (s: Seed) =>
+    t.run(async (ctx) => {
+      await ctx.db.patch(s.leadId, { assignedTo: s.luzId });
+      await ctx.db.patch(s.taskId, { assignedTo: s.luzId, assigneeIds: [s.luzId] });
+    });
+
+  test("lead e tarefa passaram para um colega: quem só edita os próprios não desfaz", async () => {
+    const s = await seed("manager", { leads: "edit_own", tasks: "edit_own" });
+    const { newStageId } = await autoRecord(s);
+    await toLuz(s);
+    const after = await undo(s);
+    expect(after).toMatchObject({ stageId: newStageId, task: "completed" });
+    expect(after.text).toContain("• Movi a etapa: sem permissão para alterar este lead, não desfiz");
+    expect(after.text).toContain("• Concluí a tarefa: sem permissão para alterar esta tarefa, não desfiz");
+  });
+
+  test("perdeu o nível de edição depois do passo: não desfaz nem no próprio lead", async () => {
+    const s = await seed("agent", { leads: "view_own", tasks: "view_own" });
+    const { newStageId } = await autoRecord(s);
+    expect(await undo(s)).toMatchObject({ stageId: newStageId, task: "completed" });
+  });
+
+  test.each([
+    ["gerente com `edit_own` nos próprios", "manager", { leads: "edit_own", tasks: "edit_own" }, true],
+    ["gerente com `edit_all` nos de colega", "manager", {}, false],
+    ["atendente (padrão `edit_own`) nos de colega", "agent", {}, false],
+  ] as const)("continua desfazendo: %s", async (_name, role, overrides, own) => {
+    const s = await seed(role, overrides);
+    const { oldStageId } = await autoRecord(s);
+    if (!own) await toLuz(s);
+    expect(await undo(s)).toMatchObject({ stageId: oldStageId, task: "pending" });
+  });
+});
