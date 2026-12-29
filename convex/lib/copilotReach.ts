@@ -140,7 +140,7 @@ const outsideEvent = (hint: string) => ({
  * Modo automático do Telegram: toda escrita que recebe `leadId` só age no lead EXATO do evento (o da conversa em foco,
  * injetada pelo servidor). O turno nasce da mensagem de um cliente, sem clique de ninguém: sem isto, o texto dele moveria
  * leads de outras pessoas. Outro lead do mesmo contato também é recusado: o contato pode ser uma empresa, com um lead por
- * pessoa. Sem `leadId` a ferramenta já usa o foco. Id inexistente, de outra tabela ou de outra empresa responde igual.
+ * pessoa. Sem `leadId`, tarefa e ferramentas de cliente usam o foco (`moveLead` exige `leadId`). Id inexistente, de outra tabela ou de outra empresa responde igual.
  * As ferramentas que falam com o cliente ainda passam por `outsideAutoConversation`.
  */
 export async function leadOutsideAutoEvent(ctx: MutationCtx, scope: AutoScope, leadIdRaw: unknown) {

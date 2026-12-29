@@ -586,9 +586,9 @@ export async function runConfigCopilotWriteTool(
         const gate = await autopilotGate(ctx, agent!);
         if (!gate.ok) {
           return humanAction(
-            `O modo automático só é liberado com ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação ` +
+            `O modo automático ("Responder sozinha") só é liberado com ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação ` +
               `(hoje: ${gate.reviewed} revisadas, ${Math.round(gate.rate * 100)}% aceitas). Para ativar antes disso, abra ` +
-              `Configurações › Atendente IA, escolha o modo automático e confirme o aceite de risco. O Copiloto não faz esse aceite.`,
+              `Configurações › Atendente IA, escolha "Responder sozinha" e confirme o aceite de risco. O Copiloto não faz esse aceite.`,
             AI_SETTINGS_URL
           );
         }
