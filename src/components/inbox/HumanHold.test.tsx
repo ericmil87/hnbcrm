@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { useExpiryRerender } from "@/hooks/useExpiryRerender";
+import { autoReturnAtOf } from "@/lib/assumeIdleUi";
 import { humanHoldOf, type HumanHoldFields } from "@/lib/humanHoldUi";
 import { AiControlMenu } from "./AiControlMenu";
 import { HumanHoldBar } from "./HumanHoldBar";
@@ -35,6 +36,44 @@ describe("HumanHoldBar", () => {
   });
 });
 
+describe("volta agendada para a IA", () => {
+  const bar = (at: number, over: Partial<ComponentProps<typeof HumanHoldBar>> = {}) => (
+    <HumanHoldBar hold={null} canReply resuming={false} onResume={vi.fn()} autoReturnAt={at} {...over} />
+  );
+
+  it("uma linha truncada, sem botão novo", () => {
+    render(bar(Date.now() + 60_000));
+    const line = screen.getByText(/^Volta para a IA .* se ninguém responder$/);
+    expect(line).toHaveClass("min-w-0", "truncate");
+    expect(line).toHaveAttribute("title", line.textContent);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("com espera viva fica só a linha da espera", () => {
+    render(bar(Date.now() + 60_000, { hold: live() }));
+    expect(screen.getByText(/porque alguém respondeu pelo celular/)).toBeInTheDocument();
+    expect(screen.queryByText(/Volta para a IA/)).not.toBeInTheDocument();
+  });
+
+  it("some sozinha quando o horário passa", () => {
+    vi.useFakeTimers();
+    try {
+      const at = Date.now() + 60_000;
+      function Probe() {
+        const autoReturnAt = autoReturnAtOf({ aiAutoReturnAt: at }, Date.now());
+        useExpiryRerender(autoReturnAt);
+        return <HumanHoldBar hold={null} canReply resuming={false} onResume={vi.fn()} autoReturnAt={autoReturnAt} />;
+      }
+      render(<Probe />);
+      expect(screen.getByText(/Volta para a IA/)).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(60_001));
+      expect(screen.queryByText(/Volta para a IA/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("AiControlMenu", () => {
   const menu = (conversation: HumanHoldFields, over: Partial<ComponentProps<typeof AiControlMenu>> = {}) => (
     <AiControlMenu
@@ -57,6 +96,14 @@ describe("AiControlMenu", () => {
     await userEvent.click(screen.getByRole("button", { name: "IA pausada. Abrir controles da IA" }));
     expect(screen.getByText("IA pausada nesta conversa")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar agora" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Volta para a IA/)).not.toBeInTheDocument();
+  });
+
+  it("com volta agendada: botão igual e a frase no menu", async () => {
+    render(menu({ aiPausedUntil: Number.MAX_SAFE_INTEGER }, { autoReturnAt: Date.now() + 60_000 }));
+    await userEvent.click(screen.getByRole("button", { name: "IA pausada. Abrir controles da IA" }));
+    expect(screen.getByText("IA pausada nesta conversa")).toBeInTheDocument();
+    expect(screen.getByText(/^Volta para a IA .* se ninguém responder$/)).toBeInTheDocument();
   });
 
   it("com espera: forma curta no botão, frase completa e 'Voltar agora' no menu", async () => {

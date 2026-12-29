@@ -11,6 +11,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Conversas antigas não voltam.** Só conta mensagem do cliente recebida depois que a opção foi ligada.
 - **No vencimento** a conversa e o lead voltam para a IA como no botão "Devolver à IA", quem estava atendendo recebe um aviso, a troca fica registrada e a IA responde o cliente. Fora do horário de atendimento, ela espera a abertura.
 - **Não volta** quando há repasse esperando uma pessoa, suspeita de robô, conversa arquivada, lead fechado, contato que pediu para não falar com a IA, que não é cliente, pausa feita por agente, ou quando a IA não poderia responder (janela de 24 h da API oficial, modo "só classificar", plano inativo). Também não volta se, na hora de responder, a última mensagem do cliente já tiver mais que o prazo escolhido somado a 12 horas.
+- **Na tela.** Em Configurações, no painel de conversa do Atendente IA, o cartão "Conversa assumida sem resposta" tem o seletor "Se quem assumiu não responder o cliente". Quando há uma volta marcada, a conversa mostra abaixo do cabeçalho e no menu da IA "Volta para a IA às HH:MM se ninguém responder" (com a data quando não é hoje), e o ícone da IA na lista diz o mesmo. A linha some quando o horário passa.
 
 ## [0.103.0] - 2026-12-29
 
