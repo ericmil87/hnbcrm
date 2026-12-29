@@ -463,6 +463,25 @@ describe("a confirmação confere tudo de novo", () => {
     ]);
   });
 
+  test("título longo com e-mail ou telefone no ponto do corte: mascarado antes de cortar", async () => {
+    const s = await seed();
+    const leads = await addLeads(s, 7);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(leads[0], { title: "Pedido de cem canecas personalizadas, maria.oliveira@empresa.example.com" });
+      await ctx.db.patch(leads[1], { title: "Pedido de cem canecas personalizadas para festa, 11 98765-4321" });
+      await ctx.db.patch(leads[2], { title: "Pedido de cem canecas personalizadas para a festa de fim de ano da turma" });
+    });
+    const id = await propose(s, "marta", leads);
+    await t.run(async (ctx) => {
+      for (const lead of leads.slice(0, 3)) await ctx.db.patch(lead, { archivedAt: Date.now() });
+    });
+    const { message } = (await confirm(s, id)) as { message: string };
+    expect(message.split("\n").at(-1)).toBe(
+      "3 arquivados: Pedido de cem canecas personalizadas, (e-mail), Pedido de cem canecas personalizadas para festa, •••4321, " +
+        "Pedido de cem canecas personalizadas para a festa de fim de…"
+    );
+  });
+
   test("etapa removida ou que passou a fechar: nada muda e o cartão continua aberto", async () => {
     const s = await seed();
     const leads = await addLeads(s, 6);
