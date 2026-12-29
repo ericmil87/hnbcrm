@@ -161,7 +161,7 @@ describe("copilotConfigTools: leitura", () => {
     expect(json).not.toContain("_id");
     expect(result.name).toBe("Sofia");
     expect(result.persona).toBe(big);
-    expect(result.warning).toBeUndefined();
+    expect(result.warning).toMatch(/^A persona tem 17000 caracteres: não troque o texto inteiro/);
     expect(result.bridgeAiAckDone).toBe(false);
     expect(result.autopilotEligible).toBe(false);
     expect(result.channels[0].label).toBe("Número principal");
