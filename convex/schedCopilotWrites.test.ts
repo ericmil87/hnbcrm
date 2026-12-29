@@ -372,7 +372,7 @@ describe("remarcar, cancelar, aprovar, situação e desfazer", () => {
     await t.run((ctx) => ctx.db.patch(made.appointmentId!, { deposit }));
     const pend = await read(s.admin, "listAgendaPending", {});
     const ref = pend.itens.find((i: any) => i.tipo === "aprovacao").ref;
-    expect(JSON.stringify(await write(s.admin, "approveAppointment", { ref }))).toMatch(/comprovante do sinal ainda não chegou/);
+    expect((await write(s.admin, "approveAppointment", { ref })).preview).toMatch(/^Aprovar .+\nAtenção: o comprovante do sinal ainda não chegou\.$/);
     await t.run((ctx) => ctx.db.patch(made.appointmentId!, { deposit: { ...deposit, receiptAt: Date.now() } }));
     expect(JSON.stringify(await write(s.admin, "approveAppointment", { ref }))).not.toMatch(/comprovante/);
   });

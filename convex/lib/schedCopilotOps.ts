@@ -580,12 +580,18 @@ async function previewWithWarnings(
 const CITE_TO_FORCE =
   "Só se o usuário pedir EXPLICITAMENTE esse recurso (resourceName) a prévia o mantém, com o aviso em destaque e a confirmação valendo como aceite da regra. Não cite o recurso por conta própria.";
 
+/**
+ * Aviso em linha própria DEPOIS do título: a tela destaca as linhas do cartão que começam com "Atenção: "
+ * (`splitWarnings` em `src/lib/copilotPreview.ts`).
+ */
+const withAttention = (preview: string, attention: string | undefined) => (attention ? `${preview}\n${attention}` : preview);
+
 /** Destaque da prévia quando a confirmação vai forçar recurso fechado/bloqueado que o membro pediu de propósito. */
 function attentionText(warnings: ReadonlyArray<Violation>, plan: ReadonlyArray<PlanItem>): string | undefined {
   const bad = unavailableOf(warnings);
   if (bad.length === 0) return undefined;
   const names = [...new Set(bad.map((v) => safeText(plan.find((p) => p.resourceId === resourceOfViolation(v))?.resourceName ?? "") || "o recurso"))];
-  return `ATENÇÃO, REGRA DA AGENDA: ${warnText(bad)}. Confirmar marca em ${names.join(" e ")} MESMO ASSIM (você assume a exceção).`;
+  return `Atenção: regra da agenda: ${warnText(bad)}. Confirmar marca em ${names.join(" e ")} MESMO ASSIM (você assume a exceção).`;
 }
 
 /** Avisos para a prévia: uma linha sem ponto final duplicado ("…passou.."). */
@@ -619,7 +625,7 @@ async function savePending(
     preview,
     ...(warnings.length > 0 ? { avisos: warnings.map((w) => safeText(w.message, 160)) } : {}),
     ...(attention ? { atencao: attention } : {}),
-    proximo_passo: attention ? `${NEXT_STEP} Avise o usuário do ATENÇÃO da prévia: confirmar força uma regra da agenda.` : NEXT_STEP,
+    proximo_passo: attention ? `${NEXT_STEP} Avise o usuário da linha "Atenção" da prévia: confirmar força uma regra da agenda.` : NEXT_STEP,
   };
 }
 
@@ -862,7 +868,7 @@ async function previewBook(ctx: MutationCtx, args: Record<string, unknown>, env:
       force: p.force,
       ...(notes ? { notes } : {}),
     },
-    attention ? `${attention} ${preview}` : preview,
+    withAttention(preview, attention),
     p.warnings,
     attention
   );
@@ -1091,7 +1097,7 @@ async function previewReschedule(ctx: MutationCtx, args: Record<string, unknown>
   return await savePending(
     ctx, env.sc, env.now, "rescheduleAppointment",
     { kind: "reschedule", ...snapshotArgs(a), startTime: start.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force, ...notice.pendingArgs },
-    attention ? `${attention} ${preview}` : preview,
+    withAttention(preview, attention),
     p.warnings,
     attention
   );
@@ -1122,9 +1128,9 @@ async function previewCancel(ctx: MutationCtx, args: Record<string, unknown>, en
 }
 
 /** Prazo do sinal: aprovar sem comprovante é decisão da pessoa, mas ela precisa saber (em grupo, o sinal está na linha principal). */
-async function missingReceiptLine(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<string> {
+async function missingReceiptLine(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<string | undefined> {
   const rows = a.deposit || !a.partyKey ? [a] : await ctx.db.query("schedAppointments").withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", a.organizationId).eq("partyKey", a.partyKey)).take(10);
-  return rows.some(acceptsDepositReceipt) ? " ATENÇÃO: o comprovante do sinal ainda não chegou." : "";
+  return rows.some(acceptsDepositReceipt) ? "Atenção: o comprovante do sinal ainda não chegou." : undefined;
 }
 
 async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, env: WriteEnv): Promise<SchedToolResult> {
@@ -1139,8 +1145,8 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
   }
   const notice = await customerNoticeLine(ctx, a, "approve", args, env.now, " O cliente NÃO é avisado por aqui.");
-  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${await missingReceiptLine(ctx, a)}${notice.text}`;
-  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, preview);
+  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${notice.text}`;
+  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, withAttention(preview, await missingReceiptLine(ctx, a)));
 }
 
 const STATUS_TARGETS = ["confirmed", "checked_in", "completed", "no_show"] as const;
@@ -1291,7 +1297,7 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
     return await savePending(
       ctx, env.sc, env.now, "resolveAgendaConflict",
       { ...base, action: { type: "resource", resourceIds: pr.plan.map((x) => x.resourceId), force: pr.force } },
-      attentionR ? `${attentionR} ${previewR}` : previewR, pr.warnings, attentionR
+      withAttention(previewR, attentionR), pr.warnings, attentionR
     );
   }
   const t = target;
@@ -1308,7 +1314,7 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
   return await savePending(
     ctx, env.sc, env.now, "resolveAgendaConflict",
     { ...base, action: { type: "reschedule", startTime: t.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force }, ...noticeR.pendingArgs },
-    attention ? `${attention} ${preview}` : preview, p.warnings, attention
+    withAttention(preview, attention), p.warnings, attention
   );
 }
 
