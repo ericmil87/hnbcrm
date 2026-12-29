@@ -35,6 +35,12 @@ describe.each(Object.entries(THEMES))("contraste do cartão no tema %s", (_theme
     expect(contrastRatio(token(block, "semantic-success"), card)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("borda do cartão comum se destaca do painel e do próprio cartão", () => {
+    for (const around of ["surface-raised", "surface-overlay"]) {
+      expect(contrastRatio(token(block, "brand-500"), token(block, around))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("triângulo sobre o círculo de perigo", () => {
     expect(contrastRatio(token(block, "on-danger"), token(block, "semantic-error"))).toBeGreaterThanOrEqual(4.5);
   });
