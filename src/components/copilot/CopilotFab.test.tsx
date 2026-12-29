@@ -13,16 +13,16 @@ describe("CopilotFab: selo de propostas abertas", () => {
   beforeEach(() => useQuery.mockReset());
 
   it("conta as propostas e diz o número no nome do botão", () => {
-    useQuery.mockReturnValue([{}, {}]);
+    useQuery.mockReturnValue(2);
     render(<CopilotFab onOpen={() => {}} organizationId={org} />);
     expect(screen.getByRole("button", { name: "Abrir Copiloto: 2 propostas para confirmar" })).toHaveTextContent("2");
   });
 
   it("singular, e 9+ no teto", () => {
-    useQuery.mockReturnValue([{}]);
+    useQuery.mockReturnValue(1);
     const view = render(<CopilotFab onOpen={() => {}} organizationId={org} />);
     expect(screen.getByRole("button", { name: "Abrir Copiloto: 1 proposta para confirmar" })).toBeInTheDocument();
-    useQuery.mockReturnValue(Array.from({ length: 12 }, () => ({})));
+    useQuery.mockReturnValue(10);
     view.rerender(<CopilotFab onOpen={() => {}} organizationId={org} />);
     expect(screen.getByRole("button")).toHaveTextContent("9+");
   });

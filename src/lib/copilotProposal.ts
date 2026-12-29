@@ -69,22 +69,6 @@ export function proposalTitle(preview: string): string {
   return preview.split("\n", 1)[0].trim();
 }
 
-/** Slack for a device clock slightly behind the server. */
-const CLOCK_SLACK_MS = 2_000;
-/** The expiry job runs at `expiresAt`, so a live screen sees the card leave within seconds. */
-const EXPIRY_SEEN_WITHIN_MS = 60_000;
-
-/**
- * Why a card left the list without the person acting on it here. Before `expiresAt` it was resolved
- * elsewhere (Telegram, another tab, the Copilot): `null`, nothing to say. Long after it, the device
- * was asleep or offline and the action may well have been executed elsewhere: `"closed"`, because
- * "expired, ask again" could make the person repeat it.
- */
-export function goneReason(expiresAt: number, now: number): "expired" | "closed" | null {
-  if (now < expiresAt - CLOCK_SLACK_MS) return null;
-  return now <= expiresAt + EXPIRY_SEEN_WITHIN_MS ? "expired" : "closed";
-}
-
 const TOAST_MAX_CHARS = 80;
 
 /** A result too long for a toast, or of a batch (who was left out matters), stays on the screen. */

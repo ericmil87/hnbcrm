@@ -16941,8 +16941,16 @@ msgid "Esta Política pode ser atualizada periodicamente. Alterações relevante
 msgstr "Esta Política pode ser atualizada periodicamente. Alterações relevantes serão comunicadas por meios razoáveis, e a data de vigência no topo desta página será atualizada."
 
 #: src/components/copilot/useProposals.ts
-msgid "Esta proposta não está mais aberta: venceu ou já foi resolvida em outro lugar."
-msgstr "Esta proposta não está mais aberta: venceu ou já foi resolvida em outro lugar."
+msgid "Esta proposta foi cancelada."
+msgstr "Esta proposta foi cancelada."
+
+#: src/components/copilot/useProposals.ts
+msgid "Esta proposta já foi confirmada em outro lugar."
+msgstr "Esta proposta já foi confirmada em outro lugar."
+
+#: src/components/copilot/useProposals.ts
+msgid "Esta proposta não está mais aberta."
+msgstr "Esta proposta não está mais aberta."
 
 #: src/lib/bookingCopy.ts
 msgid "Esta proposta não vale mais. Recuse a proposta e marque de novo."

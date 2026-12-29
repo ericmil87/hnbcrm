@@ -104,8 +104,15 @@ export function CopilotPanel(props: CopilotPanelProps) {
     void sendMessage(value);
   };
 
+  /** Nothing left to focus in the cards. On touch, focusing the field would open the keyboard. */
+  const focusPanel = () => {
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    (touch ? scrollRef.current : textareaRef.current)?.focus({ preventScroll: true });
+  };
+
   const handleNewThread = () => {
     setInput("");
+    proposals.clearNotices();
     startNewThread();
   };
 
@@ -127,7 +134,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
   const content = (
     <>
       {/* Mensagens */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6 space-y-4">
+      <div ref={scrollRef} tabIndex={-1} className="outline-none flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6 space-y-4">
         {!hasConversation ? (
           <EmptyState onPickSuggestion={(s) => handleSend(s)} />
         ) : (
@@ -158,7 +165,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
         )}
 
         {/* Propostas abertas (two-phase): só executam aqui */}
-        <ProposalCards proposals={proposals} />
+        <ProposalCards proposals={proposals} onFocusLost={focusPanel} />
       </div>
 
       {/* Composer */}
@@ -193,17 +200,23 @@ export function CopilotPanel(props: CopilotPanelProps) {
   );
 
   return (
-    <SlideOver
-      open={props.open}
-      onClose={props.onClose}
-      title={t`Copiloto`}
-      titleIcon={<Sparkles size={18} className="text-brand-500 shrink-0" aria-hidden="true" />}
-      headerActions={newThreadButton}
-      className="md:w-[520px] lg:w-[600px] xl:w-[680px]"
-      bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
-    >
-      {content}
-    </SlideOver>
+    <>
+      {/* Outside the SlideOver, which unmounts when closed: a live region must exist before its text. */}
+      <div role="status" aria-live="polite" className="sr-only">
+        <span key={proposals.announcement.seq}>{proposals.announcement.text}</span>
+      </div>
+      <SlideOver
+        open={props.open}
+        onClose={props.onClose}
+        title={t`Copiloto`}
+        titleIcon={<Sparkles size={18} className="text-brand-500 shrink-0" aria-hidden="true" />}
+        headerActions={newThreadButton}
+        className="md:w-[520px] lg:w-[600px] xl:w-[680px]"
+        bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        {content}
+      </SlideOver>
+    </>
   );
 }
 

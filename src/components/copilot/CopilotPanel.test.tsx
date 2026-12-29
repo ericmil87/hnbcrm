@@ -8,24 +8,39 @@ import en from "../../i18n/server-messages/en.json";
 import es from "../../i18n/server-messages/es.json";
 import { setServerDictionary } from "../../i18n/serverText";
 
-const { confirm, cancel, list } = vi.hoisted(() => ({
+const { confirm, cancel, list, server, newThread } = vi.hoisted(() => ({
+  /** Real status of each proposal, as `outcomes` answers. Missing id = no answer. */
+  server: { status: {} as Record<string, string>, down: false },
+  newThread: vi.fn(),
   confirm: vi.fn(),
   cancel: vi.fn(),
   list: { current: [] as { _id: string; tool: string; preview: string; expiresAt: number; createdAt: number }[] },
 }));
-vi.mock("convex/react", () => ({
-  useQuery: (ref: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(ref) === "copilot:listPendingActions"
-      ? list.current
-      : undefined,
-  useMutation: (ref: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(ref) === "copilot:confirmPendingAction" ? confirm : cancel,
-}));
+vi.mock("convex/react", () => {
+  const outcomes = (ids: string[]) => ids.flatMap((_id) => (server.status[_id] ? [{ _id, status: server.status[_id] }] : []));
+  return {
+    useConvex: () => ({
+      query: async (_ref: unknown, args: { ids: string[] }) => {
+        if (server.down) throw new Error("offline");
+        return outcomes(args.ids);
+      },
+    }),
+    useQuery: (ref: Parameters<typeof getFunctionName>[0], args: "skip" | { ids: string[] }) => {
+      const name = getFunctionName(ref);
+      if (args === "skip") return undefined;
+      if (name === "copilot:listPendingActions") return list.current;
+      if (name === "copilotProposalOutcomes:outcomes") return server.down ? undefined : outcomes(args.ids);
+      return undefined;
+    },
+    useMutation: (ref: Parameters<typeof getFunctionName>[0]) =>
+      getFunctionName(ref) === "copilot:confirmPendingAction" ? confirm : cancel,
+  };
+});
 vi.mock("@/hooks/useCopilotStream", () => ({
   toolLabel: (name: string) => name,
   useCopilotStream: () => ({
     streamingText: "", activeTools: [], isStreaming: false, error: null, threadId: null,
-    sendMessage: vi.fn(), startNewThread: vi.fn(), discardThread: vi.fn(),
+    sendMessage: vi.fn(), startNewThread: newThread, discardThread: vi.fn(),
   }),
 }));
 
@@ -47,6 +62,8 @@ describe("CopilotPanel: confirmação", () => {
   beforeEach(() => {
     confirm.mockReset();
     cancel.mockReset();
+    server.status = { pa1: "pending" };
+    server.down = false;
     list.current = [card()];
   });
 
@@ -115,7 +132,10 @@ describe("CopilotPanel: confirmação", () => {
     confirm.mockRejectedValue(new ConvexError("Grupo não existe mais"));
     open();
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    expect(await screen.findByText("Grupo não existe mais")).toBeInTheDocument();
+    const notice = await screen.findByTestId("proposal-notice");
+    expect(notice).toHaveAttribute("data-kind", "refused");
+    expect(notice).toHaveTextContent("Grupo não existe mais");
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
   });
 
   it("falha ao cancelar aparece para a pessoa", async () => {
@@ -130,6 +150,8 @@ describe("CopilotPanel: cartões de proposta", () => {
   beforeEach(() => {
     confirm.mockReset();
     cancel.mockReset();
+    server.status = { pa1: "pending" };
+    server.down = false;
     list.current = [card()];
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
@@ -154,15 +176,31 @@ describe("CopilotPanel: cartões de proposta", () => {
     expect(await screen.findByText("Mensagem enviada.")).toBeInTheDocument();
   });
 
-  it("recusa libera os botões de novo", async () => {
-    confirm.mockRejectedValue(new ConvexError("Grupo não existe mais"));
+  it.each([
+    ["falha de rede", new Error("offline")],
+    ["falha técnica no servidor", new ConvexError("Não foi possível executar a ação. Tente de novo ou peça outra vez ao Copiloto.")],
+  ])("%s: o cartão volta a aceitar o toque", async (_name, error) => {
+    confirm.mockRejectedValue(error);
     open();
     fireEvent.click(button("Confirmar"));
     await waitFor(() => expect(button("Confirmar")).toBeEnabled());
+    expect(screen.queryByTestId("proposal-notice")).toBeNull();
+  });
+
+  it("confirmar algo já confirmado em outro lugar não manda pedir de novo", async () => {
+    confirm.mockRejectedValue(new ConvexError("Proposta já resolvida; peça de novo se ainda precisar"));
+    server.status = { pa1: "executed" };
+    open();
+    fireEvent.click(button("Confirmar"));
+    expect(await screen.findByTestId("proposal-notice")).toHaveTextContent("Esta proposta já foi confirmada em outro lugar.");
+    expect(document.body).not.toHaveTextContent(/peça de novo/i);
   });
 
   it("cancelar trava, chama uma vez e dá retorno", async () => {
-    cancel.mockResolvedValue(null);
+    cancel.mockImplementation(async () => {
+      server.status = { pa1: "canceled" };
+      return null;
+    });
     open();
     fireEvent.click(button("Cancelar"));
     fireEvent.click(button("Cancelar"));
@@ -176,43 +214,145 @@ describe("CopilotPanel: cartões de proposta", () => {
     expect(screen.getByText("Vale até 14:15")).toBeInTheDocument();
   });
 
-  it("cartão que vence deixa um aviso dispensável no lugar", () => {
-    const view = open();
-    vi.setSystemTime(NOW + 15 * 60_000 + 500);
+  it("cancelar algo já executado avisa isso, não 'Proposta cancelada'", async () => {
+    cancel.mockResolvedValue(null);
+    server.status = { pa1: "executed" };
+    open();
+    fireEvent.click(button("Cancelar"));
+    const notice = await screen.findByTestId("proposal-notice");
+    expect(notice).toHaveAttribute("data-kind", "executed");
+    // Notice and toast.
+    await waitFor(() => expect(screen.getAllByText("Esta proposta já foi confirmada em outro lugar.")).toHaveLength(2));
+    expect(screen.queryByText("Proposta cancelada")).toBeNull();
+  });
+
+  it("cancelar sem conseguir ler o estado: texto neutro", async () => {
+    cancel.mockResolvedValue(null);
+    server.down = true;
+    open();
+    fireEvent.click(button("Cancelar"));
+    expect(await screen.findByTestId("proposal-notice")).toHaveTextContent("Esta proposta não está mais aberta.");
+    expect(screen.queryByText("Proposta cancelada")).toBeNull();
+  });
+
+  const leaves = (view: ReturnType<typeof render>, status: string | null, isOpen = true) => {
+    server.status = status ? { pa1: status } : {};
     list.current = [];
-    view.rerender(ui());
+    view.rerender(ui("org1", isOpen));
+  };
+
+  it.each([
+    ["expired", "Esta proposta venceu. Peça de novo se ainda precisar."],
+    ["executed", "Esta proposta já foi confirmada em outro lugar."],
+    ["canceled", "Esta proposta foi cancelada."],
+  ])("sai da lista sem toque aqui (%s): vale o estado do servidor, não o relógio", (status, text) => {
+    const view = open();
+    // Seconds after the deadline: the clock alone would say "expired" for all of them.
+    vi.setSystemTime(NOW + 15 * 60_000 + 500);
+    leaves(view, status);
     const notice = screen.getByTestId("proposal-notice");
+    expect(notice).toHaveAttribute("data-kind", status);
     expect(notice).toHaveTextContent("Fazer algo com Bia");
-    expect(notice).toHaveTextContent("Esta proposta venceu. Peça de novo se ainda precisar.");
-    expect(screen.getByRole("status")).toHaveTextContent("Esta proposta venceu");
+    expect(notice).toHaveTextContent(text);
+    expect(screen.getByRole("status")).toHaveTextContent(text);
     fireEvent.click(button("Dispensar aviso"));
     expect(screen.queryByTestId("proposal-notice")).toBeNull();
   });
 
-  it("vence com o painel fechado: o aviso está lá ao abrir", () => {
+  it("enquanto o estado não chega, texto neutro; depois, o real", () => {
+    const view = open();
+    vi.setSystemTime(NOW + 15 * 60_000 + 500);
+    leaves(view, null);
+    expect(screen.getByTestId("proposal-notice")).toHaveTextContent("Esta proposta não está mais aberta.");
+    expect(document.body).not.toHaveTextContent(/peça de novo/i);
+    leaves(view, "executed");
+    expect(screen.getByTestId("proposal-notice")).toHaveAttribute("data-kind", "executed");
+  });
+
+  it("sai com o painel fechado: o aviso está lá ao abrir, sem repetir anúncio", () => {
     const view = open();
     view.rerender(ui("org1", false));
-    vi.setSystemTime(NOW + 15 * 60_000 + 500);
-    list.current = [];
-    view.rerender(ui("org1", false));
+    const region = screen.getByRole("status");
+    leaves(view, "expired", false);
     view.rerender(ui());
     expect(screen.getByTestId("proposal-notice")).toHaveTextContent("Esta proposta venceu");
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region.textContent).toBe("");
   });
 
-  it("some antes da validade (confirmada em outro lugar ou retirada): nada a dizer", () => {
+  it("anúncio velho some ao fechar e reabrir", () => {
     const view = open();
-    vi.setSystemTime(NOW + 60_000);
-    list.current = [];
+    leaves(view, "expired");
+    expect(screen.getByRole("status")).toHaveTextContent("venceu");
+    view.rerender(ui("org1", false));
     view.rerender(ui());
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("resposta que chega com o painel fechado também vira toast", async () => {
+    let finish: (v: unknown) => void = () => {};
+    confirm.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const view = open();
+    fireEvent.click(button("Confirmar"));
+    view.rerender(ui("org1", false));
+    await act(async () => finish({ ok: true, message: "Feito.\nLuz ficou de fora" }));
+    expect(await screen.findByText(/Luz ficou de fora/)).toBeInTheDocument();
     expect(screen.queryByTestId("proposal-notice")).toBeNull();
+    view.rerender(ui());
+    expect(screen.getByTestId("proposal-notice")).toHaveTextContent("Luz ficou de fora");
   });
 
-  it("some percebido muito depois da validade: não afirma que venceu", () => {
+  it("guarda só os 5 avisos mais recentes, e 'Nova conversa' limpa", () => {
+    list.current = Array.from({ length: 7 }, (_, i) => card({ _id: `p${i}`, preview: `Proposta ${i}`, createdAt: NOW + i }));
+    server.status = Object.fromEntries(list.current.map((p) => [p._id, "expired"]));
     const view = open();
-    vi.setSystemTime(NOW + 60 * 60_000);
     list.current = [];
     view.rerender(ui());
-    expect(screen.getByTestId("proposal-notice")).toHaveAttribute("data-kind", "closed");
+    const notices = screen.getAllByTestId("proposal-notice");
+    expect(notices).toHaveLength(5);
+    expect(notices[0]).toHaveTextContent("Proposta 2");
+    fireEvent.click(button("Nova conversa"));
+    expect(screen.queryAllByTestId("proposal-notice")).toHaveLength(0);
+    expect(newThread).toHaveBeenCalled();
+  });
+
+  describe("foco", () => {
+    const two = () => {
+      list.current = [card(), card({ _id: "pa2", preview: "Mover Luz", createdAt: NOW + 1 })];
+      server.status = { pa1: "pending", pa2: "pending" };
+    };
+    const press = (el: HTMLElement) => {
+      el.focus();
+      fireEvent.click(el);
+    };
+    const first = (name: string) => screen.getAllByRole("button", { name })[0];
+
+    it("vai para o aviso no lugar do cartão; ao dispensar, para o próximo; no fim, para o campo", async () => {
+      two();
+      confirm.mockRejectedValue(new ConvexError("Grupo não existe mais"));
+      open();
+      press(first("Confirmar"));
+      const notice = await screen.findByTestId("proposal-notice");
+      expect(notice).toHaveFocus();
+      press(button("Dispensar aviso"));
+      expect(screen.getByRole("group", { name: "Mover Luz" })).toHaveFocus();
+
+      press(button("Confirmar"));
+      await screen.findByTestId("proposal-notice");
+      press(button("Dispensar aviso"));
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    });
+
+    it("não rouba o foco de quem está digitando", () => {
+      two();
+      const view = open();
+      first("Confirmar").focus();
+      screen.getByRole("textbox").focus();
+      list.current = list.current.slice(1);
+      server.status = { pa1: "expired" };
+      view.rerender(ui());
+      expect(screen.getByRole("textbox")).toHaveFocus();
+    });
   });
 
   it("trocar de empresa não vira aviso de vencida", () => {
