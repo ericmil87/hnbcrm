@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.102.0] - 2026-12-28
 
 ### A IA espera quando a equipe responde
 
