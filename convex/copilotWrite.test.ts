@@ -228,6 +228,42 @@ describe("atalho da conferência de datas (createTask e createQuickReply)", () =
     }
   );
 
+  // Paridade: uma frase (ou mais) por forma que `datedTextCheck.ts` reconhece. Forma nova lá ganha uma frase aqui.
+  const PT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const WEEKDAYS = [
+    "domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "segunda-feira", "terça feira", "2ª feira", "dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb.",
+    "lunes", "martes", "miércoles", "jueves", "viernes", "Sunday", "Monday", "Saturday",
+  ];
+  const RECOGNIZED = [
+    // Só com letras: é aqui que o atalho pode errar.
+    ...PT.map((m) => `Voltamos no primeiro de ${m}`),
+    ...PT.map((m) => `VOLTAMOS NO PRIMEIRO DE ${m.toUpperCase()}`),
+    "Voltamos no primeiro de janeiro do ano que vem", "Sábado, primeiro de maio", "Voltamos no primeiro de marc\u0327o", "Voltamos no **primeiro** de _janeiro_",
+    "Hoje não abrimos", "Amanhã fechamos", "Amanha fechamos", "Voltamos amanha\u0303", "Ontem mudou", "Anteontem mudou", "Depois de amanhã voltamos", "DEPOIS DE AMANHÃ", "Fechado *hoje*",
+    // Com algarismo.
+    ...PT.flatMap((m) => [`Dia 2 de ${m}`, `Dia 2 de ${m} de 2027`, `Dia 2 ${m.slice(0, 3)} 2027`, `Dia 2/${m.slice(0, 3)}/2027`]),
+    ...ES.map((m) => `Cerrado el 2 de ${m} de 2027`),
+    ...EN.flatMap((m) => [`Closed on ${m} 2, 2027`, `Closed on 2 ${m.slice(0, 3)} 2027`]),
+    ...WEEKDAYS.flatMap((d) => [`Aula ${d}, 25/06/2027`, `Aula 25/06/2027 (${d})`]),
+    "1º de janeiro", "Fechado dia 31/12", "02/01/2027", "02-01-2027", "02.01.2027", "Dia 02/01/27", "2027-01-02", "31/12 de 2026", "De 24/12 a 02/01",
+    "Aula no dia 31/02/2027",
+  ];
+  const seen = (text: string) => check(text).some((r) => r.findings.length > 0 || r.lines.length > 0);
+
+  test("paridade: o que a conferência reconhece nunca é pulado pelo atalho", () => {
+    // Uma frase que a conferência não reconhece não prova nada: sai da lista ou está escrita errado.
+    expect(RECOGNIZED.filter((text) => !seen(text))).toEqual([]);
+    expect(RECOGNIZED.filter((text) => !mayMentionDate(text))).toEqual([]);
+  });
+
+  test("dia da semana sozinho e dia sem mês não são data para a conferência: o atalho não perde nada", () => {
+    for (const text of [...WEEKDAYS.map((d) => `Aula ${d} que vem`), "Voltamos dia 5", "Vence dia 1º", "Fechado em jan", "Fechado em enero"]) {
+      expect(seen(text), text).toBe(false);
+    }
+  });
+
   test("texto sem data grava como antes; com data, o aviso continua", async () => {
     const t = setup();
     vi.setSystemTime(NOW);

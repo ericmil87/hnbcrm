@@ -1501,7 +1501,8 @@ export const internalRunCopilotWriteTool = internalMutation({
 
 /**
  * Pode haver data no texto? Folgado de propósito: na dúvida, `true`, e a conferência decide. Toda data que
- * `datedTextCheck.ts` reconhece tem algarismo ou uma destas palavras; reconhecimento novo lá exige rever esta lista.
+ * `datedTextCheck.ts` reconhece tem algarismo ou uma destas palavras; reconhecimento novo lá exige rever esta lista
+ * (paridade em `copilotWrite.test.ts`).
  */
 const DATE_HINT = new RegExp(
   "\\d|hoje|ontem|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|" +
