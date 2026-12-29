@@ -257,14 +257,15 @@ const DISCREET_MAX = 200;
 /** Full-mode customer quote cap (review F1 #13); the rest is "continua no CRM". */
 export const FULL_QUOTE_MAX = 3000;
 
-/** Plain text → safe HTML for this mode (discreet = e-mails out, 200 chars, masked digits). */
-function safe(text: string, discreet: boolean, max?: number): string {
+/** Text for this mode, not escaped yet (discreet = e-mails out, 200 chars, masked digits). */
+function plain(text: string, discreet: boolean, max?: number): string {
   let t = scrub(text, discreet);
   const cap = discreet ? DISCREET_MAX : max;
   if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).trimEnd()}…`;
   if (discreet) t = maskDigitRuns(t);
-  return escapeHtml(t);
+  return t;
 }
+const safe = (text: string, discreet: boolean, max?: number) => escapeHtml(plain(text, discreet, max));
 
 export function initials(name: string): string {
   const parts = stripEmails(name).trim().split(/\s+/).filter(Boolean);
@@ -294,10 +295,15 @@ export function redactName(ctx: Pick<CardContext, "discreet" | "lead">, text: st
   return out;
 }
 
+/** `safeText` before escaping, for whoever escapes later. */
+export function redactedText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
+  if (ctx.discreet && !ctx.lead) return "";
+  return plain(redactName(ctx, text), ctx.discreet, max);
+}
+
 /** `safe` + name redaction; in discreet mode without a known lead, free text is dropped. */
 export function safeText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
-  if (ctx.discreet && !ctx.lead) return "";
-  return safe(redactName(ctx, text), ctx.discreet, max);
+  return escapeHtml(redactedText(ctx, text, max));
 }
 
 function leadName(ctx: CardContext): string {

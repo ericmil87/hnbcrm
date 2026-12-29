@@ -31,7 +31,7 @@ import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
-import { escapeHtml, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
+import { escapeHtml, htmlToPlainText, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
 import {
   TELEGRAM_FILE_MAX_BYTES,
   downloadTelegramFile,
@@ -47,7 +47,7 @@ import { replyBlockedByOptOut } from "./lib/restSendGuard";
 import { MAX_IMAGE_BYTES } from "./vision";
 import { wrapUntrusted, wrapUntrustedJson } from "./lib/promptEnvelope";
 import { safeTimezone } from "./lib/promptDateTime";
-import { initials, proposalCardText } from "./lib/telegramNotifications";
+import { initials, proposalCardText, redactedText } from "./lib/telegramNotifications";
 import {
   AUTO_TURN_TRIGGERS,
   SUGGEST_TRIGGERS,
@@ -886,6 +886,8 @@ export const internalAssistantEvent = internalQuery({
       leadId: v.optional(v.id("leads")),
       handoffId: v.optional(v.id("handoffs")),
       leadLabel: v.string(),
+      discreet: v.boolean(),
+      leadTitle: v.optional(v.string()),
       timezone: v.string(),
       allowedWriteTools: v.array(v.string()),
     }),
@@ -917,8 +919,9 @@ export const internalAssistantEvent = internalQuery({
         .filter(Boolean)
         .join("\n"),
       conversationId: conversation._id,
-      ...(lead ? { leadId: lead._id } : {}),
+      ...(lead ? { leadId: lead._id, leadTitle: lead.title } : {}),
       ...(n.handoffId ? { handoffId: n.handoffId } : {}),
+      discreet,
       leadLabel: discreet ? initials(title) : title,
       timezone: safeTimezone(org.settings.timezone),
       allowedWriteTools: autoWriteTools(link),
@@ -1099,6 +1102,8 @@ type AssistantEvent = {
   leadId?: Id<"leads">;
   handoffId?: Id<"handoffs">;
   leadLabel: string;
+  discreet: boolean;
+  leadTitle?: string;
   timezone: string;
   allowedWriteTools: string[];
 };
@@ -1139,6 +1144,15 @@ async function claimAssistantTurn(
   }
   await deliverCard(ctx, args.notificationId);
   return null;
+}
+
+/**
+ * The model's free text in a discreet org: same treatment as the other texts (initials, 200 chars, masked digits).
+ * Markdown goes first, or "**Marta** Luz" would hide the name from the redaction. Not escaped.
+ */
+function discreetModelText(event: AssistantEvent, text: string): string {
+  const lead = event.leadTitle ? { lead: { id: "", title: event.leadTitle } } : {};
+  return redactedText({ discreet: true, ...lead }, htmlToPlainText(markdownToTelegramHtml(text)));
 }
 
 async function prepareAssistant(ctx: ActionCtx, linkId: Id<"telegramLinks">, notificationId: Id<"notifications">) {
@@ -1202,7 +1216,8 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     { runId: outcome.agentRunId },
   );
   if (steps.length === 0) {
-    const why = outcome.finalText.trim().replace(/\s+/g, " ").slice(0, 300);
+    const said = event.discreet ? discreetModelText(event, outcome.finalText) : outcome.finalText;
+    const why = said.trim().replace(/\s+/g, " ").slice(0, 300);
     await deliverCard(ctx, args.notificationId, { preface: `🤔 Não decidi sozinha${why ? `: ${why}` : "."}` });
     await sendPendingCards(ctx, target, outcome.pendingActionIds);
     return -1;
@@ -1210,7 +1225,9 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
   const stepLines: string[] = await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId: outcome.agentRunId });
   const now = Date.now();
   const time = new Intl.DateTimeFormat("pt-BR", { timeZone: event.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(now));
-  const contextHtml = outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
+  const contextHtml = event.discreet
+    ? escapeHtml(discreetModelText(event, outcome.finalText.trim()))
+    : outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
   const text = [
     `🤖 Resolvi sozinha · <b>${escapeHtml(event.leadLabel)}</b> · ${time}`,
     contextHtml,

@@ -975,6 +975,20 @@ describe("modos (D22)", () => {
     expect(lines.map((l) => `• ${l}`)).toEqual(expected);
   });
 
+  test.each([true, false])("modo discreto: o texto do modelo sai com iniciais e dígitos mascarados (com ação: %s)", async (wrote) => {
+    const s = await seed({ discreet: true });
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    if (wrote) llmQueue.push(toolFrames("createTask", '{"title":"Ligar às 15h"}'));
+    llmQueue.push(textFrames("**Maria** Souza quer fechar <hoje>; o número dela é 11 98765-4321 e o e-mail maria@example.test."));
+    await messageEvent(s, "quero fechar");
+    await drain();
+    const card = sends().map((c) => String(c.body.text)).find((x) => x.includes("quer fechar"))!;
+    expect(card).toContain(wrote ? "Resolvi sozinha" : "Não decidi sozinha");
+    expect(card).toContain("M. S. quer fechar &lt;hoje&gt;");
+    expect(card).not.toMatch(/Maria|Souza|98765|example\.test/);
+  });
+
   test("'Resolvi sozinha' de ponta a ponta: mover etapa e criar tarefa com nome e destino", async () => {
     const s = await seed();
     await setAssistant(s, { mode: "auto" });
