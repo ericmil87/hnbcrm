@@ -940,7 +940,7 @@ describe("modos (D22)", () => {
 
   test.each([
     [false, ["• Movi Marta &lt;Luz&gt; para Fechamento", "• Criei a tarefa «Ligar para Marta às 15h» (Marta &lt;Luz&gt;)", "• Instruí a IA na conversa com Maria Souza"]],
-    [true, ["• Movi M. &lt;. para Fechamento", "• Criei a tarefa «Ligar para M. &lt;. às 15h» (M. &lt;.)", "• Instruí a IA na conversa com M. S."]],
+    [true, ["• Movi M. L. para Fechamento", "• Criei a tarefa «Ligar para M. L. às 15h» (M. L.)", "• Instruí a IA na conversa com M. S."]],
   ])("'Resolvi sozinha' diz o que foi feito e em quem, mesmo em outro lead (discreto: %s)", async (discreet, expected) => {
     const s = await seed({ discreet });
     await setAssistant(s, { mode: "auto" });
@@ -1174,32 +1174,33 @@ describe("modos (D22)", () => {
       });
     });
     expect((await t.run((ctx) => ctx.db.get(handoffId)))!.status).toBe("rejected");
-    const taskId = await t.run((ctx) =>
+    const newTask = () => t.run((ctx) =>
       ctx.db.insert("tasks", {
         organizationId: s.organizationId, title: "Visita", type: "task", status: "pending", priority: "medium",
         createdBy: s.adminId, createdAt: Date.now(), updatedAt: Date.now(),
       } as any),
     );
+    const taskId = await newTask();
     const steps = await t.query(internal.telegramCopilot.internalAutoStepsForRun, { runId: agentRunId });
     expect(steps.map((st) => st.kind)).toEqual(["instruct"]);
-    const record = async (messageId: number, extraSteps: any[] = []) =>
+    const record = async (messageId: number, recordSteps: any[]) =>
       t.run((ctx) =>
         ctx.db.insert("telegramDeliveries", {
           organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId, kind: "auto_record",
           conversationId: s.conversationId, sentAt: Date.now(),
-          undo: { steps: [...steps, ...extraSteps], expiresAt: Date.now() + 600_000 },
+          undo: { steps: recordSteps, expiresAt: Date.now() + 600_000 },
         }),
       );
-    await record(800, [{ kind: "create_task", refId: taskId, before: {} }]);
+    await record(800, [...steps, { kind: "create_task", refId: taskId, before: {} }]);
     await tap(800, `un:${s.conversationId}`);
     expect((await t.run((ctx) => ctx.db.get(handoffId)))!.status).toBe("pending");
     expect((await t.run((ctx) => ctx.db.get(taskId)))!.status).toBe("cancelled");
     expect(edits().some((e) => /^↩️ Desfeito/.test(e.body.text))).toBe(true);
-    // Mais dois desfazeres na mesma hora → pausa.
+    // Mais dois desfazeres na mesma hora, cada um com algo a desfazer → pausa.
     await setAssistant(s, { mode: "auto" });
-    await record(801);
+    await record(801, [{ kind: "create_task", refId: await newTask(), before: {} }]);
     await tap(801, `un:${s.conversationId}`);
-    await record(802);
+    await record(802, [{ kind: "create_task", refId: await newTask(), before: {} }]);
     await tap(802, `un:${s.conversationId}`);
     const link = await t.run((ctx) => ctx.db.get(s.linkId));
     expect(link!.assistant.autoPausedAt).toBeDefined();

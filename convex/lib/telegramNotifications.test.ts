@@ -20,7 +20,9 @@ import {
   reconnectQrKeyboard,
   callbackData,
   formatWhen,
+  initials,
   parseCallbackData,
+  safeText,
   tomorrowAt,
   type CardContext,
   type NotificationInput,
@@ -530,5 +532,24 @@ describe("telas da reconexão (v0.78)", () => {
       }
     }
     expect(parseCallbackData("rcq:k17abc")).toEqual({ verb: "rcq", id: "k17abc" });
+  });
+});
+
+describe("iniciais com emoji e símbolo", () => {
+  test.each([
+    ["🌸 Marta", "M."],
+    ["🌸Marta Luz", "M. L."],
+    ["Marta 🌸 Luz", "M. L."],
+    ["(Marta) élida", "M. É."],
+    ["+55 11 90000", "5. 1."],
+    ["🌸", "?"],
+    ["  ", "?"],
+  ])("%s → %s", (name, expected) => {
+    expect(initials(name)).toBe(expected);
+  });
+
+  test("texto cortado no meio de um emoji não deixa meio caractere", () => {
+    const out = safeText({ discreet: false }, "aaa🌸bbb", 4);
+    expect(out).toBe("aaa…");
   });
 });

@@ -261,19 +261,19 @@ export const FULL_QUOTE_MAX = 3000;
 function plain(text: string, discreet: boolean, max?: number): string {
   let t = scrub(text, discreet);
   const cap = discreet ? DISCREET_MAX : max;
-  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).trimEnd()}…`;
+  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
   if (discreet) t = maskDigitRuns(t);
   return t;
 }
 const safe = (text: string, discreet: boolean, max?: number) => escapeHtml(plain(text, discreet, max));
 
 export function initials(name: string): string {
-  const parts = stripEmails(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return parts
-    .slice(0, 2)
-    .map((p) => `${p[0]!.toUpperCase()}.`)
-    .join(" ");
+  // First letter (or digit, when the part has no letter) by code point: "🌸" alone is skipped, never cut in half.
+  const letters = stripEmails(name)
+    .split(/\s+/)
+    .map((p) => (p.match(/\p{L}/u) ?? p.match(/\p{N}/u))?.[0])
+    .filter((c) => c !== undefined);
+  return letters.length === 0 ? "?" : letters.slice(0, 2).map((c) => `${c.toUpperCase()}.`).join(" ");
 }
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
