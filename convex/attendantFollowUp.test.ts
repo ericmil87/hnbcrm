@@ -3685,8 +3685,10 @@ describe("lead perdido não recebe retorno; ganho segue igual", () => {
       expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode });
       const item = await t.run(async (ctx) => ctx.db.get(itemId));
       expect(item).toMatchObject({ status: "skipped", error: reasonCode });
-      const conversation = await t.run(async (ctx) => ctx.db.get(seed.conversationId));
-      expect(conversation!.aiTurnLock).toBeUndefined();
+      const runtime = await t.run(async (ctx) =>
+        ctx.db.query("conversationRuntime").withIndex("by_conversation", (q) => q.eq("conversationId", seed.conversationId)).first()
+      );
+      expect(runtime?.aiTurnLock).toBeUndefined();
     }
   );
 
