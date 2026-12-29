@@ -16,6 +16,7 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { acceptHandoffCore, rejectHandoffWithInstructionCore } from "../handoffs";
+import { armAssumeIdle } from "./assumeIdle";
 import { acceptAiDraftCore, discardAiDraftCore, requestAiDraftCore, returnToAiCore } from "../attendant";
 import { assumeConversationCore, internalSendMessageCore } from "../conversations";
 import { applyTaskCompletion, reopenTaskCore, snoozeTaskCore } from "./taskOps";
@@ -1560,6 +1561,11 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
         handoffState: (before.leadHandoffState ?? undefined) as Doc<"leads">["handoffState"],
         updatedAt: now,
       });
+    }
+    // Pessoa retomou a pausa: a volta à IA recomeça a contar (`lib/assumeIdle`). Depois do lead e do repasse, que o
+    // plano lê; pausa não restaurada sai sem escrever.
+    if (conversation && conversation.organizationId === actor.org._id) {
+      await armAssumeIdle(ctx, conversation._id, { takeoverBy: actor.member._id });
     }
   };
 

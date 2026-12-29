@@ -121,6 +121,7 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   task_due_soon: "task",
   task_overdue: "task",
   conversation_transferred: "transferred",
+  conversation_returned_to_ai: "generic",
   task_comment_mention: "generic",
   channel_session_lost: "channel_session",
   ai_spend_warning: "generic",
