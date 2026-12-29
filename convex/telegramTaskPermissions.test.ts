@@ -261,7 +261,7 @@ describe("Desfazer do modo automático: mesma regra da tela", () => {
       stageId: (await ctx.db.get(s.leadId))!.stageId, task: (await ctx.db.get(s.taskId))!.status,
     }));
     const undo = await t.run(async (ctx) => ({
-      undoneAt: (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.messageId === 900)!.undo!.undoneAt,
+      undoneAt: (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.messageId === 900)!.undo!.undoneAt ?? null,
       audits: (await ctx.db.query("auditLogs").collect())
         .filter((a) => (a.metadata as { event?: string } | undefined)?.event === "telegram.auto_undo")
         .map((a) => (a.metadata as { steps: string[] }).steps),
@@ -280,7 +280,7 @@ describe("Desfazer do modo automático: mesma regra da tela", () => {
     const { newStageId } = await autoRecord(s);
     await toLuz(s);
     const after = await undo(s);
-    expect(after).toMatchObject({ stageId: newStageId, task: "completed", undoneAt: undefined, audits: [], paused: false });
+    expect(after).toMatchObject({ stageId: newStageId, task: "completed", undoneAt: null, audits: [], paused: false });
     expect(after.text).toMatch(/^⚠️ Nada foi desfeito · /);
     expect(after.text).toContain("• Movi a etapa: sem permissão para alterar este lead, não desfiz");
     expect(after.text).toContain("• Concluí a tarefa: sem permissão para alterar esta tarefa, não desfiz");
@@ -304,7 +304,7 @@ describe("Desfazer do modo automático: mesma regra da tela", () => {
     await t.run((ctx) => ctx.db.patch(s.taskId, { assignedTo: s.luzId, assigneeIds: [s.luzId] }));
     const after = await undo(s);
     expect(after).toMatchObject({ stageId: oldStageId, task: "completed", audits: [["move_stage"]] });
-    expect(after.undoneAt).toBeDefined();
+    expect(after.undoneAt).not.toBeNull();
     expect(after.text).toMatch(/^↩️ Desfeito · /);
   });
 
