@@ -2,6 +2,16 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### A IA retoma quando quem assumiu deixa o cliente sem resposta
+
+- **Opção nova, que vem desligada.** A conta pode escolher em quanto tempo sem resposta uma conversa assumida volta para a IA: nunca (padrão), 1 hora, 4 horas, 12 horas ou 24 horas. Quem gerencia as configurações liga, e só em conta com a IA ativada. Sem ligar, nada muda.
+- **Quando conta.** Vale para conversa assumida, com a IA pausada por uma pessoa ou com repasse aceito. O prazo começa na primeira mensagem do cliente sem resposta (ou no momento de assumir, se for depois). Qualquer resposta da equipe zera; assumir de novo recomeça. Sem mensagem do cliente esperando, nada acontece.
+- **Conversas antigas não voltam.** Só conta mensagem do cliente recebida depois que a opção foi ligada.
+- **No vencimento** a conversa e o lead voltam para a IA como no botão "Devolver à IA", quem estava atendendo recebe um aviso, a troca fica registrada e a IA responde o cliente. Fora do horário de atendimento, ela espera a abertura.
+- **Não volta** quando há repasse esperando uma pessoa, suspeita de robô, conversa arquivada, lead fechado, contato que pediu para não falar com a IA, que não é cliente, pausa feita por agente, ou quando a IA não poderia responder (janela de 24 h da API oficial, modo "só classificar", plano inativo). Também não volta se, na hora de responder, a última mensagem do cliente já tiver mais que o prazo escolhido somado a 12 horas.
+
 ## [0.103.0] - 2026-12-29
 
 ### Agente de fora não passa por cima de quem está atendendo (agora por cliente)

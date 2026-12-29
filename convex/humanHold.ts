@@ -7,19 +7,21 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { countAiReplies, evaluateEligibility, findAttendantForConversation, lastInboundIsStandby } from "./attendant";
+import { countAiReplies, evaluateEligibility, findAttendantForConversation, lastInboundIsStandby, returnToAiCore } from "./attendant";
 import { setAiPausedCore } from "./conversations";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
 import { orgAiActive } from "./lib/agentSecurity";
 import { isWithinSchedule, nextOpening } from "./lib/agentSchedule";
+import { planAssumeIdle, scheduleAssumeIdleWake } from "./lib/assumeIdle";
 import { requirePermission } from "./lib/auth";
-import { humanReplyHeldUntil, isAiPaused, isHumanReplyHeld, isPauseOwnedByReply } from "./lib/conversationAiMode";
-import { clearRuntimeField, getRuntime } from "./lib/conversationRuntime";
-import { AUTO_REPLY_CLOCK_SKEW_MS, isDeviceAutoReply } from "./lib/deviceAutoReply";
+import { aiPauseFields, humanReplyHeldUntil, isAiPaused, isHumanReplyHeld, isPauseOwnedByReply } from "./lib/conversationAiMode";
+import { clearRuntimeField, getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { resolveEntitlements } from "./lib/entitlements";
-import { HOLD_RESUME_MAX_AGE_MS, isKnownAutoText, neverLeft, scheduleHumanHoldWake } from "./lib/humanHold";
+import { answersCustomer, cameAfter, HOLD_RESUME_MAX_AGE_MS, scheduleHumanHoldWake } from "./lib/humanHold";
 import { getLeadRef } from "./lib/leadRef";
 import { assertConversationAccess } from "./lib/memberScopeDb";
+import { notificationCopy } from "./lib/notificationCopy";
+import { createNotification } from "./lib/notify";
 
 /** Mensagens recentes olhadas para achar o último inbound e o que saiu depois dele. */
 const ANSWER_SCAN = 30;
@@ -27,41 +29,6 @@ const ANSWER_SCAN = 30;
 const WAITING_REASONS = new Set(["ia_pausada", "fora_do_horario"]);
 
 export type ResumeOutcome = "queued" | "at_opening" | "none";
-
-/**
- * Esta saída responde o cliente? Mais larga que `isRealHumanReply` de propósito: template, agendada, Telegram,
- * Copiloto, agente e a própria IA também responderam, e repetir a resposta é pior que deixar a pendência. Fica de fora
- * o que sai sozinho: saudação/ausência (marcada ou já aprendida), campanha, boas-vindas, aviso da agenda, comando de
- * teste e envio que nunca saiu.
- */
-async function answersCustomer(
-  ctx: MutationCtx,
-  conversation: Doc<"conversations">,
-  message: Doc<"messages">,
-  now: number
-): Promise<boolean> {
-  const meta = (message.metadata ?? {}) as Record<string, unknown>;
-  if (isDeviceAutoReply({ metadata: meta }) || neverLeft(message)) return false;
-  if (meta.campaign !== undefined || meta.inboundWelcome !== undefined || meta.testCommand === true) return false;
-  const notice = meta.schedNotice as { event?: string } | undefined;
-  if (notice && notice.event !== "presence_confirmed") return false;
-  if (meta.via === "device" && conversation.channelConfigId) {
-    if (await isKnownAutoText(ctx, conversation.channelConfigId, message, now)) return false;
-  }
-  return true;
-}
-
-/**
- * A saída veio depois da pergunta? `createdAt` sozinho não basta: o inbound leva a hora em que o servidor o gravou e a
- * mensagem do celular, o carimbo do WhatsApp. Vale também a GRAVADA depois do inbound (menos histórico importado) e,
- * na ordem inversa, a do celular até `AUTO_REPLY_CLOCK_SKEW_MS` antes dele.
- */
-function cameAfter(reply: Doc<"messages">, inbound: Doc<"messages">): boolean {
-  if (reply.createdAt >= inbound.createdAt) return true;
-  if (reply.metadata?.importedFromHistory === true) return false;
-  if (reply._creationTime > inbound._creationTime) return true;
-  return reply.metadata?.via === "device" && inbound.createdAt - reply.createdAt <= AUTO_REPLY_CLOCK_SKEW_MS;
-}
 
 /** Status que mostram que um turno ainda vai tratar, está tratando ou já tratou a mensagem. */
 const HANDLING_STATUSES = ["pending", "processing", "done"] as const;
@@ -236,6 +203,83 @@ export const internalWake = internalMutation({
     if (superseded) return await stop();
 
     await resumeWaitingCustomer(ctx, conversation, { resumedAt: args.resumedAt });
+    return null;
+  },
+});
+
+/**
+ * O cliente ficou sem resposta numa conversa assumida (`lib/assumeIdle`): devolve à IA pela porta de "Devolver à IA"
+ * e enfileira o turno reativo de sempre. Relê tudo; o que a IA não poderia responder fica com a pessoa.
+ */
+export const internalAssumeIdleWake = internalMutation({
+  args: { conversationId: v.id("conversations"), wakeAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const runtime = await getRuntime(ctx, args.conversationId);
+    // Substituído por outro despertar, ou já resolvido.
+    if (runtime?.assumeIdle?.wakeAt !== args.wakeAt) return null;
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) {
+      await clearRuntimeField(ctx, args.conversationId, "assumeIdle");
+      return null;
+    }
+    // Não volta agora: desarma e apaga o instante da tela. O do "assumir" fica para a próxima mensagem do cliente.
+    const stop = async () => {
+      const { takeoverAt, takeoverBy } = runtime.assumeIdle!;
+      await upsertRuntime(
+        ctx,
+        { organizationId: conversation.organizationId, conversationId: conversation._id },
+        { assumeIdle: { takeoverAt, takeoverBy } },
+        runtime
+      );
+      if (conversation.aiAutoReturnAt !== undefined) await ctx.db.patch(conversation._id, { aiAutoReturnAt: undefined });
+      return null;
+    };
+
+    const now = Date.now();
+    const plan = await planAssumeIdle(ctx, conversation, runtime.assumeIdle.takeoverAt, now);
+    if (!plan) return await stop();
+    if (plan.at > now) {
+      await scheduleAssumeIdleWake(ctx, conversation, plan.at, runtime);
+      return null;
+    }
+
+    const org = await ctx.db.get(conversation.organizationId);
+    const lead = await getLeadRef(ctx.db, conversation.leadId);
+    const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
+    const agent = await findAttendantForConversation(ctx, org, conversation, lead, channelConfig);
+    if (!org || !lead || !agent) return await stop();
+    // Só tira da pessoa se a IA for de fato responder: elegibilidade com as travas humanas neutralizadas.
+    const blocked = await replyBlockReason(ctx, {
+      org,
+      agent,
+      conversation: { ...conversation, ...aiPauseFields(undefined) },
+      lead: { ...lead, assignedTo: agent._id, handoffState: undefined },
+      channelConfig,
+      at: now,
+    });
+    if (blocked) return await stop();
+
+    const owner = lead.assignedTo ? await ctx.db.get(lead.assignedTo) : null;
+    const previousOwnerId = owner?.type === "human" ? owner._id : runtime.assumeIdle.takeoverBy;
+    // Antes de devolver: depois o lead é da IA e a carteira de um membro restrito já não o alcança.
+    if (previousOwnerId) {
+      const contact = lead.contactId ? await ctx.db.get(lead.contactId) : null;
+      const contactName = [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || lead.title;
+      const hours = plan.minutes / 60;
+      await createNotification(ctx, {
+        organizationId: conversation.organizationId,
+        memberId: previousOwnerId,
+        type: "conversation_returned_to_ai",
+        copyFor: (locale) => notificationCopy({ type: "conversation_returned_to_ai", contactName, hours }, { locale }),
+        conversationId: conversation._id,
+        channel: conversation.channel,
+      });
+    }
+
+    await returnToAiCore(ctx, { conversation, member: null, source: "assume_idle" });
+    await clearRuntimeField(ctx, conversation._id, "assumeIdle");
+    await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: plan.lastInbound._id });
     return null;
   },
 });

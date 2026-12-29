@@ -88,6 +88,7 @@ import {
   upsertRuntime,
 } from "./lib/conversationRuntime";
 import { armHumanHoldWake } from "./lib/humanHold";
+import { armAssumeIdle } from "./lib/assumeIdle";
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
@@ -987,6 +988,8 @@ export const internalEnqueueFromInbound = internalMutation({
       });
       // Pulado por espera de resposta humana: a IA volta a olhar no vencimento (`lib/humanHold`).
       if (eligibility.reason === "ia_pausada") await armHumanHoldWake(ctx, { conversation, now });
+      // Conversa assumida: conta o tempo que o cliente fica sem resposta (`lib/assumeIdle`).
+      if (eligibility.reason === "ia_pausada") await armAssumeIdle(ctx, conversation._id);
       return null;
     }
 
@@ -7309,9 +7312,15 @@ export const returnToAi = mutation({
  */
 export async function returnToAiCore(
   ctx: MutationCtx,
-  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; instruction?: string; via?: "telegram" | "telegram_auto" | "copilot" }
+  args: { conversation: Doc<"conversations">; instruction?: string; via?: "telegram" | "telegram_auto" | "copilot" } & (
+    | { member: Doc<"teamMembers"> }
+    // O sistema devolveu (`humanHold.internalAssumeIdleWake`): 1 a 1, sem instrução, não limpa suspeita de robô nem
+    // cancela repasse (o chamador só devolve quando não há nenhum dos dois).
+    | { member: null; source: "assume_idle" }
+  )
 ): Promise<void> {
   const { conversation, member } = args;
+  const actorType = member ? ("human" as const) : ("system" as const);
   // GRUPO: caminho próprio, deliberadamente MENOR (review de correção nº 6).
   // Devolver a sala à IA é despausar, encerrar o repasse e — quando veio
   // instrução — gravá-la como NOTA DA EQUIPE, que entra em todos os turnos
@@ -7319,6 +7328,7 @@ export async function returnToAiCore(
   // gatilho do agente de grupo é a MENÇÃO, e publicar um texto avulso numa
   // sala é escrever para dezenas de pessoas sem ninguém ter perguntado nada.
   if (conversation.kind === "group") {
+    if (!member) throw new Error("A volta automática não vale para grupo");
     const groupInstruction = args.instruction?.trim() || undefined;
     if (groupInstruction && groupInstruction.length > MAX_INSTRUCTION_CHARS) {
       throw new ConvexError(`Instrução muito longa (máx. ${MAX_INSTRUCTION_CHARS} caracteres)`);
@@ -7364,14 +7374,16 @@ export async function returnToAiCore(
   // Guardrail anti-bot (v0.65): "Devolver para IA" é o humano dizendo "é
   // pessoa" — limpa a suspeita (a condição 12 deixaria a IA muda) e tira a
   // etiqueta do lead ANTES de enfileirar o turno abaixo.
-  await clearBotSuspicion(ctx, {
-    conversation,
-    lead,
-    member,
-    tag: botTagFor(agent),
-    now,
-    via: "return_to_ai",
-  });
+  if (member) {
+    await clearBotSuspicion(ctx, {
+      conversation,
+      lead,
+      member,
+      tag: botTagFor(agent),
+      now,
+      via: "return_to_ai",
+    });
+  }
 
   // Lead volta para o atendente (condição nº 6 da elegibilidade).
   // handoffState limpo encerra o episódio.
@@ -7388,7 +7400,7 @@ export async function returnToAiCore(
     .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
     .collect();
   const pendingHandoff = leadHandoffs.find((h) => h.status === "pending");
-  if (pendingHandoff) {
+  if (pendingHandoff && member) {
     await ctx.db.patch(pendingHandoff._id, {
       status: "canceled",
       resolvedBy: member._id,
@@ -7419,8 +7431,8 @@ export async function returnToAiCore(
     entityType: "lead",
     entityId: lead._id,
     action: "assign",
-    actorId: member._id,
-    actorType: "human",
+    ...(member ? { actorId: member._id } : {}),
+    actorType,
     changes: {
       before: { assignedTo: lead.assignedTo },
       after: { assignedTo: agent?._id },
@@ -7430,8 +7442,11 @@ export async function returnToAiCore(
       returnedToAi: true,
       hasInstruction: !!instruction,
       ...(args.via ? { via: args.via } : {}),
+      ...(args.member ? {} : { source: args.source, conversationId: conversation._id }),
     },
-    description: `Devolveu a conversa e o lead '${lead.title}' para a IA`,
+    description: member
+      ? `Devolveu a conversa e o lead '${lead.title}' para a IA`
+      : `A conversa e o lead '${lead.title}' voltaram para a IA: o cliente ficou sem resposta`,
     severity: "medium",
     createdAt: now,
   });
@@ -7439,10 +7454,12 @@ export async function returnToAiCore(
     organizationId: conversation.organizationId,
     leadId: lead._id,
     type: "assignment",
-    actorId: member._id,
-    actorType: "human",
-    content: `${member.name} devolveu a conversa para a IA${instruction ? " com instrução" : ""}`,
-    metadata: { conversationId: conversation._id },
+    ...(member ? { actorId: member._id } : {}),
+    actorType,
+    content: member
+      ? `${member.name} devolveu a conversa para a IA${instruction ? " com instrução" : ""}`
+      : "A IA voltou a atender: o cliente ficou sem resposta",
+    metadata: { conversationId: conversation._id, ...(args.member ? {} : { source: args.source }) },
     createdAt: now,
   });
   await scheduleWebhookEvent(ctx, {
@@ -7451,7 +7468,7 @@ export async function returnToAiCore(
     payload: {
       conversationId: conversation._id,
       leadId: lead._id,
-      memberId: member._id,
+      ...(args.member ? { memberId: args.member._id } : { source: args.source }),
       hasInstruction: !!instruction,
     },
   });
@@ -7459,7 +7476,7 @@ export async function returnToAiCore(
   // Instrução → nota da equipe persistida (vale para todos os turnos futuros)
   // + um turno da IA agora. Item pendente existente é reaproveitado (vira o
   // turno instruído) em vez de disputar o lock com um novo.
-  if (instruction) {
+  if (instruction && member) {
     await queueInstructedAiTurn(ctx, {
       conversation,
       agent,

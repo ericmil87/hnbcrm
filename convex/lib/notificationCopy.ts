@@ -73,6 +73,7 @@ export type CopyInput =
       departmentName?: string;
       note?: string;
     }
+  | { type: "conversation_returned_to_ai"; contactName?: string; hours: number }
   | {
       type: "channel_session_lost";
       provider: "whatsapp" | "meta";
@@ -482,6 +483,10 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
             : T.toYou(actor, contact);
       return { title, body: body(input.note) };
     }
+    case "conversation_returned_to_ai": {
+      const T = L.conversation_returned_to_ai;
+      return { title: T.title(contactOf(input.contactName)), body: T.body(input.hours) };
+    }
     case "channel_session_lost": {
       const T = L.channel_session_lost;
       if (input.provider === "whatsapp") {
@@ -750,6 +755,7 @@ export const COPY_TYPES = [
   "group_digest",
   "ai_followup_needs_human",
   "conversation_transferred",
+  "conversation_returned_to_ai",
   "channel_session_lost",
   "ai_spend_warning",
   "ai_spend_reached",

@@ -132,6 +132,10 @@ export const en: NotificationDictionary = {
     toDepartment: (actor, contact, department) => `${actor} transferred the conversation with ${contact} to ${department}`,
     toYou: (actor, contact) => `${actor} transferred the conversation with ${contact} to you`,
   },
+  conversation_returned_to_ai: {
+    title: (contact) => `The AI is answering ${contact} again`,
+    body: (hours) => `No reply to the customer for ${hours} h, so the conversation left your name`,
+  },
   channel_session_lost: {
     whatsapp: (name) => `WhatsApp ${name} lost its connection`,
     pageLabel: (label) => (/^page\b/i.test(label) ? label : `Page ${label}`),

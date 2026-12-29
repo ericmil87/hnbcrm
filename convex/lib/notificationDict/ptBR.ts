@@ -147,6 +147,10 @@ export const ptBR = {
       `${actor} transferiu a conversa com ${contact} para ${department}`,
     toYou: (actor: string, contact: string) => `${actor} transferiu a conversa com ${contact} para você`,
   },
+  conversation_returned_to_ai: {
+    title: (contact: string) => `A IA voltou a atender ${contact}`,
+    body: (hours: number) => `O cliente ficou ${hours} h sem resposta e a conversa saiu do seu nome`,
+  },
   channel_session_lost: {
     whatsapp: (name: string) => `WhatsApp ${name} perdeu a conexão`,
     /** "Página X", sem repetir quando o nome já começa por "Página". */
