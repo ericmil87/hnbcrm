@@ -34,6 +34,9 @@ const KIND_CLASS: Record<LineKind, string> = {
   plain: "text-text-secondary",
 };
 
+/** First line of every card: what will be done. */
+const TITLE_CLASS = "font-semibold text-text-primary";
+
 /** `leading-5`, in px: turns the hidden height into a line count. */
 const LINE_HEIGHT_PX = 20;
 
@@ -68,7 +71,11 @@ export function ConfigPreview({
           {rest.split("\n").map((line, i) => {
             const lineKind = classify(line);
             return (
-              <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
+              <div
+                key={i}
+                data-kind={lineKind}
+                className={i === 0 && lineKind === "plain" ? TITLE_CLASS : KIND_CLASS[lineKind]}
+              >
                 {line === "" ? " " : line}
               </div>
             );
@@ -76,14 +83,14 @@ export function ConfigPreview({
         </Collapsible>
       ) : kind === "plain" ? (
         <Collapsible text={rest}>
-          <div className="text-text-secondary">{rest}</div>
+          <CardHeader text={rest} />
         </Collapsible>
       ) : body === null ? (
         <Collapsible text={rest}>
-          <MessageHeader text={rest} />
+          <CardHeader text={rest} />
         </Collapsible>
       ) : (
-        <MessageHeader text={rest} />
+        <CardHeader text={rest} />
       )}
       {attention.length > 0 && (
         // Outside the fold: confirming counts as accepting these warnings.
@@ -121,11 +128,11 @@ export function ConfigPreview({
 }
 
 /** The first line says what will happen; the others are detail. */
-function MessageHeader({ text }: { text: string }) {
+function CardHeader({ text }: { text: string }) {
   const [title, ...details] = text.split("\n");
   return (
     <>
-      <div className="font-semibold text-text-primary">{title}</div>
+      <div className={TITLE_CLASS}>{title}</div>
       {details.length > 0 && <div className="mt-0.5 text-[13px] text-text-secondary">{details.join("\n")}</div>}
     </>
   );

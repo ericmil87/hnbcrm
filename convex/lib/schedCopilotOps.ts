@@ -581,10 +581,18 @@ const CITE_TO_FORCE =
   "Só se o usuário pedir EXPLICITAMENTE esse recurso (resourceName) a prévia o mantém, com o aviso em destaque e a confirmação valendo como aceite da regra. Não cite o recurso por conta própria.";
 
 /**
- * Aviso em linha própria DEPOIS do título: a tela destaca as linhas do cartão que começam com "Atenção: "
- * (`splitWarnings` em `src/lib/copilotPreview.ts`).
+ * Texto do cartão: o título (o que, para quem, quando) e cada frase na sua linha. A tela põe a primeira linha em
+ * negrito e destaca as que começam com "Atenção: " (`splitWarnings` em `src/lib/copilotPreview.ts`).
  */
-const withAttention = (preview: string, attention: string | undefined) => (attention ? `${preview}\n${attention}` : preview);
+const cardText = (title: string, details: ReadonlyArray<string | false | undefined>) =>
+  [title, ...details].map((line) => (line || "").trim()).filter(Boolean).join("\n");
+
+/** Avisos que não estão na linha "Atenção: " (lá vão os de recurso fechado ou bloqueado). */
+function noticesLine(warnings: ReadonlyArray<Violation>): string | undefined {
+  const attention = new Set(unavailableOf(warnings));
+  const others = warnings.filter((w) => !attention.has(w));
+  return others.length > 0 ? `Avisos: ${warnText(others)}.` : undefined;
+}
 
 /** Destaque da prévia quando a confirmação vai forçar recurso fechado/bloqueado que o membro pediu de propósito. */
 function attentionText(warnings: ReadonlyArray<Violation>, plan: ReadonlyArray<PlanItem>): string | undefined {
@@ -850,12 +858,14 @@ async function previewBook(ctx: MutationCtx, args: Record<string, unknown>, env:
   const attention = attentionText(p.warnings, p.plan);
   const label = formatSlotLabel(start.startTime, env.now, env.tz);
   const withWho = planNames(p.plan);
-  const preview =
-    `Marcar ${who}: ${safeText(svc.service.name)} em ${label} (${durationText(svc.service.durationMin)})${withWho ? ` com ${withWho}` : ""}.` +
-    (p.swapNote ? ` ${p.swapLabel ?? "Ajuste de lugar"}: ${p.swapNote}` : "") +
-    (notes ? ` Observação: ${notes}.` : "") +
-    (p.warnings.length ? ` Avisos: ${warnText(p.warnings)}.` : "") +
-    " Nada é enviado ao cliente.";
+  const preview = cardText(`Marcar ${who}: ${safeText(svc.service.name)} em ${label}`, [
+    `Duração de ${durationText(svc.service.durationMin)}${withWho ? `, com ${withWho}` : ""}.`,
+    p.swapNote && `${p.swapLabel ?? "Ajuste de lugar"}: ${p.swapNote}`,
+    notes && `Observação: ${notes}.`,
+    noticesLine(p.warnings),
+    "Nada é enviado ao cliente.",
+    attention,
+  ]);
   return await savePending(
     ctx, sc, env.now, "bookAppointment",
     {
@@ -868,7 +878,7 @@ async function previewBook(ctx: MutationCtx, args: Record<string, unknown>, env:
       force: p.force,
       ...(notes ? { notes } : {}),
     },
-    withAttention(preview, attention),
+    preview,
     p.warnings,
     attention
   );
@@ -1088,16 +1098,18 @@ async function previewReschedule(ctx: MutationCtx, args: Record<string, unknown>
   const withWho = planNames(p.plan);
   const attention = attentionText(p.warnings, p.plan);
   const notice = await customerNoticeLine(ctx, a, "reschedule", args, env.now, " Nada é enviado ao cliente.");
-  const preview =
-    `Remarcar ${clientOf(a)} — ${safeText(a.serviceName)}: de ${formatSlotLabel(a.startTime, env.now, env.tz)} para ${to}${withWho ? ` (${withWho})` : ""}.` +
-    (p.swapNote ? ` Troca de lugar: ${p.swapNote}` : "") +
-    (a.status === "pending_approval" ? " Remarcar o pedido também o aprova: passa a ficar marcado." : "") +
-    (p.warnings.length ? ` Avisos: ${warnText(p.warnings)}.` : "") +
-    notice.text;
+  const preview = cardText(`Remarcar ${clientOf(a)} — ${safeText(a.serviceName)}: de ${formatSlotLabel(a.startTime, env.now, env.tz)} para ${to}`, [
+    withWho && `Com ${withWho}.`,
+    p.swapNote && `Troca de lugar: ${p.swapNote}`,
+    a.status === "pending_approval" && "Remarcar o pedido também o aprova: passa a ficar marcado.",
+    noticesLine(p.warnings),
+    notice.text,
+    attention,
+  ]);
   return await savePending(
     ctx, env.sc, env.now, "rescheduleAppointment",
     { kind: "reschedule", ...snapshotArgs(a), startTime: start.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force, ...notice.pendingArgs },
-    withAttention(preview, attention),
+    preview,
     p.warnings,
     attention
   );
@@ -1121,9 +1133,12 @@ async function previewCancel(ctx: MutationCtx, args: Record<string, unknown>, en
   if (problem) return toolErr(problem);
   const reason = typeof args.reason === "string" ? safeText(args.reason, REASON_MAX) || undefined : undefined;
   const notice = await customerNoticeLine(ctx, a, mode === "reject" ? "decline" : "cancel", args, env.now, " O cliente NÃO é avisado por aqui.");
-  const preview =
-    `${mode === "reject" ? "Recusar a proposta de" : "Cancelar"} ${describeAppointment(a, env.tz, env.now)}${reason ? ` — motivo: ${reason}` : ""}. ` +
-    "A vaga é liberada." + notice.text + (reason && notice.pendingArgs.notifyCustomer !== false && notice.text !== " O cliente NÃO é avisado por aqui." ? " O motivo não vai ao cliente." : "");
+  const preview = cardText(`${mode === "reject" ? "Recusar a proposta de" : "Cancelar"} ${describeAppointment(a, env.tz, env.now)}`, [
+    reason && `Motivo: ${reason}.`,
+    "A vaga é liberada.",
+    notice.text,
+    reason && notice.pendingArgs.notifyCustomer !== false && notice.text !== " O cliente NÃO é avisado por aqui." && "O motivo não vai ao cliente.",
+  ]);
   return await savePending(ctx, env.sc, env.now, mode === "reject" ? "rejectAppointment" : "cancelAppointment", { kind: "cancel", ...snapshotArgs(a), ...(reason ? { reason } : {}), mode, ...notice.pendingArgs }, preview);
 }
 
@@ -1145,8 +1160,12 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
   }
   const notice = await customerNoticeLine(ctx, a, "approve", args, env.now, " O cliente NÃO é avisado por aqui.");
-  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${notice.text}`;
-  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, withAttention(preview, await missingReceiptLine(ctx, a)));
+  const preview = cardText(`Aprovar ${describeAppointment(a, env.tz, env.now)}`, [
+    `Passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.`,
+    notice.text,
+    await missingReceiptLine(ctx, a),
+  ]);
+  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, preview);
 }
 
 const STATUS_TARGETS = ["confirmed", "checked_in", "completed", "no_show"] as const;
@@ -1159,7 +1178,7 @@ async function previewStatus(ctx: MutationCtx, args: Record<string, unknown>, en
   const a = found.appointment;
   const problem = transitionProblem(a, to, env.now);
   if (problem) return toolErr(problem);
-  const preview = `Marcar ${statusPt(to)}: ${describeAppointment(a, env.tz, env.now)}. Dá para desfazer depois.`;
+  const preview = cardText(`Marcar ${statusPt(to)}: ${describeAppointment(a, env.tz, env.now)}`, ["Dá para desfazer depois."]);
   return await savePending(ctx, env.sc, env.now, "setAppointmentStatus", { kind: "status", ...snapshotArgs(a), to }, preview);
 }
 
@@ -1171,9 +1190,10 @@ async function previewUndo(ctx: MutationCtx, args: Record<string, unknown>, env:
   if (!target) return toolErr("Não há o que desfazer neste agendamento.");
   // Item 8: o desfazer nunca avisa o cliente; se ele JÁ recebeu o aviso do ato, a prévia diz isso.
   const notified = await customerAlreadyNotifiedFor(ctx, a);
-  const preview =
-    `Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}: de ${statusPt(a.status)} volta para ${statusPt(target)}.` +
-    (notified ? ` O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).` : "");
+  const preview = cardText(`Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}`, [
+    `De ${statusPt(a.status)} volta para ${statusPt(target)}.`,
+    notified && `O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`,
+  ]);
   return await savePending(ctx, env.sc, env.now, "undoAppointmentChange", { kind: "undo", ...snapshotArgs(a), target }, preview);
 }
 
@@ -1217,7 +1237,12 @@ async function previewClosure(ctx: MutationCtx, args: Record<string, unknown>, e
       if (external) return toolErr(`${target} está fechado por um fechamento que não é manual (ex.: importado); só dá para reabrir pela origem dele.`);
       return toolErr(orgWide ? "Esse dia está fechado pela agenda inteira, não por este recurso." : `${target} não está fechado em ${dates.echo}.`);
     }
-    const preview = `Reabrir ${target} em ${dates.echo}: remove ${mine.length} fechamento(s). Não desfaz realocações já feitas${result.affected > 0 ? `; ${result.affected} agendamento(s) fora do expediente voltam a ser avaliados` : ""}.`;
+    const preview = cardText(`Reabrir ${target} em ${dates.echo}`, [
+      `Remove ${plural(mine.length, "fechamento", "fechamentos")}.`,
+      "Não desfaz realocações já feitas.",
+      result.affected > 0 &&
+        `${plural(result.affected, "agendamento fora do expediente volta a ser avaliado", "agendamentos fora do expediente voltam a ser avaliados")}.`,
+    ]);
     return await savePending(ctx, env.sc, env.now, "reopenResourceDay", { kind: "reopen", ...(resource ? { resourceId: resource._id } : {}), wholeAgenda: whole, localDate: dates.from, expectedAffected: result.affected }, preview);
   }
   const lines = result.items.slice(0, 8).map((i) => {
@@ -1227,9 +1252,14 @@ async function previewClosure(ctx: MutationCtx, args: Record<string, unknown>, e
   });
   const impact =
     result.affected === 0
-      ? "Nenhum agendamento é afetado."
-      : `Afeta ${result.capped ? "pelo menos " : ""}${result.affected} agendamento(s): ${result.reallocated} mudam de sala, ${result.conflicts} ficam sem lugar (profissional nunca é trocado sozinho)${lines.length ? `. ${lines.join("; ")}${result.affected > lines.length ? "; …" : ""}` : ""}.`;
-  const preview = `Fechar ${target} em ${dates.echo}${reason ? ` (${reason})` : ""}. ${impact} Nada é cancelado nem enviado ao cliente.`;
+      ? ["Nenhum agendamento é afetado."]
+      : [
+          `Afeta ${result.capped ? "pelo menos " : ""}${plural(result.affected, "agendamento", "agendamentos")}: ` +
+            `${plural(result.reallocated, "muda", "mudam")} de sala, ${plural(result.conflicts, "fica", "ficam")} sem lugar (profissional nunca é trocado sozinho).`,
+          ...lines,
+          result.affected > lines.length && lines.length > 0 && "…",
+        ];
+  const preview = cardText(`Fechar ${target} em ${dates.echo}`, [reason && `Motivo: ${reason}.`, ...impact, "Nada é cancelado nem enviado ao cliente."]);
   return await savePending(ctx, env.sc, env.now, "closeResourceDay", { kind: "close", ...(resource ? { resourceId: resource._id } : {}), wholeAgenda: whole, localDate: dates.from, ...(reason ? { reason } : {}), expectedAffected: result.affected }, preview);
 }
 
@@ -1258,7 +1288,7 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
   if (action === "cancel") {
     const reason = typeof args.reason === "string" ? safeText(args.reason, REASON_MAX) || undefined : undefined;
     const noticeC = await customerNoticeLine(ctx, a, "cancel", args, env.now, " O cliente NÃO é avisado por aqui.");
-    return await savePending(ctx, env.sc, env.now, "resolveAgendaConflict", { ...base, action: { type: "cancel", ...(reason ? { reason } : {}) }, ...noticeC.pendingArgs }, `Resolver o conflito cancelando ${who}${reason ? ` — motivo: ${reason}` : ""}.${noticeC.text}`);
+    return await savePending(ctx, env.sc, env.now, "resolveAgendaConflict", { ...base, action: { type: "cancel", ...(reason ? { reason } : {}) }, ...noticeC.pendingArgs }, cardText(`Resolver o conflito cancelando ${who}`, [reason && `Motivo: ${reason}.`, noticeC.text]));
   }
   let target: { startTime: number; resourceIds?: Id<"schedResources">[]; cited?: Id<"schedResources">[] } | null = null;
   if (action === "useSuggestion") {
@@ -1290,14 +1320,15 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
     const pr = await previewWithWarnings(runR, env.tz, env.now, "Não dá para trocar assim:", new Set(target.cited ?? []));
     if (!pr.ok) return pr.result;
     const attentionR = attentionText(pr.warnings, pr.plan);
-    const previewR =
-      `Resolver o conflito de ${who} trocando o recurso: ${planNames(pr.plan) || "outro recurso"}.` +
-      (pr.warnings.length ? ` Avisos: ${warnText(pr.warnings)}.` : "") +
-      " Nada é enviado ao cliente.";
+    const previewR = cardText(`Resolver o conflito de ${who} trocando o recurso: ${planNames(pr.plan) || "outro recurso"}`, [
+      noticesLine(pr.warnings),
+      "Nada é enviado ao cliente.",
+      attentionR,
+    ]);
     return await savePending(
       ctx, env.sc, env.now, "resolveAgendaConflict",
       { ...base, action: { type: "resource", resourceIds: pr.plan.map((x) => x.resourceId), force: pr.force } },
-      withAttention(previewR, attentionR), pr.warnings, attentionR
+      previewR, pr.warnings, attentionR
     );
   }
   const t = target;
@@ -1305,16 +1336,19 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
   if (!p.ok) return p.result;
   const attention = attentionText(p.warnings, p.plan);
   const noticeR = await customerNoticeLine(ctx, a, "reschedule", args, env.now, " Nada é enviado ao cliente.");
-  const preview =
-    `Resolver o conflito de ${who} remarcando para ${formatSlotLabel(t.startTime, env.now, env.tz)}${planNames(p.plan) ? ` (${planNames(p.plan)})` : ""}.` +
-    (p.swapNote ? ` Troca de lugar: ${p.swapNote}` : "") +
-    (a.status === "pending_approval" ? " Remarcar o pedido também o aprova: passa a ficar marcado." : "") +
-    (p.warnings.length ? ` Avisos: ${warnText(p.warnings)}.` : "") +
-    noticeR.text;
+  const withWho = planNames(p.plan);
+  const preview = cardText(`Resolver o conflito de ${who} remarcando para ${formatSlotLabel(t.startTime, env.now, env.tz)}`, [
+    withWho && `Com ${withWho}.`,
+    p.swapNote && `Troca de lugar: ${p.swapNote}`,
+    a.status === "pending_approval" && "Remarcar o pedido também o aprova: passa a ficar marcado.",
+    noticesLine(p.warnings),
+    noticeR.text,
+    attention,
+  ]);
   return await savePending(
     ctx, env.sc, env.now, "resolveAgendaConflict",
     { ...base, action: { type: "reschedule", startTime: t.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force }, ...noticeR.pendingArgs },
-    withAttention(preview, attention), p.warnings, attention
+    preview, p.warnings, attention
   );
 }
 

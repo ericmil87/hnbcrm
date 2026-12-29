@@ -98,7 +98,7 @@ describe("1. a execução usa EXATAMENTE o plano mostrado", () => {
     await bookDirect(svc, at(MON, 10), [s1], { contactId: maria });
     const ref = await asRef(MON);
     const r = await write(s.admin, "rescheduleAppointment", { ref, startLocal: `${TUE}T10:00`, resourceName: "Sala 1" });
-    expect(r.preview).toMatch(/\(Sala 1\)/);
+    expect(r.preview).toContain("\nCom Sala 1.\n");
     await bookDirect(svc, at(TUE, 10), [s1]);
     await expect(confirm(s.admin, r.pendingActionId)).rejects.toThrow();
     const all = await appts();
