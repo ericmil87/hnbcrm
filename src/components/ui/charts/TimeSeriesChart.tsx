@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { niceTicks } from "@/lib/chartMath";
-import { formatDayMonth, formatFullDate } from "@/lib/format";
+import { formatDayKeyMonth, formatFullDate } from "@/lib/format";
 import { CHART_COLORS } from "./colors";
 import { useElementWidth } from "./useElementWidth";
 
@@ -163,7 +163,7 @@ export function TimeSeriesChart({
               style={{ fill: CHART_COLORS.axis }}
               className="tabular-nums"
             >
-              {formatDayMonth(date)}
+              {formatDayKeyMonth(date)}
             </text>
           ))}
 

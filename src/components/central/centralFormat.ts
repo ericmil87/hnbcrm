@@ -7,7 +7,7 @@ import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import { formatMoney } from "@/lib/format";
 
-export { formatDayMonth, formatDuration, formatFullDate } from "@/lib/format";
+export { formatDayKeyMonth as formatDayMonth, formatDuration, formatFullDate } from "@/lib/format";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brlCompact = new Intl.NumberFormat("pt-BR", {
