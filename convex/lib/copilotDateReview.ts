@@ -13,7 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   buildDateReviewMessage,
-  checkDatedText,
+  datedTextChecker,
   type DateCheckLocale,
   type DateFinding,
   type DatedTextCheck,
@@ -24,7 +24,13 @@ import { wrapUntrusted } from "./promptEnvelope";
 export const DATE_REVIEW_STATUS = "revisar_datas";
 
 /** Ferramentas que podem devolver: só o resultado delas conta para o teto. */
-const REVIEWING_TOOLS = ["updateAttendantPersona", "updateAttendantKnowledge", "createQuickReply", "createTask"] as const;
+const REVIEWING_TOOLS = [
+  "updateAttendantPersona",
+  "updateAttendantKnowledge",
+  "createQuickReply",
+  "createTask",
+  "createGroupPostDraft",
+] as const;
 export type DateReviewingTool = (typeof REVIEWING_TOOLS)[number];
 
 /** Linhas por seção do cartão; o resto vira uma contagem. */
@@ -104,6 +110,7 @@ function capped(items: string[]): string[] {
  * ocorrência antiga desconta UMA igual, da mesma gravidade (um `avisar` antigo nunca esconde um `devolver` novo).
  */
 function newFindings(found: DateFinding[], text: string, replaced: string, check: (t: string) => DatedTextCheck): DateFinding[] {
+  if (found.length === 0) return []; // sem achado no texto novo, o resultado é vazio: nada a conferir frase a frase
   const sign = (f: DateFinding) => `${f.severity}|${f.key}`;
   const bySentence = (t: string) => t.split(UNIT_BREAK).flatMap((unit) => check(unit).findings);
 
@@ -152,7 +159,15 @@ export async function reviewDatedText(
   }
 ): Promise<DateReview> {
   const { timezone, locale, now, threadId, turnStartedAt } = opts;
-  const check = (text: string) => checkDatedText(text, { now, timezone, locale });
+  const all = datedTextChecker({ now, timezone, locale });
+  // Publicação em grupo sai no dia em que é lida: "hoje" e "amanhã" ali estão certos.
+  const check =
+    opts.tool === "createGroupPostDraft"
+      ? (text: string) => {
+          const result = all(text);
+          return { ...result, findings: result.findings.filter((f) => f.type !== "relative_word") };
+        }
+      : all;
   const { findings, lines } = check(opts.text);
   const fresh = opts.replaced ? newFindings(findings, opts.text, opts.replaced, check) : findings;
 

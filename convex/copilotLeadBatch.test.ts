@@ -200,7 +200,7 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
       "Mover 23 leads para «Perdido»",
       "Fecha 23 leads como perdidos.",
       "Motivo: sem resposta",
-      "As integrações da empresa (webhooks), se houver, recebem os avisos de cada lead.",
+      "As integrações ligadas à empresa serão avisadas de cada mudança.",
       "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ]);
     expect(bodies[0].split("\n")).toEqual(leads.map((_, i) => `${i + 1}. Cliente ${i + 1} (em «Novo»)`));
@@ -242,6 +242,34 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect(await leadsIn(s.sales.ids.Perdido)).toHaveLength(1);
     expect(await leadsIn(s.after.ids.Perdido)).toHaveLength(1);
     expect(await leadsIn(s.support.ids.Aberto)).toHaveLength(1);
+  });
+
+  test("o motivo de fechamento vai só para o movimento que fecha", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.after.ids.Perdido, { isClosedLost: false }));
+    const [a] = await addLeads(s, 1, { title: "Bia" });
+    const [b] = await addLeads(s, 1, { title: "Caio", board: "after" });
+    await ask(s, "marta", [batch([a, b], "Perdido", "sumiu")]);
+    const [card] = await pendings();
+    await confirm(s, card._id);
+    const { activities, leads } = await t.run(async (ctx) => ({
+      activities: (await ctx.db.query("activities").collect()).filter((x) => x.type === "stage_change"),
+      leads: [await ctx.db.get(a), await ctx.db.get(b)],
+    }));
+    expect(leads.map((l) => l!.closedReason)).toEqual(["sumiu", undefined]);
+    const reasonOf = (id: Id<"leads">) => activities.find((x) => x.leadId === id)!.metadata?.closedReason;
+    expect([reasonOf(a), reasonOf(b)]).toEqual(["sumiu", undefined]);
+  });
+
+  test("leads de várias etapas: a primeira linha diz o que faz; o resumo por origem vem antes da lista", async () => {
+    const s = await seed();
+    const novos = await addLeads(s, 2);
+    const propostas = await addLeads(s, 3, { stage: "Proposta" });
+    await ask(s, "marta", [batch([...novos, ...propostas], "Perdido", "sumiu")]);
+    const [card] = await pendings();
+    const header = card.preview.split("\n\n")[0].split("\n");
+    expect(header[0]).toBe("Mover 5 leads para «Perdido»");
+    expect(header.at(-1)).toBe("Saem de: 2 de «Novo», 3 de «Proposta».");
   });
 
   test("etapa aberta: reabrir aparece no cartão, sem falar em perda", async () => {
@@ -399,11 +427,40 @@ describe("a confirmação confere tudo de novo", () => {
     });
     expect(await confirm(s, id)).toEqual({
       ok: true,
-      message: "1 lead movido para «Proposta», 4 pulados (1 não encontrado, 1 mudou de etapa depois do cartão, 1 arquivado, 1 já em «Proposta»)",
+      message: [
+        "1 lead movido para «Proposta», 4 pulados.",
+        "Ficaram de fora:",
+        "1 não encontrado: Cliente 1",
+        "1 mudou de etapa depois do cartão: Cliente 2",
+        "1 arquivado: Cliente 3",
+        "1 já em «Proposta»: Cliente 4",
+      ].join("\n"),
     });
     expect((await t.run((ctx) => ctx.db.get(moved)))!.stageId).toBe(s.sales.ids.Ganho);
     const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((a) => a.entityType === "pendingAction"));
     expect(audit?.metadata).toMatchObject({ moved: 1, skipped: 4 });
+    expect(audit?.description).not.toContain("Cliente");
+  });
+
+  test("muitos pulados: até 10 nomes, o resto em contagem, sem telefone nem e-mail", async () => {
+    const s = await seed();
+    const leads = await addLeads(s, 15);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(leads[0], { title: "Bia +55 11 98765-4321" });
+      await ctx.db.patch(leads[1], { title: "Caio caio@example.com" });
+    });
+    const id = await propose(s, "marta", leads);
+    await t.run(async (ctx) => {
+      for (const lead of leads.slice(0, 12)) await ctx.db.patch(lead, { archivedAt: Date.now() });
+      await ctx.db.patch(leads[12], { stageId: s.sales.ids.Ganho });
+    });
+    const { message } = (await confirm(s, id)) as { message: string };
+    expect(message.split("\n")).toEqual([
+      "2 leads movidos para «Proposta», 13 pulados.",
+      "Ficaram de fora:",
+      "12 arquivados: Bia •••4321, Caio (e-mail), Cliente 3, Cliente 4, Cliente 5, Cliente 6, Cliente 7, Cliente 8, Cliente 9, Cliente 10 e mais 2",
+      "1 mudou de etapa depois do cartão",
+    ]);
   });
 
   test("etapa removida ou que passou a fechar: nada muda e o cartão continua aberto", async () => {
@@ -442,12 +499,12 @@ describe("a confirmação confere tudo de novo", () => {
     const [a, b] = await addLeads(s, 2, { assignedTo: s.rui.memberId });
     const byRui = await propose(s, "rui", [a, b]);
     await t.run((ctx) => ctx.db.patch(a, { assignedTo: s.marta.memberId }));
-    expect(await confirm(s, byRui, "rui")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado (1 sem permissão para alterar)" });
+    expect(await confirm(s, byRui, "rui")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado.\nFicaram de fora:\n1 sem permissão para alterar: Cliente 1" });
 
     const [c, d] = await addLeads(s, 2, { assignedTo: s.luz.memberId });
     const byLuz = await propose(s, "luz", [c, d]);
     await t.run((ctx) => ctx.db.patch(c, { assignedTo: s.marta.memberId }));
-    expect(await confirm(s, byLuz, "luz")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado (1 não encontrado)" });
+    expect(await confirm(s, byLuz, "luz")).toMatchObject({ message: "1 lead movido para «Proposta», 1 pulado.\nFicaram de fora:\n1 não encontrado: Cliente 1" });
   });
 
   test("pelo botão do Telegram, a auditoria diz de onde veio", async () => {

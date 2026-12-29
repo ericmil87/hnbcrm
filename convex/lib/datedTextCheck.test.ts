@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildDateReviewMessage,
   checkDatedText,
-  sameFindings,
   type DateCheckLocale,
   type DateFinding,
 } from "./datedTextCheck";
@@ -121,9 +120,7 @@ describe("nada disto é data", () => {
     "Escala 6/1",
     "Versão 1.2.2026 do app",
     "Versão 10.12.26",
-    "Fechado em 31/02",
     "Fechado dia 45/13",
-    "Fechado em 31/02/2027",
     "Turma 10/11 lotada",
     "Rua 7 de Setembro, 1500",
     "Avenida 15 de Novembro 200",
@@ -137,6 +134,41 @@ describe("nada disto é data", () => {
     "Atendemos de segunda a sexta, das 9h às 18h",
     "",
   ])("%s", (text) => expect(check(text)).toEqual({ findings: [], lines: [] }));
+});
+
+describe("data que não existe no calendário", () => {
+  it.each([
+    ["Fechado em 31/02", "31/02"],
+    ["Fechado em 31/02/2027", "31/02/2027"],
+    ["Aula no dia 30/02", "30/02"],
+    ["Volto dia 31/04", "31/04"],
+    ["Prazo: 29/02/2027", "29/02/2027"],
+    ["Fechado em 31 de fevereiro", "31 de fevereiro"],
+    ["Inscrições até 2027-02-30", "2027-02-30"],
+  ])("%s", (text, excerpt) => {
+    const { findings, lines } = check(text);
+    expect(findings).toEqual([
+      expect.objectContaining({ type: "impossible_date", severity: "avisar", excerpt, message: `"${excerpt}" não existe no calendário.`, suggestion: null }),
+    ]);
+    expect(lines).toEqual([]);
+    expect(buildDateReviewMessage(findings)).toBeNull();
+  });
+
+  it("29/02 em ano bissexto existe", () => {
+    const { findings, lines } = check("Fechado em 29/02/2028");
+    expect(findings).toEqual([]);
+    expect(lines.map((l) => l.date)).toEqual(["2028-02-29"]);
+  });
+
+  it("não atrapalha a data certa ao lado", () => {
+    const { findings, lines } = check("Fechado dias 28/02/2027 e 31/02/2027");
+    expect(findings.map((f) => f.type)).toEqual(["impossible_date"]);
+    expect(lines.map((l) => l.date)).toEqual(["2027-02-28"]);
+  });
+
+  it.each(["Fechado dia 45/13", "Fechado em 0/02/2027", "Nota 31/4", "Turma 30/2 lotada"])("continua calado: %s", (text) =>
+    expect(check(text)).toEqual({ findings: [], lines: [] }),
+  );
 });
 
 describe("regra recorrente não pede ano", () => {
@@ -395,19 +427,6 @@ describe("texto de devolução ao modelo", () => {
     const text = Array.from({ length: 28 }, (_, i) => `Fechado dia ${i + 1}/03.`).join("\n");
     const msg = buildDateReviewMessage(check(text).findings)!;
     expect(msg).toContain("e mais 18");
-  });
-});
-
-describe("sameFindings", () => {
-  const f = (text: string) => check(text).findings;
-  it("mesmo problema com outra redação é o mesmo", () => {
-    expect(sameFindings(f("Volto sábado, 02/01/2026"), f("Retorno: 02/01/2026 (sábado)"))).toBe(true);
-    expect(sameFindings(f("Dia 31/12 e dia 02/01"), f("Volto dia 02/01, fechado dia 31/12"))).toBe(true);
-  });
-  it("problema diferente, resolvido em parte ou só aviso", () => {
-    expect(sameFindings(f("Dia 31/12"), f("Dia 30/12"))).toBe(false);
-    expect(sameFindings(f("Dia 31/12 e dia 02/01"), f("Dia 31/12"))).toBe(false);
-    expect(sameFindings(f("Dia 31/12"), f("Dia 31/12. Peça hoje."))).toBe(true);
   });
 });
 
