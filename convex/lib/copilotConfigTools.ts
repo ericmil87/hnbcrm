@@ -451,11 +451,15 @@ function appendKnowledge(current: string, snippet: string): { text: string } | {
 /** Propostas lidas por contagem: as mais recentes do membro (a validade é de minutos). */
 const OPEN_PROPOSALS_SCAN = 50;
 
-/** Aviso ao modelo de que o membro já tem acréscimos abertos para o mesmo Atendente; "" se não tem. */
+/**
+ * Aviso ao modelo de que o membro já tem acréscimos abertos para o mesmo Atendente; "" se não tem. Vale também para a
+ * troca total: o acréscimo confirmado depois dela entra no fim do texto novo, que pode já trazer a mesma informação.
+ */
 async function openAppendsNotice(
   ctx: MutationCtx,
   scope: ConfigWriteScope,
   agentMemberId: Id<"teamMembers">,
+  mode: "append" | "replace",
   now: number
 ): Promise<string> {
   const pending = await ctx.db
@@ -471,6 +475,13 @@ async function openAppendsNotice(
   if (open.length === 0) return "";
   const count = open.length === 1 ? "1 outra proposta de acréscimo" : `${open.length} outras propostas de acréscimo`;
   const here = (p: Doc<"pendingActions">) => scope.threadId !== undefined && p.threadId === scope.threadId;
+  if (mode === "replace") {
+    return (
+      ` Já há ${count} ao conhecimento deste Atendente aguardando confirmação: o trecho confirmado depois desta troca entra de novo no fim do texto.` +
+      // `previous` recusa tipos diferentes (acréscimo e troca).
+      (open.some(here) ? " Se a troca já traz essa informação, retire o acréscimo com withdrawProposal (which: all e contains com uma frase dele)." : "")
+    );
+  }
   // `previous` só serve se a única aberta desta ferramenta na conversa for um destes acréscimos.
   const single = pending.filter((p) => here(p) && p.expiresAt > now && p.tool === "updateAttendantKnowledge").length === 1;
   const how = single ? "which: previous" : "which: all e contains com uma frase que só a errada tem";
@@ -757,7 +768,8 @@ export async function runConfigCopilotWriteTool(
   const stored = isAppend
     ? { agentMemberId: agent!._id, knowledgeAppend: String(args.text) }
     : { ...pruned, beforeHash: hashBefore(beforeFinal) };
-  const notice = isAppend ? await openAppendsNotice(ctx, scope, agent!._id, now) : "";
+  const notice =
+    name === "updateAttendantKnowledge" ? await openAppendsNotice(ctx, scope, agent!._id, isAppend ? "append" : "replace", now) : "";
   const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
