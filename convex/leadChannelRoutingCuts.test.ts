@@ -65,8 +65,10 @@ async function addLead(t: T, s: Seed, o: { assigned?: boolean; pendingSince?: nu
   });
 }
 
-/** O que a entrada do cliente neste canal escolhe (prévia e resolução têm de concordar). */
-/** `previewLead`: o que a prévia (query, sem relógio) mostra quando difere da escolha; padrão = igual à escolha. */
+/**
+ * O que a entrada do cliente neste canal escolhe. `previewLead`: o que a prévia (query, sem relógio) mostra quando
+ * difere da escolha; padrão = igual à escolha.
+ */
 async function inbound(t: T, s: Seed, channel: InboundChannel = "whatsapp", previewLead?: unknown) {
   return await t.run(async (ctx) => {
     const leads = await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", s.contactId)).order("desc").take(50);

@@ -1046,7 +1046,7 @@ export const internalNoteUnsavedPhone = internalMutation({
       ctx.db.get(args.leadId),
       ctx.db.get(args.teamMemberId),
     ]);
-    const phone = args.phone.trim();
+    const phone = args.phone.trim().slice(0, 40);
     if (!phone || !contact || !lead || !member) return false;
     if (contact.organizationId !== args.organizationId || lead.organizationId !== args.organizationId) return false;
     if (member.organizationId !== args.organizationId) return false;

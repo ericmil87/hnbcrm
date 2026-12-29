@@ -671,11 +671,16 @@ export async function applyCampaignInboundHooks(
   }
 
   if (optOut && phone) {
+    // Campanha enviada por outro lead do mesmo contato (a entrada caiu na conversa de quem atende): o descadastro
+    // também marca aquele destinatário, senão a próxima mensagem do cliente viraria "respondeu".
+    const elsewhere = rows.some((r) => isAwaitingReply(r, now))
+      ? null
+      : await findReplyRecipientByContact(ctx, conversation, now);
     const inserted = await upsertOptOut(ctx, {
       organizationId: conversation.organizationId,
       phone,
       source: "keyword",
-      campaignId: rows[0]?.campaignId,
+      campaignId: rows[0]?.campaignId ?? elsewhere?.campaignId,
       contactId,
       reason: `Palavra-chave de descadastro: "${args.text.trim().slice(0, 40)}"`,
       now,
@@ -691,7 +696,7 @@ export async function applyCampaignInboundHooks(
         createdAt: now,
       });
     }
-    for (const r of rows) {
+    for (const r of elsewhere ? [...rows, elsewhere] : rows) {
       if (r.status === "sent" || r.status === "delivered" || r.status === "read" || r.status === "queued" || r.status === "replied") {
         await transitionRecipient(ctx, r, "opted_out", { repliedAt: r.repliedAt ?? now, skipReason: "keyword" }, { now, force: true });
       } else if (r.status === "pending") {

@@ -453,6 +453,25 @@ describe("mapa de erros da Meta e ganchos inbound", () => {
     expect((await t.run((ctx) => ctx.db.get(q.id)))!.stats.replied).toBe(1);
   });
 
+  test("SAIR que cai na conversa de outro lead do contato marca o destinatário da campanha como opted_out", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const q = await queuedRecipient(t, s, "sent");
+    const otherId = await otherLeadOfContact(t, s, q.leadId, s.bridgeConfigId);
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.bridgeConfigId,
+      content: "Sair", externalId: "in-sair-outro",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("opted_out");
+    expect((await t.run((ctx) => ctx.db.get(q.id)))!.stats).toMatchObject({ replied: 0, optedOut: 1 });
+    // A mensagem seguinte não vira "respondeu".
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.bridgeConfigId,
+      content: "obrigado", externalId: "in-depois-do-sair",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("opted_out");
+  });
+
   test("resposta a OUTRO número não conta para a campanha pelo contato", async () => {
     const t = setup();
     const s = await seed(t);

@@ -71,6 +71,10 @@ mcp-publisher publish           # run from mcp-server/
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
+## Release 0.10.3 (126 tools)
+
+Needs the backend v0.103.0 (live on hnbcrm.com since 2026-12-28). Text only, no new tools and no change in arguments: the descriptions of the contact, conversation and lead tools now cover the per-customer guard. When a person on the team is attending a customer, an agent connected by API key cannot write to that customer through another lead or another contact with the same number (`409 human_owns_conversation` with `heldVia: "contact"`), cannot change that customer's phone number, and cannot delete or close the lead the person is attending. Creating leads and internal notes keep working.
+
 ## Release 0.10.2 (126 tools)
 
 Needs the backend v0.102.0 (live on hnbcrm.com since 2026-12-28). Text only, no new tools and no change in arguments: `crm_get_conversation_ai_state` and `crm_set_conversation_ai_pause` now describe the optional wait after a person on the team replies. With the option on in the account, `pauseSource: "human_reply"` means the AI and agents connected by API key wait on that conversation; sending is `409 human_owns_conversation` with `humanReplied`, `heldUntil` and `retryAfterSeconds`, and an agent key cannot lift that wait. The option is off by default.

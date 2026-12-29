@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.103.0] - 2026-12-28
 
 ### Agente de fora não passa por cima de quem está atendendo (agora por cliente)
 
