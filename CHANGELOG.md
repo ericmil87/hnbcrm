@@ -2,6 +2,12 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### API, webhooks e MCP fazem parte do Essencial
+
+A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
+
 ## [0.103.0] - 2026-12-29
 
 ### Agente de fora não passa por cima de quem está atendendo (agora por cliente)

@@ -7168,13 +7168,13 @@ msgstr "Assistant can move leads in the pipeline"
 msgid "Atendente salvo"
 msgstr "Assistant saved"
 
-#: src/components/landing/sections/S6PriceSummary.tsx
-msgid "Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
-msgstr "AI assistant, Copilot, audio, image, follow-up, and help requests come with every plan. Over your limit? The AI only suggests, and your team sends. Overage is optional, with the cap you choose."
-
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
 msgstr "AI assistant, Copilot, audio, image, follow-up, help requests to the team, phone alerts"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda, API e webhooks vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
+msgstr "AI assistant, Copilot, audio, image, follow-up, help requests, API, and webhooks come with every plan. Over your limit? The AI only suggests, and your team sends. Overage is optional, with the cap you choose."
 
 #: src/lib/memberScopeUi.ts
 msgid "Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes."
@@ -13475,8 +13475,8 @@ msgid "Departamentos e filas"
 msgstr "Departments and queues"
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
-msgid "Departamentos, tradução ou API"
-msgstr "Departments, translation, or API"
+msgid "Departamentos ou tradução"
+msgstr "Departments or translation"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "depende do público"
@@ -15423,8 +15423,8 @@ msgid "em todos os planos: a equipe inteira entra, sem preço por pessoa"
 msgstr "on every plan: your whole team joins, with no per-person pricing"
 
 #: src/components/landing/pricing/pricingCopy.ts
-msgid "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular."
-msgstr "On every plan: AI assistant, Copilot, audio and image reading, AI-run follow-up, help requests to your team, and phone alerts."
+msgid "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe, avisos no celular, API, webhooks e MCP."
+msgstr "On every plan: AI assistant, Copilot, audio and image reading, AI-run follow-up, help requests to your team, phone alerts, API, webhooks, and MCP."
 
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
@@ -20382,12 +20382,12 @@ msgid "Grupos só existem no WhatsApp por QR code"
 msgstr "Groups only exist on WhatsApp via QR code"
 
 #: src/components/landing/sections/S6PriceSummary.tsx
-msgid "Grupos, departamentos, tradução e API"
-msgstr "Groups, departments, translation, and API"
+msgid "Grupos, departamentos e tradução"
+msgstr "Groups, departments, and translation"
 
 #: src/components/landing/pricing/pricingCopy.ts
-msgid "Grupos, setores, tradução e API"
-msgstr "Groups, departments, translation and API"
+msgid "Grupos, setores e tradução"
+msgstr "Groups, departments and translation"
 
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Guardando uma cópia…"
