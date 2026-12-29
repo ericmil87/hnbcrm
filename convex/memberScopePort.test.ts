@@ -328,6 +328,7 @@ const PENDING_INTERNAL_PR3: Record<string, string> = {
 
 /** Internas que casam o padrão mas não servem leitura a um membro. */
 const INTERNAL_EXEMPT: Record<string, string> = {
+  "contacts.ts:internalNoteUnsavedPhone": "captura pela REST: contato e lead que a própria rota acabou de resolver/criar; só grava a nota e devolve boolean",
   "agentRuns.ts:internalStartRun": "grava o log da execução com os ids recebidos; não lê conversa",
   "restIdempotencyStore.ts:internalClaim": "reserva de Idempotency-Key das criações (tabela restIdempotencyKeys); não lê conversa",
   "notifications.ts:internalMarkAllReadBatch": "marca os avisos do PRÓPRIO membro",

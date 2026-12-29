@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
-import { aiPauseFields, isAiPaused } from "./lib/conversationAiMode";
+import { aiPauseFields, isAiPaused, isHumanReplyHeld } from "./lib/conversationAiMode";
+import { assertNoHumanReplyHold } from "./lib/restSendGuard";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -683,7 +684,8 @@ async function rejectHandoffCore(
         member.type === "ai" &&
         conversation !== null &&
         isAiPaused(conversation.aiPausedUntil, now) &&
-        conversation.aiPausedByAgentId !== member._id;
+        // A espera da equipe sobre a pausa do próprio agente também fica: recusar não a desfaz.
+        (conversation.aiPausedByAgentId !== member._id || isHumanReplyHeld(conversation, now));
       if (conversation && conversation.organizationId === handoff.organizationId && !keepsPause) {
         await ctx.db.patch(candidateId, {
           ...aiPauseFields(undefined),
@@ -1373,6 +1375,19 @@ export const internalAcceptHandoff = internalMutation({
       handoff.personRequest !== undefined && handoff.personRequest.leadAssignedTo === lead?.assignedTo;
     if (lead && lead.assignedTo !== handoff.fromMemberId && !personHandedItOver) {
       await assertAgentMayReassignLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
+    }
+    // A equipe respondeu e a IA está esperando: o aceite pausaria sem a marca, atribuiria o lead ao agente e a espera
+    // sumiria. Só passa quando uma PESSOA pediu o repasse DEPOIS da resposta (ela está entregando a conversa); resposta
+    // posterior ao pedido é alguém atendendo agora, e o repasse antigo não a apaga.
+    if (isRestAgent(teamMember, args.apiKeyActsAs)) {
+      // A mesma conversa que `acceptHandoffCore` vai pausar.
+      const conversationId = handoff.conversationId ?? (await resolveLeadPrimaryConversationId(ctx, handoff.leadId));
+      const conversation = conversationId ? await ctx.db.get(conversationId) : null;
+      const handedOverAfterReply =
+        handoff.personRequest !== undefined && (conversation?.aiPauseInfo?.at ?? 0) <= handoff.createdAt;
+      if (conversation && conversation.organizationId === handoff.organizationId && !handedOverAfterReply) {
+        await assertNoHumanReplyHold(ctx, { conversation, lead, member: teamMember, now: Date.now(), outcome: "O repasse NÃO foi aceito" });
+      }
     }
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 

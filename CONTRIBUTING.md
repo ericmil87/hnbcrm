@@ -2,6 +2,15 @@
 
 Thanks for your interest in contributing! This guide will help you get started.
 
+## What to expect
+
+- **One maintainer reads everything.** The project has a single maintainer, who spends about five hours a week on the community (see [GOVERNANCE.md](GOVERNANCE.md)). We aim to give a first reply to an issue or pull request within five business days. This is a goal, not a guarantee, and a full review of a large change takes longer.
+- **The answer may be "not now" or "no".** It comes with the reason.
+- **Open a draft pull request early for large work.** If your change adds a module, touches many files or changes how something behaves, open an issue or a draft pull request before you finish, and say what you have not decided yet. It is cheaper for both sides than reviewing a finished change that went in a direction we cannot merge.
+- **Your code and the paid service.** What you contribute is MIT and also runs in the paid hosted service at hnbcrm.com. Which hosted plan includes a feature is the maintainer's decision. See "License and what stays free" in [GOVERNANCE.md](GOVERNANCE.md).
+- **Conversation in Portuguese or English.** Either is fine in issues, pull requests and code comments.
+- **Community spaces are not customer support.** Customers of the hosted service use the support area inside the app.
+
 ## Prerequisites
 
 - Node.js 24 (see `.nvmrc`)
@@ -52,11 +61,11 @@ public/        Static assets (logos)
    npx vitest run path/to/file.test.ts      # while developing: only the files you touched
    ```
    `npm run lint` is not a local-only check: it also pushes to your Convex development deployment.
-5. Commit with a descriptive message:
+5. Commit with a descriptive message, signed off (see "Sign your commits" below):
    ```bash
-   git commit -m "feat: add widget to dashboard"
+   git commit -s -m "feat: add widget to dashboard"
    ```
-6. Push and open a Pull Request
+6. Push and open a Pull Request. On your first pull request from a fork, CI waits for the maintainer to approve the run.
 
 ## Commit Messages
 
@@ -71,7 +80,51 @@ Follow the convention used throughout the project:
 | `style:` | Formatting, styling changes |
 | `chore:` | Build, tooling, dependency updates |
 
+## Sign your commits (DCO)
+
+Contributions are accepted under the [Developer Certificate of Origin 1.1](https://developercertificate.org/) (DCO), not under a contributor license agreement. The DCO is a short statement that you wrote the change, or otherwise have the right to submit it, under the license of this repository.
+
+You certify it by adding a `Signed-off-by` line to each commit, with a name and e-mail you are willing to have in the public history:
+
+```bash
+git commit -s -m "fix: handle empty phone number"
+```
+
+`-s` appends the line from your `user.name` and `user.email`:
+
+```
+Signed-off-by: Your Name <you@example.com>
+```
+
+Forgot it? `git commit --amend -s --no-edit` fixes the last commit and `git rebase --signoff main` fixes every commit of your branch; then push with `--force-with-lease`.
+
+- Only a person can sign off. An AI tool or agent cannot certify the DCO.
+- There is no automated DCO check on pull requests yet. The maintainer looks for the sign-off during review and will ask for it if it is missing.
+- The sign-off applies from the commit that carries it. It says nothing about contributions made before this section existed.
+
+## Using AI to contribute
+
+Contributions made with AI tools are accepted. The same rule applies to you and to the maintainer:
+
+1. **A person is responsible.** Someone reads the change before sending it, understands it, can explain and defend every line, and answers the review. That person signs off the commits.
+2. **Disclose significant use in the pull request description.** If an AI tool wrote a substantial part of the change (code, tests or text), say so in the description, in a sentence: what you used it for and what you checked yourself. Autocomplete and spell-checking do not need a mention.
+3. **Disclosure goes in the pull request text, not in a commit trailer.** This repository does not use AI attribution trailers such as `Co-Authored-By` naming an AI tool; please leave them out of your commits. A trailer names a tool but does not say who answers for the change. The pull request description does, and it is where the review happens.
+4. **An agent may open an issue or a pull request** if it says that it is an agent and names the person responsible for it.
+5. **A pull request with nobody responsible behind it, or more of them than one maintainer can review, is closed**, with the reason.
+
+Part of the history of this repository has commits authored under the name of an AI tool; those predate this policy.
+
+## No real customer data
+
+The people who use HNBCRM handle real customer conversations, so this rule is strict:
+
+- No real customer, screenshot or real case in an issue, pull request, discussion, commit, test or doc without written authorization from whoever operates that account.
+- Examples are always fictional: made-up names, phone numbers, e-mails and message text. Removing the name from a real conversation is not enough.
+- The build enforces part of this: `convex/secretScan.test.ts` fails on anything that looks like a real token, and `convex/customerNamesScan.test.ts` fails on a list of names it knows only by hash. If one of them fails on your change, replace the value; do not edit the test.
+
 ## Reporting Issues
+
+Security problems do not go in a public issue: see [SECURITY.md](SECURITY.md).
 
 When opening an issue, include:
 
@@ -100,4 +153,4 @@ For production deployment on Vercel, only `VITE_CONVEX_URL` is required in the p
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE), and you certify that with the sign-off described in "Sign your commits" above. What the project commits to keep free, and how a change to the license would be announced, is in [GOVERNANCE.md](GOVERNANCE.md). Use of the HNBCRM name and logo is covered by [TRADEMARK.md](TRADEMARK.md), not by the license.

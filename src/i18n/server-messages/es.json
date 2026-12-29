@@ -677,5 +677,7 @@
   "Módulo não habilitado: Relatórios": "Módulo no habilitado: Informes",
   "Período inválido (use AAAA-MM-DD).": "Período no válido (usa AAAA-MM-DD).",
   "Início do período depois do fim.": "El inicio del período es posterior al fin.",
-  "Período máximo de 92 dias.": "Período máximo de 92 días."
+  "Período máximo de 92 dias.": "Período máximo de 92 días.",
+  "A IA não está pausada por uma resposta da equipe nesta conversa: use \"Devolver à IA\"": "La IA no está en pausa por una respuesta del equipo en esta conversación: usa \"Devolver a la IA\"",
+  "A IA também está pausada pelo agente de integração nesta conversa: use \"Devolver à IA\"": "El agente de integración también pausó la IA en esta conversación: usa \"Devolver a la IA\""
 }

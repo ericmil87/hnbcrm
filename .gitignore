@@ -29,6 +29,8 @@ dist-ssr
 # Environment files
 .env
 .env.*
+# Self-hosting template: no secrets (the filled-in copy, .env.selfhost, stays ignored).
+!docker/selfhost/.env.selfhost.example
 
 # MCP config (contains API keys)
 .mcp.json
@@ -43,4 +45,6 @@ docs/*
 !docs/META-MESSAGING-SETUP.md
 !docs/LIBRETRANSLATE-SETUP.md
 !docs/WORKING-WITH-CLAUDE-CODE.md
+!docs/SELF-HOSTING.md
+!docs/SELF-HOSTING.pt-BR.md
 CLAUDE.local.md

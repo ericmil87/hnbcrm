@@ -758,6 +758,7 @@ http.route({
         lastName: body.contact?.lastName,
         company: body.contact?.company,
         normalizePhone: true,
+        ...(apiKeyRecord.agentActor ? { agentMemberId: apiKeyRecord.teamMemberId } : {}),
       });
 
       const leadId = await ctx.runMutation(internal.leads.internalCreateLead, {
@@ -779,6 +780,18 @@ http.route({
         // carteira do dono da chave (o membro segue como autor no audit/atividade).
         systemIngest: true,
       });
+
+      // Telefone informado que não ficou no contato (é de outro contato, ou uma pessoa o atende com outro número):
+      // vira nota no lead e `phoneNotSaved` na resposta, nunca some em silêncio.
+      const phoneNotSaved = body.contact?.phone
+        ? await ctx.runMutation(internal.contacts.internalNoteUnsavedPhone, {
+            organizationId,
+            contactId,
+            leadId,
+            teamMemberId: apiKeyRecord.teamMemberId,
+            phone: String(body.contact.phone),
+          })
+        : false;
 
       // T07: origem do site (utm_*, gclid, fbclid…) → leads.attribution,
       // primeiro toque. Falha aqui nunca derruba a captura do lead.
@@ -880,6 +893,7 @@ http.route({
           ...(target.routedByTag ? { routedByTag: target.routedByTag } : {}),
           ...(conversationId ? { conversationId } : {}),
           attributionSaved,
+          ...(phoneNotSaved ? { phoneNotSaved: true } : {}),
           ...(attributionTruncated.length > 0 ? { attributionTruncated } : {}),
           welcomeQueued,
           ...(welcomeSkippedReason ? { welcomeSkippedReason } : {}),
@@ -981,6 +995,7 @@ http.route({
           company: str("company"),
           // Criar ou completar contato é edição de contatos (permissões EFETIVAS da chave).
           canEditContacts: hasPermission(apiKeyRecord.permissions, "contacts", "edit"),
+          ...(apiKeyRecord.agentActor ? { agentKey: true } : {}),
         });
         contactId = resolved.contactId;
         contactCreated = resolved.created;
@@ -1005,6 +1020,19 @@ http.route({
         actorPermissions: apiKeyRecord.permissions,
       });
 
+      const informedPhone =
+        !body.contactId && typeof body.contact?.phone === "string" ? body.contact.phone.trim() : "";
+      const phoneNotSaved =
+        informedPhone && contactId
+          ? await ctx.runMutation(internal.contacts.internalNoteUnsavedPhone, {
+              organizationId,
+              contactId,
+              leadId,
+              teamMemberId: actorMemberId,
+              phone: informedPhone,
+            })
+          : false;
+
       let noteActivityId: Id<"activities"> | undefined;
       const note = typeof body.note === "string" ? body.note.trim() : "";
       if (note) {
@@ -1026,6 +1054,7 @@ http.route({
             boardId,
             ...(stageId ? { stageId } : {}),
             ...(noteActivityId ? { noteActivityId } : {}),
+            ...(phoneNotSaved ? { phoneNotSaved: true } : {}),
           },
           201
         )
@@ -1198,10 +1227,13 @@ http.route({
         leadId: body.leadId as Id<"leads">,
         teamMemberId: apiKeyRecord.teamMemberId,
         apiKeyId: apiKeyRecord._id,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1237,6 +1269,7 @@ http.route({
         stageId: body.stageId as Id<"stages">,
         teamMemberId: apiKeyRecord.teamMemberId,
         actorPermissions: apiKeyRecord.permissions,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         ...(typeof body.closedReason === "string" ? { closedReason: body.closedReason } : {}),
         ...(typeof body.finalValue === "number" ? { finalValue: body.finalValue } : {}),
         ...(typeof body.lossReasonKey === "string" ? { lossReasonKey: body.lossReasonKey } : {}),
@@ -1244,6 +1277,8 @@ http.route({
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1527,10 +1562,13 @@ http.route({
         ...(typeof body.preferredLanguage === "string" ? { preferredLanguage: body.preferredLanguage } : {}),
         ...(body.relation !== undefined ? { relation: body.relation as ContactRelation | null } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1556,10 +1594,13 @@ http.route({
         source: body.source,
         confidence: body.confidence,
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -2281,6 +2322,7 @@ http.route({
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
+        now: Date.now(),
       });
       if (!state) return errorResponse("Conversation not found", 404);
       return jsonResponse(state);
@@ -2469,6 +2511,7 @@ http.route({
           organizationId: apiKeyRecord.organizationId,
           contactId,
           title: body.leadTitle,
+          inboundChannel: channel,
           ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
           // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
           actorMemberId: apiKeyRecord.teamMemberId,

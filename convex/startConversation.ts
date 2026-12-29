@@ -6,7 +6,7 @@
  * Toda conversa 1:1 pendura num lead, então o lead sempre existe ao final;
  * o que é opcional para quem usa é escolher ONDE ele nasce. Contato com lead
  * nesta org → reaproveita o lead (o mesmo critério de `ensureLeadForContact`:
- * o mais recente; com a carteira por responsável ligada, o lead DO NÚMERO escolhido,
+ * o atendido por uma pessoa, senão o mais recente; com a carteira por responsável ligada, o lead DO NÚMERO escolhido,
  * `lib/leadChannel.ts`); lead com conversa de WhatsApp → reaproveita a conversa.
  * Por isso a mutation é idempotente: chamar de novo para o mesmo número só
  * devolve a conversa que já existe (é o que o botão "Abrir conversa" faz).
@@ -50,7 +50,14 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
-import { assertAgentContactGuard, assertAgentMayReopen, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
+import {
+  assertAgentContactGuard,
+  assertAgentMayOpenConversation,
+  assertAgentMayReopen,
+  assertRestSendAllowed,
+  takeAgentSendSlot,
+} from "./lib/restSendGuard";
+import { assertAgentMayChangeContactNumber } from "./lib/restAgentOwnership";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -875,7 +882,7 @@ export const previewStartConversation = query({
         }
       }
       if (previewChannel || scope.all) {
-        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn);
+        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn, "whatsapp");
       } else {
         // Restrito sem o número na prévia (cliente antigo): o primeiro lead que ele vê.
         for (const l of contactLeads) {
@@ -1243,6 +1250,17 @@ async function startConversationCore(
         if (!contact.phone) patch.phone = phone;
         if (!contact.whatsappNumber) patch.whatsappNumber = phone;
       }
+      // Agente não dá número a um contato que uma pessoa atende, nem o número de um cliente atendido. Completar com o
+      // MESMO número que o contato já tem (ou a grafia que o WhatsApp confirmou) não é troca.
+      if (actor.agent) {
+        await assertAgentMayChangeContactNumber(ctx, {
+          contact,
+          next: patch,
+          member,
+          apiKeyActsAs: actor.apiKeyActsAs,
+          respellingAllowed: true,
+        });
+      }
       if (Object.keys(patch).length > 0) {
         await ctx.db.patch(contact._id, { ...patch, searchText: buildSearchText({ ...contact, ...patch }), updatedAt: now });
         contact = (await ctx.db.get(contact._id))!;
@@ -1253,7 +1271,7 @@ async function startConversationCore(
     // seguintes não precisarem perguntar de novo (lib/whatsappCheck).
     if (canonical) await setWhatsappCheck(ctx, contact._id, "verified", now);
 
-    // 6. Lead: reaproveita o mais recente; senão cria no funil escolhido.
+    // 6. Lead: reaproveita o atendido por uma pessoa, senão o mais recente; sem lead, cria no funil escolhido.
     //    Carteira por responsável (módulo ligado + sinal de carteira): o lead é o DESTE número
     //    (lib/leadChannel.ts) — o membro que fala com um cliente de outro corretor ganha o próprio
     //    lead e a própria conversa, sem ler nem mexer no lead do outro.
@@ -1263,6 +1281,7 @@ async function startConversationCore(
       organizationId: args.organizationId,
       contactLeads,
       channel: portfolioChannel,
+      inboundChannel: "whatsapp",
     });
     let lead: Doc<"leads"> | null = resolvedLead.leadId
       ? resolvedLead.isolate
@@ -1368,6 +1387,9 @@ async function startConversationCore(
     // Com 1ª mensagem quem decide é o 7b (a transação desfaz esta escrita).
     if (actor.agent && !content && !createdConversation && (channelSwitched || unarchived)) {
       await assertAgentMayReopen(ctx, { conversation, member, apiKeyActsAs: actor.apiKeyActsAs });
+    }
+    if (actor.agent && !content && createdConversation) {
+      await assertAgentMayOpenConversation(ctx, { conversation, member, apiKeyActsAs: actor.apiKeyActsAs });
     }
     if (Object.keys(convPatch).length > 0) {
       await ctx.db.patch(conversationId, { ...convPatch, updatedAt: now });
