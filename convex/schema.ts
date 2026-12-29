@@ -5146,6 +5146,8 @@ const applicationTables = {
     expiresAt: v.number(), // TTL
     createdAt: v.number(),
     executedAt: v.optional(v.number()),
+    // O que a pessoa leu ao confirmar ("18 leads movidos… Ficaram de fora: …"). Ausente = confirmada antes do campo.
+    resultMessage: v.optional(v.string()),
   })
     .index("by_organization_and_status", ["organizationId", "status"])
     .index("by_organization_and_status_and_requestedBy", ["organizationId", "status", "requestedBy"]),

@@ -1055,13 +1055,14 @@ export function withdrawnPartsNote(p: ProposalText): string {
 
 /** What a tap on an already closed proposal answers: its real state, never the verb of the button. */
 export function closedProposalText(
-  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number },
+  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number; resultMessage?: string },
   now: number,
   timezone: string,
 ): string {
   if (p.status === "executed") {
     const when = p.executedAt !== undefined ? ` (${formatWhen(p.executedAt, now, timezone)})` : "";
-    return `✅ Essa proposta já foi confirmada${when}: ${proposalTitle(p)}`;
+    const head = `✅ Essa proposta já foi confirmada${when}`;
+    return p.resultMessage ? `${head}.\n${escapeHtml(p.resultMessage)}` : `${head}: ${proposalTitle(p)}`;
   }
   return `⚠️ ${p.status === "expired" ? PENDING_EXPIRED_MESSAGE : PENDING_CANCELED_MESSAGE}${withdrawnPartsNote(p)}`;
 }

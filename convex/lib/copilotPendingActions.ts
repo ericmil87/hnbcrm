@@ -101,7 +101,7 @@ export async function confirmPendingActionCore(
   } catch (e) {
     throw asRefusal(e, pending.tool);
   }
-  await ctx.db.patch(pending._id, { status: "executed", executedAt: now });
+  await ctx.db.patch(pending._id, { status: "executed", executedAt: now, resultMessage: message });
   return { ok: true, message };
 }
 

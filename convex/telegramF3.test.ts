@@ -13,6 +13,8 @@ import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
+import { proposeLeadBatch } from "./lib/copilotLeadBatch";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { toolSpecByName } from "./lib/agentTools";
 import { runAttendantCopilotWriteTool } from "./lib/copilotAttendantTools";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
@@ -646,10 +648,82 @@ describe("confirmação pelo Telegram (pa:)", () => {
       for (const verb of ["pc", "pa"]) {
         tgCalls = [];
         await tapNow(540, `${verb}:${id}`);
-        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
+        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\)\.\n.+/);
       }
       expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("executed");
       expect(await outbound()).toHaveLength(1);
+      await drain();
+    });
+
+    /** Lote com um lead que mudou de etapa depois do cartão: o resultado traz quem ficou de fora. */
+    async function batchCard(s: Seed) {
+      const id = await t.run(async (ctx) => {
+        const { _id, _creationTime, ...stage } = (await ctx.db.get(s.stageId))!;
+        const target = await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 });
+        const { _id: _l, _creationTime: _c, ...lead } = (await ctx.db.get(s.leadId))!;
+        const ids: Id<"leads">[] = [];
+        for (const title of ["Marta", "Luz", "Aurora"]) ids.push(await ctx.db.insert("leads", { ...lead, title, assignedTo: s.adminId }));
+        const member = (await ctx.db.get(s.adminId))!;
+        const res = await proposeLeadBatch(ctx, { leadIds: ids, stageName: "Fechamento" }, {
+          organizationId: s.organizationId, member, memberScope: await loadMemberScope(ctx, member), threadId: undefined,
+          pendingActionTtlMs: 600_000, now: Date.now(),
+        });
+        await ctx.db.patch(ids[2]!, { stageId: target });
+        await ctx.db.insert("telegramDeliveries", {
+          organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId: 540, kind: "copilot", sentAt: Date.now(),
+        });
+        return res.pendingActionId as Id<"pendingActions">;
+      });
+      tgCalls = [];
+      return id;
+    }
+
+    test("segundo toque em Confirmar: o cartão continua com o resultado inteiro, inclusive quem ficou de fora", async () => {
+      const s = await seed();
+      const id = await batchCard(s);
+      await tapNow(540, `pa:${id}`);
+      const first = finalCard();
+      expect(first).toContain("Ficaram de fora");
+      expect(first).toContain("Aurora");
+      const { resultMessage } = (await t.run((ctx) => ctx.db.get(id)))!;
+      for (const verb of ["pa", "pc"]) {
+        tgCalls = [];
+        await tapNow(540, `${verb}:${id}`);
+        const again = finalCard();
+        expect(again).toContain(resultMessage);
+        expect(again).toContain("Aurora");
+      }
+      await drain();
+    });
+
+    test("dois toques ao mesmo tempo: executa uma vez e toda edição do cartão traz o resultado", async () => {
+      const s = await seed();
+      const id = await batchCard(s);
+      const post = (n: number) =>
+        t.fetch("/webhooks/telegram/platform", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": SECRET },
+          body: JSON.stringify({
+            update_id: 99_000 + n,
+            callback_query: { id: `cbx${n}`, from: { id: CHAT }, message: { message_id: 540, date: 1, chat: { id: CHAT, type: "private" } }, data: `pa:${id}` },
+          }),
+        });
+      await Promise.all([post(1), post(2)]);
+      await step(8);
+      expect(edits()).toHaveLength(2);
+      for (const e of edits()) expect(e.body.text).toContain("Aurora");
+      expect(sends()).toEqual([]);
+      const moves = await t.run(async (ctx) => (await ctx.db.query("activities").collect()).filter((a) => a.type === "stage_change"));
+      expect(moves).toHaveLength(2);
+      await drain();
+    });
+
+    test("confirmada antes de o resultado ser guardado: responde embaixo e não toca no cartão", async () => {
+      const s = await seed();
+      const id = await card(s, { status: "executed", executedAt: Date.now() });
+      await tapNow(540, `pa:${id}`);
+      expect(edits()).toEqual([]);
+      expect(sends()[0].body.text).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
       await drain();
     });
 

@@ -1283,7 +1283,10 @@ function resultFor(tap: Tap, text: string): ActionResult {
 
 /** The card of a proposal that is already over (here, in the app, withdrawn or expired) shows how it ended, without buttons. */
 function closedResult(tap: Tap, actor: TelegramActor, pending: Doc<"pendingActions">, status: "executed" | "canceled" | "expired"): ActionResult {
-  return resultFor(tap, closedProposalText({ ...pending, status }, tap.now, safeTimezone(actor.org.settings.timezone)));
+  const text = closedProposalText({ ...pending, status }, tap.now, safeTimezone(actor.org.settings.timezone));
+  // Confirmed before `resultMessage` existed: this card may already show the full result, so it is not replaced.
+  if (status === "executed" && !pending.resultMessage) return say(tap.chatId, text);
+  return resultFor(tap, text);
 }
 
 async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
