@@ -13,7 +13,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import {
   buildDateReviewMessage,
-  checkDatedText,
+  datedTextChecker,
   type DateCheckLocale,
   type DateFinding,
   type DatedTextCheck,
@@ -104,6 +104,7 @@ function capped(items: string[]): string[] {
  * ocorrência antiga desconta UMA igual, da mesma gravidade (um `avisar` antigo nunca esconde um `devolver` novo).
  */
 function newFindings(found: DateFinding[], text: string, replaced: string, check: (t: string) => DatedTextCheck): DateFinding[] {
+  if (found.length === 0) return []; // sem achado no texto novo, o resultado é vazio: nada a conferir frase a frase
   const sign = (f: DateFinding) => `${f.severity}|${f.key}`;
   const bySentence = (t: string) => t.split(UNIT_BREAK).flatMap((unit) => check(unit).findings);
 
@@ -152,7 +153,7 @@ export async function reviewDatedText(
   }
 ): Promise<DateReview> {
   const { timezone, locale, now, threadId, turnStartedAt } = opts;
-  const check = (text: string) => checkDatedText(text, { now, timezone, locale });
+  const check = datedTextChecker({ now, timezone, locale });
   const { findings, lines } = check(opts.text);
   const fresh = opts.replaced ? newFindings(findings, opts.text, opts.replaced, check) : findings;
 

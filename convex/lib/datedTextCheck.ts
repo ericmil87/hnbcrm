@@ -698,10 +698,21 @@ function relativeFindings(text: string, folded: string, ends: number[], dates: R
   return out;
 }
 
+type CheckOptions = { now: number; timezone: string; locale?: DateCheckLocale };
+
 /** Confere as datas de `text`. Ver o topo do arquivo para o contrato. Fuso inválido cai no padrão do produto. */
-export function checkDatedText(text: string, opts: { now: number; timezone: string; locale?: DateCheckLocale }): DatedTextCheck {
+export function checkDatedText(text: string, opts: CheckOptions): DatedTextCheck {
+  return datedTextChecker(opts)(text);
+}
+
+/** O mesmo `checkDatedText` para muitos trechos: fuso e "hoje" são resolvidos uma vez só. */
+export function datedTextChecker(opts: CheckOptions): (text: string) => DatedTextCheck {
   const locale = opts.locale ?? "pt-BR";
   const today = localDateOf(opts.now, safeTimezone(opts.timezone));
+  return (text) => checkOn(text, today, locale);
+}
+
+function checkOn(text: string, today: LocalDate, locale: DateCheckLocale): DatedTextCheck {
   const source = text.normalize("NFC");
   // Data dentro de link não é do texto, e markdown não separa o dia da data. Os espaços mantêm os índices.
   const folded = fold(source)
