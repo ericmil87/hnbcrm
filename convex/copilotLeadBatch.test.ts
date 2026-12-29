@@ -244,6 +244,23 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect(await leadsIn(s.support.ids.Aberto)).toHaveLength(1);
   });
 
+  test("o motivo de fechamento vai só para o movimento que fecha", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.after.ids.Perdido, { isClosedLost: false }));
+    const [a] = await addLeads(s, 1, { title: "Bia" });
+    const [b] = await addLeads(s, 1, { title: "Caio", board: "after" });
+    await ask(s, "marta", [batch([a, b], "Perdido", "sumiu")]);
+    const [card] = await pendings();
+    await confirm(s, card._id);
+    const { activities, leads } = await t.run(async (ctx) => ({
+      activities: (await ctx.db.query("activities").collect()).filter((x) => x.type === "stage_change"),
+      leads: [await ctx.db.get(a), await ctx.db.get(b)],
+    }));
+    expect(leads.map((l) => l!.closedReason)).toEqual(["sumiu", undefined]);
+    const reasonOf = (id: Id<"leads">) => activities.find((x) => x.leadId === id)!.metadata?.closedReason;
+    expect([reasonOf(a), reasonOf(b)]).toEqual(["sumiu", undefined]);
+  });
+
   test("etapa aberta: reabrir aparece no cartão, sem falar em perda", async () => {
     const s = await seed();
     const closed = await addLeads(s, 2, { stage: "Perdido", closed: true });

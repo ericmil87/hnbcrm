@@ -287,7 +287,8 @@ export async function executeLeadBatch(
       newStage: target,
       newStageId: target._id,
       actor: { type: "human", memberId: member._id },
-      closedReason: reason,
+      // Só o movimento que fecha leva o motivo: no mesmo lote, outro funil pode ter a etapa de mesmo nome aberta.
+      closedReason: move.closes ? reason : undefined,
       metadata: { via, bulk: true },
       auditDescription: `Moveu o lead '${lead.title}' de '${from}' para '${target.name}' (via Copiloto)`,
       activityContent: `Movido de "${from}" para "${target.name}" via Copiloto`,
