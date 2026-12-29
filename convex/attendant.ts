@@ -877,6 +877,42 @@ export const internalFlagAutomatedSender = internalMutation({
   },
 });
 
+/**
+ * Camada determinística do anti-bot sobre o histórico recente, só leitura. `null` = desligada ou já há suspeita aberta.
+ * Usada pelo enqueue (que aplica a suspeita) e pela volta à IA (`humanHold`, que só deixa a conversa com a pessoa).
+ */
+export async function botHeuristicVerdict(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  agent: Doc<"teamMembers">
+): Promise<ReturnType<typeof evaluateBotSignals> | null> {
+  if (!resolveBotGuardSettings(agent.agentProfile).enabled || hasActiveBotSuspicion(conversation)) return null;
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
+    .order("desc")
+    .take(BOT_GUARD_HISTORY);
+  return evaluateBotSignals({
+    messages: recent.reverse().map((m) => ({
+      direction: m.direction,
+      senderType: m.senderType,
+      content: m.content,
+      createdAt: m.createdAt,
+      isInternal: m.isInternal,
+      // Mídia é julgada pelo texto real (transcrição/legenda), nunca pelo
+      // placeholder do parser — ver `botEvidenceText`. Este enqueue roda
+      // ANTES da transcrição do próprio áudio-gatilho: ele não pesa agora,
+      // e a transcrição entra nas avaliações seguintes (e a camada do
+      // modelo, no claim, já espera a transcrição antes de inferir).
+      contentType: m.contentType,
+      transcriptText: m.transcriptText,
+      // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
+      agendaNotice: m.metadata?.schedNotice !== undefined,
+    })),
+    sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
+  });
+}
+
 // ── Gatilho: enfileirar a partir de um inbound (agendado pelo ingest) ──
 
 export const internalEnqueueFromInbound = internalMutation({
@@ -976,46 +1012,20 @@ export const internalEnqueueFromInbound = internalMutation({
     // 02/10/2026). Também só quando ainda não há suspeita ativa (com suspeita, a condição 12 da
     // elegibilidade já segura e deixa o rastro abaixo). `sinceAt` = o instante
     // em que um humano limpou a suspeita: os contadores recomeçam dali.
-    const botGuard = resolveBotGuardSettings(agent.agentProfile);
-    if (!classifyMode && botGuard.enabled && !hasActiveBotSuspicion(conversation)) {
-      const recent = await ctx.db
-        .query("messages")
-        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
-        .order("desc")
-        .take(BOT_GUARD_HISTORY);
-      const verdict = evaluateBotSignals({
-        messages: recent.reverse().map((m) => ({
-          direction: m.direction,
-          senderType: m.senderType,
-          content: m.content,
-          createdAt: m.createdAt,
-          isInternal: m.isInternal,
-          // Mídia é julgada pelo texto real (transcrição/legenda), nunca pelo
-          // placeholder do parser — ver `botEvidenceText`. Este enqueue roda
-          // ANTES da transcrição do próprio áudio-gatilho: ele não pesa agora,
-          // e a transcrição entra nas avaliações seguintes (e a camada do
-          // modelo, no claim, já espera a transcrição antes de inferir).
-          contentType: m.contentType,
-          transcriptText: m.transcriptText,
-          // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
-          agendaNotice: m.metadata?.schedNotice !== undefined,
-        })),
-        sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
+    const verdict = classifyMode ? null : await botHeuristicVerdict(ctx, conversation, agent);
+    if (verdict?.triggered) {
+      await applyBotSuspicion(ctx, {
+        conversation,
+        lead,
+        agent,
+        source: "heuristic",
+        reason: describeBotSignals(verdict.signals),
+        score: verdict.score,
+        signals: verdict.signals,
+        triggerMessageId: args.messageId,
+        now,
       });
-      if (verdict.triggered) {
-        await applyBotSuspicion(ctx, {
-          conversation,
-          lead,
-          agent,
-          source: "heuristic",
-          reason: describeBotSignals(verdict.signals),
-          score: verdict.score,
-          signals: verdict.signals,
-          triggerMessageId: args.messageId,
-          now,
-        });
-        return null;
-      }
+      return null;
     }
 
     // Janela de agrupamento configurável por atendente: cada inbound novo empurra

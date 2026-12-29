@@ -9,7 +9,8 @@ describe("AssumeIdleCardView", () => {
   it("sem valor gravado mostra 'Nunca' e explica quando conta", () => {
     render(<AssumeIdleCardView value={undefined} canManage saving={false} onChange={vi.fn()} />);
     expect(select()).toHaveValue("never");
-    expect(select()).toHaveAccessibleDescription(/Só conta com o cliente esperando resposta/);
+    expect(select()).toHaveAccessibleDescription(/com o Atendente em "Responder sozinha"/);
+    expect(select()).toHaveAccessibleDescription(/Na dúvida, a conversa continua com quem assumiu/);
   });
 
   it("mostra o valor atual e grava a escolha", async () => {

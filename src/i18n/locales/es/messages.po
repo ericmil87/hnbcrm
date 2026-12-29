@@ -39556,8 +39556,8 @@ msgid "só com a gente"
 msgstr "solo con nosotros"
 
 #: src/components/settings/attendant/AssumeIdleCard.tsx
-msgid "Só conta com o cliente esperando resposta: passado o prazo, a conversa e o lead voltam para a IA e quem estava atendendo recebe um aviso."
-msgstr "Solo cuenta con el cliente esperando respuesta: pasado el plazo, la conversación y el lead vuelven a la IA y quien estaba atendiendo recibe un aviso."
+msgid "Só conta com o cliente esperando resposta e com o Atendente em \"Responder sozinha\". Passado o prazo, a conversa e o lead voltam para a IA e quem estava atendendo recebe um aviso. Na dúvida, a conversa continua com quem assumiu: por exemplo, se o cliente pediu uma pessoa, se há mensagem agendada ou se o limite do mês foi atingido."
+msgstr "Solo cuenta con el cliente esperando respuesta y con el Asistente en \"Responder sola\". Pasado el plazo, la conversación y el lead vuelven a la IA y quien estaba atendiendo recibe un aviso. En caso de duda, la conversación sigue con quien la asumió: por ejemplo, si el cliente pidió una persona, si hay un mensaje programado o si se alcanzó el límite del mes."
 
 #: src/components/funnel/NoContactFilterField.tsx
 msgid "Só contam leads em etapas abertas, com ao menos uma mensagem trocada."

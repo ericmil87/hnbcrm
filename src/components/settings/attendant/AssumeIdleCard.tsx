@@ -40,8 +40,9 @@ export function AssumeIdleCardView({ value, canManage, saving, onChange }: Assum
         />
         <p id="assume-idle-hint" className="text-xs text-text-muted">
           <Trans>
-            Só conta com o cliente esperando resposta: passado o prazo, a conversa e o lead voltam para a IA e quem estava
-            atendendo recebe um aviso.
+            Só conta com o cliente esperando resposta e com o Atendente em "Responder sozinha". Passado o prazo, a conversa
+            e o lead voltam para a IA e quem estava atendendo recebe um aviso. Na dúvida, a conversa continua com quem
+            assumiu: por exemplo, se o cliente pediu uma pessoa, se há mensagem agendada ou se o limite do mês foi atingido.
           </Trans>
         </p>
         {saving && (

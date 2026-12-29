@@ -240,14 +240,14 @@ A parte preguiçosa já existia (vencida a pausa, o próximo inbound passa na co
 - atendente fora do modo "responder sozinha" (`suggest`, `classify`) ou sem atendente para o número;
 - janela de atendimento fechada no vencimento (`aiWindowClosed`: API oficial, Instagram, Messenger);
 - mensagem agendada `pending`: a volta é remarcada para 5 min depois dela;
-- só no despertar (a tela ainda mostrava o horário): teto de gastos em `block`, limite mensal de conversas, franquia esgotada, plano inativo, limites de respostas, outro app no controle e as demais recusas de `evaluateEligibility`;
+- só no despertar (a tela ainda mostrava o horário): heurística anti-robô que dispararia (`botHeuristicVerdict`, só leitura), teto de gastos em `block`, limite mensal de conversas, franquia esgotada, plano inativo, limites de respostas, outro app no controle e as demais recusas de `evaluateEligibility`;
 - última mensagem do cliente mais velha que `prazo + 12 h` no vencimento.
 
 Transferir para uma pessoa recomeça a contagem para ela (`transferConversationCore`); o Desfazer do Telegram que devolve uma pausa de pessoa também. Depois de qualquer "não", só um inbound novo, um assumir ou uma transferência arma de novo.
 
 - **Passivo:** `assumeIdleSince` nasce quando a opção é ligada; mensagem anterior não conta. Desligar não apaga agendamentos: o job relê a opção, e a lista esconde o instante.
 - **12 h:** a regra da retomada é contada a partir do vencimento (`prazo + 12 h` desde a última mensagem). Sem isso 12 h e 24 h nunca responderiam.
-- **`aiAutoReturnAt` é promessa, não garantia:** saídas fora de `sendMessage`, envio interno, aparelho, agendada e `applyOutboundMessageSideEffects` só o apagam no despertar. Teto de gastos, franquia e a saúde da conexão da Página são conferidos no despertar, não ao armar; a heurística anti-robô só roda no enqueue, depois da devolução.
+- **`aiAutoReturnAt` é promessa, não garantia:** saídas fora de `sendMessage`, envio interno, aparelho, agendada e `applyOutboundMessageSideEffects` só o apagam no despertar. Teto de gastos, franquia e a saúde da conexão da Página são conferidos no despertar, não ao armar. A camada do modelo do anti-bot (`flagAutomatedSender`) só roda no turno, depois da devolução.
 - **Troca de prazo** com despertar armado: um prazo maior é respeitado no disparo; um menor só vale no próximo armar.
 
 ## Item zumbi na fila da IA (`lib/aiQueueZombies.ts`, 14/12/2026)

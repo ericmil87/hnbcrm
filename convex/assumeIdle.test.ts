@@ -585,6 +585,30 @@ describe("teto de gastos e franquia do mês", () => {
   });
 });
 
+describe("suspeita de robô que o enqueue marcaria", () => {
+  test("o mesmo texto repetido pelo cliente: fica com a pessoa, sem marcar nada", async () => {
+    const s = await seed();
+    const text = "Seu atendimento foi registrado. Aguarde o retorno.";
+    // Pingue-pongue com a IA antes de a pessoa assumir (direto no banco: o enqueue já marcaria).
+    for (let i = 0; i < 3; i++) {
+      await t.run(async (ctx) => {
+        const base = { organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, contentType: "text" as const, isInternal: false };
+        const at = NOW - (10 - 2 * i) * MIN;
+        await ctx.db.insert("messages", { ...base, direction: "inbound", senderType: "contact", content: text, createdAt: at });
+        await ctx.db.insert("messages", { ...base, direction: "outbound", senderType: "ai", senderId: s.agentId, content: "Posso ajudar?", createdAt: at + MIN });
+      });
+    }
+    await assume(s);
+    vi.setSystemTime(NOW + MIN);
+    await fromClient(s, text);
+    await fire(s);
+    await expectStillWithPerson(s);
+    expect((await conversationOf(s)).botSuspicion).toBeUndefined();
+    expect((await conversationOf(s)).aiAutoReturnAt).toBeUndefined();
+    expect(await t.run(async (ctx) => ctx.db.query("handoffs").collect())).toEqual([]);
+  });
+});
+
 describe("transferência", () => {
   test("recomeça a contar para quem recebeu, e os dois são avisados", async () => {
     const { s } = await assumedWithWaitingClient();

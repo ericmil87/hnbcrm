@@ -8,7 +8,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { attendantBudgetGate } from "./aiSpend";
-import { countAiReplies, evaluateEligibility, findAttendantForConversation, lastInboundIsStandby, returnToAiCore } from "./attendant";
+import { botHeuristicVerdict, countAiReplies, evaluateEligibility, findAttendantForConversation, lastInboundIsStandby, returnToAiCore } from "./attendant";
 import { setAiPausedCore } from "./conversations";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
 import { orgAiActive } from "./lib/agentSecurity";
@@ -264,6 +264,9 @@ export const internalAssumeIdleWake = internalMutation({
     // conversa fica com a pessoa.
     const budget = await attendantBudgetGate(ctx, { item: {}, org, agent, lead, conversation, now, dryRun: true });
     if (budget.skipReason || budget.forceSuggest) return await stop();
+
+    // Anti-robô antes de devolver: o enqueue depois da volta marcaria a suspeita com o lead já fora da pessoa.
+    if ((await botHeuristicVerdict(ctx, conversation, agent))?.triggered) return await stop();
 
     const owner = lead.assignedTo ? await ctx.db.get(lead.assignedTo) : null;
     const previousOwnerId = owner?.type === "human" ? owner._id : runtime.assumeIdle.takeoverBy;
