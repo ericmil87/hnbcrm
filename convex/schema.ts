@@ -321,6 +321,17 @@ const aiConfigValidator = v.object({
   bridgeAiAck: v.optional(
     v.object({ acceptedAt: v.number(), acceptedBy: v.id("teamMembers") })
   ),
+  // "A IA espera quando a equipe responde" (`lib/humanHold.ts`). AUSENTE = como
+  // sempre: resposta humana não pausa nada. `replyHoldMinutes` é o quanto a IA
+  // espera depois de cada resposta humana; `assumeIdleMinutes` (volta depois de
+  // assumir) ainda não é lido por ninguém. Valores permitidos são validados no
+  // core (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
+  humanHold: v.optional(
+    v.object({
+      replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"))),
+      assumeIdleMinutes: v.optional(v.number()),
+    })
+  ),
   // Passe de visão: descrever imagens recebidas (comprovante, documento, foto)
   // para que o atendente responda ao que a pessoa mandou em vez de "[imagem]".
   // DEFAULT FALSE de propósito — diferente de copilotEnabled/attendantEnabled,
@@ -1866,6 +1877,22 @@ const applicationTables = {
     // Quem pausou, quando foi um AGENTE pela REST/MCP (`setAiPausedCore`); qualquer outra pausa limpa. O agente só
     // retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`); ausente = pausa de pessoa ou de outro caminho.
     aiPausedByAgentId: v.optional(v.id("teamMembers")),
+    // Por que há pausa, quando ela veio de uma RESPOSTA humana (`lib/humanHold.ts`).
+    // Qualquer outra escrita de `aiPausedUntil` limpa (`aiPauseFields`); ausente =
+    // pausa de outro caminho. Vencida a pausa, o campo pode ficar: só vale com
+    // `aiPausedUntil > now` (`isHumanReplyHeld`).
+    aiPauseInfo: v.optional(
+      v.object({
+        source: v.literal("human_reply"),
+        via: v.union(v.literal("device"), v.literal("app")),
+        at: v.number(),
+        byMemberId: v.optional(v.id("teamMembers")),
+        // Prazo da resposta humana quando ele é SEPARADO de `aiPausedUntil`: a pessoa
+        // respondeu com a pausa de um AGENTE viva (indefinida). Ausente = vale
+        // `aiPausedUntil`. Vencido, sobra só a pausa do agente, como era antes.
+        heldUntil: v.optional(v.number()),
+      })
+    ),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -2030,6 +2057,9 @@ const applicationTables = {
     // Fonte de "novidade" do claim e marca que o pós-turno relê (fala que chegou durante a run).
     lastTeamMessageAt: v.optional(v.number()),
     lastTeamMessageId: v.optional(v.id("messages")),
+    // Instante do despertar armado para o cliente que escreveu durante a espera por resposta humana
+    // (`lib/humanHold.armHumanHoldWake`). O job só age se o valor ainda for o dele. Ausente = nenhum.
+    humanHoldWakeAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -4808,6 +4838,20 @@ const applicationTables = {
     hourCount: v.number(),
     updatedAt: v.number(),
   }).index("by_organization_and_member", ["organizationId", "memberId"]),
+
+  // Textos que a regra de resposta automática do aparelho já reconheceu (saudação/ausência do WhatsApp Business): o
+  // mesmo texto digitado "sozinho" nunca pausa a IA (`lib/humanHold.ts`). Só o hash; o texto não é guardado aqui.
+  deviceAutoTexts: defineTable({
+    organizationId: v.id("organizations"),
+    channelConfigId: v.id("channelConfigs"),
+    hash: v.string(),
+    // Última vez que a regra forte marcou este texto; mais velho que a validade, é ignorado.
+    lastSeenAt: v.number(),
+    // Quantas vezes a regra forte marcou (ausente = 1). Só confia a partir de 2.
+    occurrences: v.optional(v.number()),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_channel_config_and_hash", ["channelConfigId", "hash"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({

@@ -25,6 +25,7 @@
  *
  * Voltar (`unsetChatIgnoredCore`): só reabre a entrada. Nada volta. Vale com o módulo desligado.
  */
+import { aiPauseFields } from "./conversationAiMode";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -744,7 +745,8 @@ async function quietConversation(
 ): Promise<void> {
   await ctx.db.patch(conversation._id, {
     archivedAt: conversation.archivedAt ?? now,
-    aiPausedUntil: Number.MAX_SAFE_INTEGER,
+    // Só a marca de resposta humana sai; a de pausa feita por agente fica como sempre ficou (o agente a retoma).
+    ...aiPauseFields(Number.MAX_SAFE_INTEGER, conversation.aiPausedByAgentId),
     ...unreadFields(0),
     updatedAt: now,
   });

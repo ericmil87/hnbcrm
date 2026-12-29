@@ -30,6 +30,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | New lead insert | `leadCreationStagePatch` on every `insert("leads")` | — |
 | Handoff create | `createHandoffCore` (`handoffs.ts`); `origin` `bot_suspect`/`ai_budget` refused by public validator | — |
 | Handoff accept | `acceptHandoffCore`; reply hooks via `maybeAcceptHandoffOnReply` (`lib/handoffOnReply.ts`); automation never passes `humanReply` | `handoffOnReply.test.ts` |
+| Human reply holds the AI | `noteHumanReply` (`lib/humanHold.ts`), beside every `maybeAcceptHandoffOnReply`; agent side `assertNoHumanReplyHold` (`lib/restSendGuard.ts`) | `humanHoldPort.test.ts` |
 | Outbound dispatch (any channel) | `scheduleOutboundDispatch` (`lib/outboundDispatch.ts`); never `scheduleWhatsappDispatch(` / `internal.whatsapp.internalDispatchMessage` outside it. It does NOT filter internal notes: every caller checks `!isInternal` (and its own business guards) before calling it | `outboundDispatchPort.test.ts` |
 | Outbound translation | `maybeDivertOutboundForTranslation` (`lib/translationOps.ts`) FIRST in `scheduleOutboundDispatch` and `internalApplyOutbound`; only `translationOps` schedules `internal.translation.*`; providers only via `runTranslation` | `translationPort.test.ts` |
 | Channel transport | `configTransport(config)` (`lib/channelTransport.ts`) decides by `channel` BEFORE `provider`; `configProvider()` is WhatsApp-only | `channelTransport.test.ts` |
@@ -41,6 +42,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | Lead hard delete | `hardDeleteLead` (`lib/leadCascade.ts`); snapshot by default; `redactPersonalData:true` (no snapshot) ONLY for private contacts (`ignoredChats`) | `leadDelete.test.ts` |
 | Contact type ("não é cliente") | `setContactRelationCore` (`lib/contactRelationOps.ts`, human actors, `contacts:edit`); leads via `setLeadArchivedCore` | `contactRelation.test.ts` |
 | Follow-up outcomes | `resolveFollowUpOutcome` (`lib/followUpOps.ts`) | `attendantFollowUp.test.ts` |
+| "A person is serving this customer" (assumed or handoff pending) | `lib/personHold.ts` (routing `lib/leadChannel.ts`; agent guards `lib/restSendGuard.ts`, `lib/restAgentOwnership.ts`) | `agentContactHold.test.ts`, `leadChannelSticky.test.ts` |
 | Private contacts (`ignoredChats`) | writes only `lib/ignoredChatsOps.ts`; reads only `lib/ignoredChatsDb.ts`; new ingest path passes `lib/ignoredChatsGate.ts` first; never name/full phone (`maskPhoneLast4`) | `ignoredChatsWritePort.test.ts`, `ignoredChatsGatePort.test.ts` |
 | Bridge number check / "Sem WhatsApp" | `lib/bridgeNumberCheck.ts`; `lib/whatsappCheck.ts` (`assertManualSendAllowed` on human sends) | `bridgeNumberSelfHeal.test.ts` |
 | Bridge send errors | `classifyBridgeSendError` (`lib/bridgeSendError.ts`); verdict `whatsapp.internalDecideBridgeFailure` | `lib/bridgeSendError.test.ts` |

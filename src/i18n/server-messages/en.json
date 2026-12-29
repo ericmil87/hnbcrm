@@ -676,5 +676,7 @@
   "Módulo não habilitado: Relatórios": "Module not enabled: Reports",
   "Período inválido (use AAAA-MM-DD).": "Invalid period (use YYYY-MM-DD).",
   "Início do período depois do fim.": "The period starts after it ends.",
-  "Período máximo de 92 dias.": "Maximum period of 92 days."
+  "Período máximo de 92 dias.": "Maximum period of 92 days.",
+  "A IA não está pausada por uma resposta da equipe nesta conversa: use \"Devolver à IA\"": "The AI isn't paused because of a team reply in this conversation: use \"Return to AI\"",
+  "A IA também está pausada pelo agente de integração nesta conversa: use \"Devolver à IA\"": "The integration agent has also paused the AI in this conversation: use \"Return to AI\""
 }

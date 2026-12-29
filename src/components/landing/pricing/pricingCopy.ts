@@ -51,7 +51,7 @@ export function planCardLines(plan: PlanDisplay): string[] {
     case "essencial":
       return [attendances, t`${canais} canal (número de WhatsApp)`, t`Usuários ilimitados`];
     case "profissional":
-      return [attendances, t`${canais} canais`, t`Grupos, setores, tradução e API`];
+      return [attendances, t`${canais} canais`, t`Grupos, setores e tradução`];
     case "escala":
       return [attendances, t`${canais} canais`, t`Suporte prioritário`];
     case "empresa":
@@ -59,7 +59,7 @@ export function planCardLines(plan: PlanDisplay): string[] {
   }
 }
 
-export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.`;
+export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe, avisos no celular, API, webhooks e MCP.`;
 
 export const compareNote = () =>
   t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta. O painel da equipe e as páginas e cartões montados por você nos Relatórios chegam às contas aos poucos.`;

@@ -384,7 +384,7 @@ export function PricingCalculatorView({
               <Trans>Grupos de WhatsApp</Trans>
             </Chip>
             <Chip pressed={value.teamModules} onToggle={() => onChange({ teamModules: !value.teamModules })}>
-              <Trans>Departamentos, tradução ou API</Trans>
+              <Trans>Departamentos ou tradução</Trans>
             </Chip>
             <Chip pressed={value.multiUnit} onToggle={() => onChange({ multiUnit: !value.multiUnit })}>
               <Trans>Várias unidades (filiais, casas, hotéis)</Trans>
