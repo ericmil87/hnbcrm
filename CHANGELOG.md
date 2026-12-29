@@ -8,6 +8,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
 
+### Webhooks e atribuição de leads
+
+- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
+- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
 ## [0.103.0] - 2026-12-29
 
 ### Agente de fora não passa por cima de quem está atendendo (agora por cliente)
@@ -92,11 +97,6 @@ A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a come
 
 - **Assumir conversa sem a IA nativa.** Com a IA do HNBCRM desligada (ou sem atendente no canal), a conversa de cliente passa a ter o botão "Assumir conversa" no cabeçalho. É o que impede um agente de IA de fora, ligado por chave de API, de escrever ao cliente enquanto você atende. Depois de assumida, o cabeçalho mostra quem assumiu e oferece "Liberar para a IA". No celular o controle é só o ícone. Quando o mesmo cliente está assumido em outra conversa, o cabeçalho diz isso, e liberar uma delas avisa que a outra continua assumida.
 - **Nome longo não empurra mais os botões.** O nome do contato trunca e o menu ⋮ e o microfone ficam dentro da tela.
-
-### Webhooks e atribuição de leads
-
-- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
-- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
 
 ## [0.101.0] - 2026-12-27
 
