@@ -31,7 +31,7 @@ import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
-import { escapeHtml, markdownToTelegramHtml, pendingPreviewHtml, splitMessage } from "./lib/telegramFormat";
+import { escapeHtml, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
 import {
   TELEGRAM_FILE_MAX_BYTES,
   downloadTelegramFile,
@@ -47,12 +47,12 @@ import { replyBlockedByOptOut } from "./lib/restSendGuard";
 import { MAX_IMAGE_BYTES } from "./vision";
 import { wrapUntrusted, wrapUntrustedJson } from "./lib/promptEnvelope";
 import { safeTimezone } from "./lib/promptDateTime";
-import { initials } from "./lib/telegramNotifications";
+import { initials, proposalCardText } from "./lib/telegramNotifications";
 import {
   AUTO_TURN_TRIGGERS,
   SUGGEST_TRIGGERS,
   AUTO_ACTIONS_PER_HOUR,
-  STEP_LABELS,
+  autoStepLine,
   SUGGEST_SYSTEM_TEXT,
   UNDO_WINDOW_MS,
   autoActionsLeft,
@@ -102,10 +102,16 @@ export const COPILOT_COPY = {
   photoFailed: (reason: string) => `⚠️ Não consegui ler a imagem: ${escapeHtml(reason)}`,
   photoTooBig: "📦 Essa imagem passa de 5 MB, o máximo que eu leio. Mande uma menor ou pelo CRM.",
   video: "Ainda não envio vídeos pelo Telegram. Mande pelo CRM ou pelo WhatsApp.",
-  pendingCard: (tool: string, preview: string) => `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`,
+  pendingCard: proposalCardText,
+  morePending: (n: number) =>
+    n === 1
+      ? "➕ Há mais 1 proposta esperando sua confirmação. Abra o Copiloto no CRM para ver."
+      : `➕ Há mais ${n} propostas esperando sua confirmação. Abra o Copiloto no CRM para ver.`,
   busy: "⏳ Ainda estou terminando a anterior… Mande de novo em instantes.",
 } as const;
 
+/** Confirmation cards per turn; the rest is announced (`morePending`). */
+export const PENDING_CARDS_MAX = 5;
 /** One turn per link at a time (OCC on `telegramLinks.turnLock`); TTL > the 8 min turn cap. */
 export const TURN_LOCK_TTL_MS = 9 * 60 * 1000;
 /** A trigger that finds the lock taken waits and retries (FIFO-ish), up to ~2 min. */
@@ -344,14 +350,20 @@ export const internalCancelRequestedSince = internalQuery({
 
 export const internalPendingActionPreviews = internalQuery({
   args: { ids: v.array(v.id("pendingActions")), organizationId: v.id("organizations") },
-  returns: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
+  returns: v.object({
+    previews: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
+    /** Open proposals beyond the card limit: the caller tells the person where they are. */
+    more: v.number(),
+  }),
   handler: async (ctx, args) => {
-    const out = [];
-    for (const id of args.ids.slice(0, 5)) {
+    const open = [];
+    for (const id of args.ids) {
       const pa = await ctx.db.get(id);
-      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") out.push({ id, tool: pa.tool, preview: pa.preview });
+      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") open.push({ id, tool: pa.tool, preview: pa.preview });
     }
-    return out;
+    // Cut AFTER filtering: a withdrawn proposal must not take the place of its correction.
+    const previews = open.slice(0, PENDING_CARDS_MAX);
+    return { previews, more: open.length - previews.length };
   },
 });
 
@@ -666,10 +678,8 @@ export async function runTelegramTurn(
 /** Each pending action of the turn → a card with Confirmar (`pa:`) · Cancelar (`pc:`). */
 export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: Id<"pendingActions">[]): Promise<void> {
   if (ids.length === 0) return;
-  const previews: { id: Id<"pendingActions">; tool: string; preview: string }[] = await ctx.runQuery(
-    internal.telegramCopilot.internalPendingActionPreviews,
-    { ids, organizationId: target.organizationId },
-  );
+  const { previews, more }: { previews: { id: Id<"pendingActions">; tool: string; preview: string }[]; more: number } =
+    await ctx.runQuery(internal.telegramCopilot.internalPendingActionPreviews, { ids, organizationId: target.organizationId });
   for (const p of previews) {
     await send(ctx, {
       chatId: target.chatId,
@@ -678,6 +688,7 @@ export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: I
       record: { organizationId: target.organizationId, linkId: target.linkId, kind: "copilot" },
     });
   }
+  if (more > 0) await send(ctx, { chatId: target.chatId, text: COPILOT_COPY.morePending(more) });
 }
 
 /**
@@ -933,6 +944,39 @@ export const internalAutoStepsForRun = internalQuery({
   },
 });
 
+/** The same steps, in the same order, as the lines of the record card ("Movi Marta para Proposta"). */
+export const internalAutoStepLines = internalQuery({
+  args: { runId: v.id("agentRuns") },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("telegramAutoSteps")
+      .withIndex("by_run_id", (q) => q.eq("runId", args.runId))
+      .take(50);
+    if (rows.length === 0) return [];
+    const organizationId = rows[0]!.organizationId;
+    const discreet = (await ctx.db.get(organizationId))?.settings.telegram?.discreet === true;
+    const ofOrg = <T extends { organizationId: Id<"organizations"> }>(doc: T | null) =>
+      doc?.organizationId === organizationId ? doc : null;
+    const lines: string[] = [];
+    for (const row of rows) {
+      const leadStep = ctx.db.normalizeId("leads", row.refId);
+      const taskStep = ctx.db.normalizeId("tasks", row.refId);
+      const handoffStep = ctx.db.normalizeId("handoffs", row.refId);
+      const conversationStep = ctx.db.normalizeId("conversations", row.refId);
+      const task = taskStep ? ofOrg(await ctx.db.get(taskStep)) : null;
+      const handoff = handoffStep ? ofOrg(await ctx.db.get(handoffStep)) : null;
+      const conversation = conversationStep ? ofOrg(await ctx.db.get(conversationStep)) : null;
+      const lead = ofOrg(await getLeadRef(ctx.db, leadStep ?? task?.leadId ?? handoff?.leadId ?? conversation?.leadId));
+      const stageRef = (row.after as { stageId?: unknown } | undefined)?.stageId;
+      const stageId = typeof stageRef === "string" ? ctx.db.normalizeId("stages", stageRef) : null;
+      const stage = stageId ? ofOrg(await ctx.db.get(stageId)) : null;
+      lines.push(autoStepLine({ kind: row.kind, leadTitle: lead?.title, stageName: stage?.name, taskTitle: task?.title }, discreet));
+    }
+    return lines;
+  },
+});
+
 const suggestionValidator = v.object({
   tool: v.union(v.literal("instructAttendant"), v.literal("acceptHandoff"), v.literal("regenerateAiReply")),
   args: v.record(v.string(), v.string()),
@@ -1163,6 +1207,7 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     await sendPendingCards(ctx, target, outcome.pendingActionIds);
     return -1;
   }
+  const stepLines: string[] = await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId: outcome.agentRunId });
   const now = Date.now();
   const time = new Intl.DateTimeFormat("pt-BR", { timeZone: event.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(now));
   const contextHtml = outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
@@ -1171,8 +1216,8 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     contextHtml,
     "Fiz:",
     // Aviso de data do passo (`createTask`): aqui ninguém garante que o texto do modelo o conte.
-    ...steps.flatMap((st) => [
-      `• ${escapeHtml(STEP_LABELS[st.kind] ?? st.kind)}`,
+    ...steps.flatMap((st, i) => [
+      `• ${stepLines[i] ?? autoStepLine({ kind: st.kind }, false)}`,
       ...((st.before as { dateWarnings?: string[] } | undefined)?.dateWarnings ?? []).map((w) => `⚠️ ${escapeHtml(w)}`),
     ]),
   ]

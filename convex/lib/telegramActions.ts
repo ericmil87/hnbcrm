@@ -27,14 +27,13 @@ import { otherHumanHolder } from "./conversationHolder";
 import { syncFollowUpForTask } from "./followUpOps";
 import { hasPermission, resolvePermissions, type PermissionCategory, type Permissions, type Role } from "./permissions";
 import { memberPermissions } from "./apiKeyModel";
-import { isTaskOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./recordAccess";
+import { isLeadOfMember, isTaskOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./recordAccess";
 import { modulesOf } from "./orgModules";
 import { activeLinksOfChat, isLinkMemberAlive, revokeTelegramLink } from "./telegramLinks";
 import { loadCardContext, loadHistory, pendingDraftOf } from "./telegramContext";
 import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./telegramMedia";
 import { COPY } from "./telegramCore";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPendingActions";
-import { PENDING_EXPIRED_MESSAGE } from "./copilotRefusals";
 import { moveLeadToStageCore } from "./leadStageMove";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
@@ -74,6 +73,8 @@ import {
   relationRow,
   ignoreRow,
   callbackData,
+  closedProposalText,
+  withdrawnPartsNote,
   tomorrowAt,
   type CardContext,
   type CardKeyboard,
@@ -1280,6 +1281,11 @@ function resultFor(tap: Tap, text: string): ActionResult {
   return say(tap.chatId, text);
 }
 
+/** The card of a proposal that is already over (here, in the app, withdrawn or expired) shows how it ended, without buttons. */
+function closedResult(tap: Tap, actor: TelegramActor, pending: Doc<"pendingActions">, status: "executed" | "canceled" | "expired"): ActionResult {
+  return resultFor(tap, closedProposalText({ ...pending, status }, tap.now, safeTimezone(actor.org.settings.timezone)));
+}
+
 async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
   // RBAC of the action itself is re-checked inside the core (the proposal may be old).
   const auth = await authorizeTelegramActor(ctx, { chatId: tap.chatId, organizationId: tap.orgId, now: tap.now });
@@ -1287,11 +1293,12 @@ async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResul
   const { actor } = auth;
   const pending = await pendingOf(ctx, actor, tap.id);
   if (!pending) return notFound(tap.chatId);
+  if (pending.status !== "pending" && pending.requestedBy === actor.member._id) return closedResult(tap, actor, pending, pending.status);
   let message: string;
   try {
     const outcome = await confirmPendingActionCore(ctx, { pending, member: actor.member, now: tap.now, via: "telegram" });
     // Vencida: sem lançar, para a gravação de `expired` valer; é estado final, o cartão perde os botões.
-    if (!outcome.ok) return resultFor(tap, `⚠️ ${escapeHtml(outcome.message)}`);
+    if (!outcome.ok) return closedResult(tap, actor, pending, "expired");
     message = outcome.message;
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
@@ -1311,8 +1318,9 @@ async function onCancelPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
   }
-  if (pending.status === "expired") return resultFor(tap, `⚠️ ${PENDING_EXPIRED_MESSAGE}`);
-  return resultFor(tap, "✖ Cancelado.");
+  // `pending` was read before the core, which only cancels an open one.
+  if (pending.status !== "pending") return closedResult(tap, actor, pending, pending.status);
+  return resultFor(tap, `✖ Cancelado.${withdrawnPartsNote(pending)}`);
 }
 
 /** `/modo` (the commands dispatcher calls this) and the onboarding card. */
@@ -1475,10 +1483,32 @@ async function stepInScope(ctx: MutationCtx, actor: TelegramActor, step: UndoSte
   }
 }
 
+/**
+ * Same "own × others" rule as the other doors: the lead or task may have gone to a colleague, or the member lost the
+ * level, since the step ran. Instruction and handoff steps are `inbox:reply` acts (checked on the tap), like the step itself.
+ */
+async function stepEditDenied(ctx: MutationCtx, actor: TelegramActor, step: UndoStep): Promise<string | null> {
+  const { member } = actor;
+  const permissions = memberPermissions(member);
+  if (step.kind === "move_stage") {
+    const lead = await getTyped(ctx, "leads", step.refId);
+    if (!lead || recordEditVerdict({ member, permissions, category: "leads", isOwn: isLeadOfMember(lead, member._id) }).ok) return null;
+    return "sem permissão para alterar este lead, não desfiz";
+  }
+  if (step.kind === "create_task" || step.kind === "complete_task" || step.kind === "snooze_task") {
+    const task = await getTyped(ctx, "tasks", step.refId);
+    if (!task || recordEditVerdict({ member, permissions, category: "tasks", isOwn: isTaskOfMember(task, member._id) }).ok) return null;
+    return "sem permissão para alterar esta tarefa, não desfiz";
+  }
+  return null;
+}
+
 async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep, now: number): Promise<string> {
   const before = (step.before ?? {}) as Record<string, unknown>;
   const label = STEP_LABELS[step.kind] ?? step.kind;
   if (!(await stepInScope(ctx, actor, step))) return `${label}: não encontrado`;
+  const denied = await stepEditDenied(ctx, actor, step);
+  if (denied) return `${label}: ${denied}`;
   if (await stepDrifted(ctx, actor, step, now)) return `${label}: mudou depois, não desfiz`;
   const restoreConversation = async (conversationId: Id<"conversations"> | null) => {
     const conversation = conversationId ? await ctx.db.get(conversationId) : null;

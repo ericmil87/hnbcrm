@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
@@ -20,6 +20,7 @@ import { autoModeDescription, autoTurnAllowsTool, autoWriteTools, effectiveAssis
 import { handleModeCommand } from "./lib/telegramActions";
 import { buildTourCard } from "./lib/telegramOnboarding";
 import { COPILOT_COPY } from "./telegramCopilot";
+import { splitMessage } from "./lib/telegramFormat";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -504,6 +505,55 @@ describe("cartão de proposta comprido (caso 48)", () => {
   });
 });
 
+describe("limite de cartões de proposta por turno", () => {
+  async function proposals(s: Seed, count: number, canceled: number[] = []) {
+    return await t.run(async (ctx) => {
+      const ids: Id<"pendingActions">[] = [];
+      for (let i = 1; i <= count; i++) {
+        ids.push(
+          await ctx.db.insert("pendingActions", {
+            organizationId: s.organizationId, requestedBy: s.adminId, tool: "deleteLead", args: {}, preview: `Proposta ${i}`,
+            status: canceled.includes(i) ? "canceled" : "pending", expiresAt: Date.now() + 600_000, createdAt: Date.now(),
+          }),
+        );
+      }
+      return ids;
+    });
+  }
+  const previewsOf = (s: Seed, ids: Id<"pendingActions">[]) =>
+    t.query(internal.telegramCopilot.internalPendingActionPreviews, { ids, organizationId: s.organizationId });
+
+  test("a 2ª foi retirada: a 6ª, que a corrige, aparece", async () => {
+    const s = await seed();
+    const { previews, more } = await previewsOf(s, await proposals(s, 6, [2]));
+    expect(previews.map((p) => p.preview)).toEqual([1, 3, 4, 5, 6].map((i) => `Proposta ${i}`));
+    expect(more).toBe(0);
+  });
+
+  test("proposta de outra organização não aparece nem conta como sobra", async () => {
+    const s = await seed();
+    const ids = await proposals(s, 6);
+    const foreign = await t.run((ctx) =>
+      ctx.db.insert("organizations", { name: "Estúdio Aurora", slug: "aurora", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: 0, updatedAt: 0 }),
+    );
+    await t.run((ctx) => ctx.db.patch(ids[0], { organizationId: foreign }));
+    const { previews, more } = await previewsOf(s, ids);
+    expect(previews.map((p) => p.preview)).toEqual([2, 3, 4, 5, 6].map((i) => `Proposta ${i}`));
+    expect(more).toBe(0);
+  });
+
+  test("sete abertas no turno: cinco cartões e o aviso de onde estão as outras duas", async () => {
+    const s = await seed();
+    for (let i = 0; i < 7; i++) llmQueue.push(toolFrames("deleteLead", JSON.stringify({ leadId: s.leadId }), `call_${i}`));
+    llmQueue.push(textFrames("Confira os cartões."));
+    await say("apaga");
+    const open = await t.run(async (ctx) => (await ctx.db.query("pendingActions").collect()).length);
+    expect(open).toBe(7);
+    expect(sends().filter((c) => buttons(c).some((b) => String(b).startsWith("pa:")))).toHaveLength(5);
+    expect(sends().at(-1)!.body.text).toBe("➕ Há mais 2 propostas esperando sua confirmação. Abra o Copiloto no CRM para ver.");
+  });
+});
+
 describe("confirmação pelo Telegram (pa:)", () => {
   async function proposeReply(s: Seed) {
     const r = await t.run(async (ctx) => {
@@ -565,6 +615,76 @@ describe("confirmação pelo Telegram (pa:)", () => {
       expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("expired");
     }
     await drain();
+  });
+
+  describe("cartão antigo de proposta já encerrada", () => {
+    async function card(s: Seed, patch: Partial<Doc<"pendingActions">> = {}) {
+      const id = await proposeReply(s);
+      await t.run(async (ctx) => {
+        await ctx.db.patch(id, patch);
+        await ctx.db.insert("telegramDeliveries", {
+          organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId: 540, kind: "copilot", sentAt: Date.now(),
+        });
+      });
+      tgCalls = [];
+      return id;
+    }
+    /** Só o cartão tocado muda, sem botões e sem resposta embaixo. */
+    function finalCard() {
+      expect(sends()).toEqual([]);
+      expect(edits()).toHaveLength(1);
+      expect(edits()[0].body.message_id).toBe(540);
+      expect(buttons(edits()[0])).toEqual([]);
+      return edits()[0].body.text as string;
+    }
+
+    test("confirmada no app, depois Cancelar no Telegram: diz que já foi confirmada, nunca 'Cancelado'", async () => {
+      const s = await seed();
+      const id = await card(s);
+      await t.withIdentity({ subject: `${s.adminUserId}|s1` }).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+      expect(await outbound()).toHaveLength(1);
+      for (const verb of ["pc", "pa"]) {
+        tgCalls = [];
+        await tapNow(540, `${verb}:${id}`);
+        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
+      }
+      expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("executed");
+      expect(await outbound()).toHaveLength(1);
+      await drain();
+    });
+
+    test.each(["pa", "pc"])("cancelada ou retirada: %s fecha o cartão e nada é executado", async (verb) => {
+      const s = await seed();
+      const id = await card(s, { status: "canceled" });
+      await tapNow(540, `${verb}:${id}`);
+      expect(finalCard()).toBe("⚠️ Essa proposta foi cancelada; nada foi alterado");
+      expect(await outbound()).toEqual([]);
+      await drain();
+    });
+
+    test.each([["pa", "confirmar"], ["pc", "cancelar"]])("proposta de outra pessoa (%s): recusa embaixo, sem mexer no cartão", async (verb, text) => {
+      const s = await seed();
+      const id = await card(s, { status: "executed", requestedBy: s.agentId });
+      await tapNow(540, `${verb}:${id}`);
+      expect(edits()).toEqual([]);
+      expect(sends().map((c) => c.body.text)).toEqual([`⚠️ Apenas quem solicitou pode ${text} esta ação`]);
+      await drain();
+    });
+
+    test("cartão em várias mensagens: o fim diz qual proposta era e quantas mensagens acima caíram com ela", async () => {
+      const s = await seed();
+      const preview = `Responder a <Marta>\n\n${"linha do texto\n".repeat(700)}`;
+      const parts = splitMessage(COPILOT_COPY.pendingCard("sendCustomerReply", preview)).length;
+      expect(parts).toBeGreaterThan(2);
+      const note = `\nProposta: Responder a &lt;Marta&gt;\nAs ${parts - 1} mensagens logo acima faziam parte dela e também não valem mais.`;
+      const id = await card(s, { preview });
+      await tapNow(540, `pc:${id}`);
+      expect(finalCard()).toBe(`✖ Cancelado.${note}`);
+      tgCalls = [];
+      await tapNow(540, `pa:${id}`);
+      expect(finalCard()).toBe(`⚠️ Essa proposta foi cancelada; nada foi alterado${note}`);
+      await drain();
+    });
   });
 
   test("dois acréscimos iguais ao conhecimento: o segundo cartão responde que já está no texto, sem duplicar", async () => {
@@ -742,6 +862,64 @@ describe("modos (D22)", () => {
     await drain();
     const card = sends().find((c) => String(c.body.text).includes("Resolvi sozinha"))!;
     expect(card.body.text).toContain('⚠️ "amanhã" muda de sentido');
+  });
+
+  test.each([
+    [false, ["• Movi Marta &lt;Luz&gt; para Fechamento", "• Criei a tarefa «Ligar para Marta às 15h» (Marta &lt;Luz&gt;)", "• Instruí a IA na conversa com Maria Souza"]],
+    [true, ["• Movi M. &lt;. para Fechamento", "• Criei a tarefa «Ligar para M. &lt;. às 15h» (M. &lt;.)", "• Instruí a IA na conversa com M. S."]],
+  ])("'Resolvi sozinha' diz o que foi feito e em quem, mesmo em outro lead (discreto: %s)", async (discreet, expected) => {
+    const s = await seed({ discreet });
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    // Passos gravados direto no turno: o cartão descreve o registro, venha ele de que lead vier.
+    const other = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...lead } = (await ctx.db.get(s.leadId))!;
+      const { _id: _s, _creationTime: _c, ...stage } = (await ctx.db.get(s.stageId))!;
+      const leadId = await ctx.db.insert("leads", { ...lead, title: "Marta <Luz>" });
+      const taskId = await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, title: "Ligar para Marta às 15h", type: "task", status: "pending", priority: "medium",
+        leadId, createdBy: s.adminId, createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      return { leadId, taskId, stageId: await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 }) };
+    });
+    const runId = await t.mutation(internal.agentRuns.internalStartRun, {
+      organizationId: s.organizationId, memberId: s.adminId, kind: "telegram_copilot",
+    });
+    await t.run(async (ctx) => {
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId, memberId: s.adminId, title: "Assistente", createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      for (const [kind, refId, after] of [
+        ["move_stage", other.leadId, { stageId: other.stageId }],
+        ["create_task", other.taskId, { status: "pending" }],
+        ["instruct", s.conversationId, {}],
+      ] as const) {
+        await ctx.db.insert("telegramAutoSteps", { organizationId: s.organizationId, threadId, kind, refId, before: {}, after, runId, createdAt: Date.now() });
+      }
+    });
+    const lines = await t.query(internal.telegramCopilot.internalAutoStepLines, { runId });
+    expect(lines.map((l) => `• ${l}`)).toEqual(expected);
+  });
+
+  test("'Resolvi sozinha' de ponta a ponta: mover etapa e criar tarefa com nome e destino", async () => {
+    const s = await seed();
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...stage } = (await ctx.db.get(s.stageId))!;
+      await ctx.db.insert("stages", { ...stage, name: "Fechamento", order: 1 });
+    });
+    llmQueue.push(
+      toolFrames("moveLead", JSON.stringify({ leadId: s.leadId, stageName: "Fechamento" })),
+      toolFrames("createTask", '{"title":"Ligar às 15h"}', "call_2"),
+      textFrames("Ela quer fechar."),
+    );
+    await messageEvent(s, "quero fechar");
+    await drain();
+    const card = sends().find((c) => String(c.body.text).includes("Resolvi sozinha"))!;
+    expect(String(card.body.text).split("Fiz:\n")[1]).toBe("• Movi Maria Souza para Fechamento\n• Criei a tarefa «Ligar às 15h» (Maria Souza)");
+    const record = await t.run(async (ctx) => (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.kind === "auto_record"));
+    expect(record!.undo!.steps.map((st) => st.kind)).toEqual(["move_stage", "create_task"]);
   });
 
   test("hotfix 0.77.1: Copiloto com foco cria tarefa sem leadId → ligada ao lead da conversa em foco", async () => {
