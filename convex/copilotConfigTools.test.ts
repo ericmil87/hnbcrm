@@ -310,7 +310,7 @@ describe("copilotConfigTools: proposta e confirmação", () => {
     const s = await seed(t);
     const r = await propose(t, s, "setAttendantMode", { mode: "autopilot" });
     expect(r.status).toBe("requer_acao_humana");
-    expect(r.instruction).toContain("autopilot");
+    expect(r.instruction).toContain("modo automático");
     expect(r.url).toContain("secao=ai");
     expect(await pendings(t)).toHaveLength(0);
   });
