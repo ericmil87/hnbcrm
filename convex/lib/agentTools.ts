@@ -775,7 +775,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "getAttendantConfig",
     description:
-      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim, e o campo warning avisa.",
+      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim. O campo warning avisa quando o texto está cortado ou é longo demais para reescrever inteiro.",
     parameters: schema({ attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" } }, []),
     permission: { category: "settings", level: "view" },
     audience: "copilot",
@@ -1275,7 +1275,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "sendCustomerReply",
     description:
-      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; para vários destinatários, createCampaignDraft.",
+      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; acima disso, createCampaignDraft.",
     parameters: schema(
       {
         text: { type: "string", description: "Texto exato a enviar ao cliente" },
@@ -1303,7 +1303,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantPersona",
     description:
-      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera um cartão de confirmação que o usuário precisa conferir e aprovar.",
+      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera um cartão de confirmação que o usuário precisa conferir e aprovar. A persona nova precisa ter até 5000 caracteres para caber na sua resposta; para mudar só uma parte de uma persona maior que isso, indique a tela Configurações → IA.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },
@@ -1321,7 +1321,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantKnowledge",
     description:
-      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual; 'replace' substitui tudo. Gera um cartão de confirmação que o usuário confere antes de aprovar.",
+      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual (prefira; mande só o trecho novo); 'replace' substitui tudo, e o texto novo precisa ter até 5000 caracteres para caber na sua resposta. Para mudar só uma parte de um texto maior que isso, 'append' ou a tela Configurações → IA. Gera um cartão de confirmação que o usuário confere antes de aprovar.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },

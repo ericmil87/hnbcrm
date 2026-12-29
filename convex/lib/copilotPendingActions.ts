@@ -28,11 +28,10 @@ import { oneLine } from "./pendingPreview";
 import { ownsChannel, type MemberScope } from "./memberScope";
 import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
-import { SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
+import { NO_LONGER_ALLOWED, SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
 import {
   AGENT_CAN_REFUSALS,
   GENERIC_FAILURE_MESSAGE,
-  NO_LONGER_ALLOWED_MESSAGE,
   PENDING_CANCELED_MESSAGE,
   PENDING_EXPIRED_MESSAGE,
   refusalTextOf,
@@ -50,7 +49,7 @@ async function assertMemberStillCan(...args: Parameters<typeof assertAgentCan>):
   try {
     await assertAgentCan(...args);
   } catch (e) {
-    if (e instanceof Error && AGENT_CAN_REFUSALS.has(e.message)) throw new ConvexError(NO_LONGER_ALLOWED_MESSAGE);
+    if (e instanceof Error && AGENT_CAN_REFUSALS.has(e.message)) throw new ConvexError(NO_LONGER_ALLOWED);
     throw e;
   }
 }
@@ -91,7 +90,7 @@ export async function confirmPendingActionCore(
     return { ok: false, expired: true, message: PENDING_EXPIRED_MESSAGE };
   }
   if (pending.status === "canceled") throw new ConvexError(PENDING_CANCELED_MESSAGE);
-  if (pending.status !== "pending") throw new ConvexError("Ação já resolvida");
+  if (pending.status !== "pending") throw new ConvexError("Proposta já resolvida; peça de novo se ainda precisar");
 
   // Carteira por responsável: o escopo é re-checado AGORA (o número pode ter trocado de responsável
   // entre a proposta e o clique). Quem vê tudo: sem leitura.
@@ -124,7 +123,7 @@ async function executePendingTool(
       const leadId = pending.args.leadId as Id<"leads">;
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== pending.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
-        throw new ConvexError("Lead não existe mais");
+        throw new ConvexError("Lead não existe mais; confira no Funil e peça de novo se ainda precisar");
       }
       // Re-checa a permissão NO MOMENTO da confirmação (pode ter mudado).
       await assertMemberStillCan(ctx, member._id, "leads", "full", lead);

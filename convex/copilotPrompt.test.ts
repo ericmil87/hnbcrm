@@ -7,6 +7,7 @@
  * de saber que dia é. O bloco fica no FIM, pelo cache de prefixo do provider.
  */
 import { describe, expect, test } from "vitest";
+import { MAX_CUSTOMERS_PER_TURN } from "./lib/copilotReach";
 import { buildSystemPrompt } from "./lib/copilotTurn";
 
 const session = {
@@ -33,14 +34,17 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(prompt).toContain("nunca mexe em modelos ou custos");
   });
 
-  test("mensagem para muita gente é campanha, com o limite por pedido, na parte estável", () => {
-    const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
-    const rule =
-      "Mensagem para mais de uma pessoa é campanha. Nunca envie a mesma mensagem a vários clientes um por um.";
-    expect(prompt).toContain(rule);
-    expect(prompt).toContain("até três clientes diferentes e uma publicação em grupo");
-    expect(prompt.indexOf(rule)).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
-    expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
+  test("uma regra só para falar com vários clientes, com o número do servidor, na parte estável", () => {
+    for (const variant of ["web", "telegram"] as const) {
+      const prompt = buildSystemPrompt(session, SEXTA_1432_SP, { variant });
+      const at = prompt.indexOf(`até ${MAX_CUSTOMERS_PER_TURN} clientes`);
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+      expect(prompt.slice(at, at + 250)).toContain("createCampaignDraft");
+      // Contradizia o limite acima.
+      expect(prompt).not.toContain("mais de uma pessoa é campanha");
+      expect(prompt).not.toContain("vários clientes um por um");
+    }
   });
 
   test("mover muitos leads é um cartão só, na parte estável", () => {

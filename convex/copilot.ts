@@ -40,10 +40,11 @@ import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { directLeadWriteLimit, proposeLeadBatch } from "./lib/copilotLeadBatch";
+import { leadOutsideAutoEvent } from "./lib/copilotReach";
 import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
-import { orgDateCheckLocale, reviewDatedText, type DateReviewingTool } from "./lib/copilotDateReview";
+import { orgDateCheckLocale, reviewDatedText, type DateReview, type DateReviewingTool } from "./lib/copilotDateReview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
@@ -102,17 +103,23 @@ import {
 
 const MAX_THREADS_PER_MEMBER = 50;
 const HISTORY_LIMIT = 200;
+/**
+ * O turno usa as últimas `HISTORY_MESSAGE_CAP`. A mensagem a mais só diz a `toChatHistory` que existe conversa antes da
+ * janela: sem ela, o corte não andaria até um pedido da pessoa e a janela poderia abrir num resultado de ferramenta.
+ */
+const RUN_HISTORY_LIMIT = HISTORY_MESSAGE_CAP + 1;
 
-/** As `HISTORY_LIMIT` mensagens MAIS RECENTES da thread, em ordem cronológica. */
+/** As `limit` mensagens MAIS RECENTES da thread, em ordem cronológica. */
 async function recentThreadMessages(
   ctx: QueryCtx,
-  threadId: Id<"copilotThreads">
+  threadId: Id<"copilotThreads">,
+  limit: number
 ): Promise<Doc<"copilotMessages">[]> {
   const newestFirst = await ctx.db
     .query("copilotMessages")
     .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId))
     .order("desc")
-    .take(HISTORY_LIMIT);
+    .take(limit);
   return newestFirst.reverse();
 }
 
@@ -220,9 +227,9 @@ export const getThreadMessages = query({
     const member = await requireAuth(ctx, thread.organizationId);
     if (thread.memberId !== member._id) return null;
 
-    const messages = await recentThreadMessages(ctx, args.threadId);
-    // A UI não renderiza mensagens role:"tool" cruas — só user/assistant.
-    return messages.map((m) => ({
+    const messages = await recentThreadMessages(ctx, args.threadId, HISTORY_LIMIT);
+    // O resultado das ferramentas é a parte mais pesada da conversa e a tela não o mostra: não sai do servidor.
+    return messages.filter((m) => m.role !== "tool").map((m) => ({
       _id: m._id,
       role: m.role,
       content: m.content,
@@ -385,7 +392,7 @@ export const internalGetThreadForRun = internalQuery({
   handler: async (ctx, args) => {
     const thread = await ctx.db.get(args.threadId);
     if (!thread || thread.memberId !== args.memberId) return null;
-    const messages = await recentThreadMessages(ctx, args.threadId);
+    const messages = await recentThreadMessages(ctx, args.threadId, RUN_HISTORY_LIMIT);
     return { thread, messages, proposals: await proposalStates(ctx, thread, messages) };
   },
 });
@@ -1492,6 +1499,17 @@ export const internalRunCopilotWriteTool = internalMutation({
   },
 });
 
+/**
+ * Pode haver data no texto? Folgado de propósito: na dúvida, `true`, e a conferência decide. Toda data que
+ * `datedTextCheck.ts` reconhece tem algarismo ou uma destas palavras; reconhecimento novo lá exige rever esta lista.
+ */
+const DATE_HINT = new RegExp(
+  "\\d|hoje|ontem|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|" +
+    "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
+);
+export const mayMentionDate = (text: string): boolean =>
+  DATE_HINT.test(text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+
 type WriteToolCtx = {
   organizationId: Id<"organizations">;
   member: Doc<"teamMembers">;
@@ -1514,7 +1532,9 @@ async function runWriteTool(
   const { organizationId, member, memberScope } = scope;
 
   // Texto lido em outros dias: confere as datas antes de gravar (`lib/copilotDateReview.ts`).
-  const reviewDates = async (tool: DateReviewingTool, text: string) => {
+  const reviewDates = async (tool: DateReviewingTool, text: string): Promise<DateReview> => {
+    // Sem data não há o que conferir: poupa a leitura da organização e dos Atendentes (o idioma da conferência).
+    if (!mayMentionDate(text)) return { bounce: null, section: "", warnings: [] };
     const org = await ctx.db.get(organizationId);
     return await reviewDatedText(ctx, {
       tool,
@@ -1576,6 +1596,10 @@ async function runWriteTool(
     warnings.length
       ? { avisosDeData: warnings, message: "Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData." }
       : {};
+
+  // Vale para toda ferramenta, antes de qualquer outra regra: o turno automático não alcança outro cliente.
+  const outside = await leadOutsideAutoEvent(ctx, scope, toolArgs.leadId);
+  if (outside) return outside;
 
   // Mudar muitos leads é um cartão só (`lib/copilotLeadBatch.ts`): a 6ª escrita direta do pedido não grava.
   const tooMany = await directLeadWriteLimit(ctx, scope, name);

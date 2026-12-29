@@ -188,8 +188,18 @@ describe("trecho que já está no texto", () => {
     const s = await seed();
     const a = await append(s, A);
     await onPanel(s, a.pendingActionId);
-    await expect(onTelegram(s, a.pendingActionId)).rejects.toThrow("Ação já resolvida");
+    await expect(onTelegram(s, a.pendingActionId)).rejects.toThrow("Proposta já resolvida; peça de novo se ainda precisar");
     expect(await knowledge(s)).toBe(A);
+  });
+
+  test("duas confirmações ao mesmo tempo gravam um só trecho", async () => {
+    const s = await seed();
+    await edit(s, "Atendemos de seg a sex.");
+    const { pendingActionId } = await append(s, A);
+    const results = await Promise.allSettled([onPanel(s, pendingActionId), onTelegram(s, pendingActionId)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await knowledge(s)).toBe(`Atendemos de seg a sex.\n\n${A}`);
+    expect(await statusOf(pendingActionId)).toBe("executed");
   });
 
   test("propor de novo o que já está gravado não cria cartão", async () => {
@@ -288,6 +298,26 @@ describe("aviso de acréscimo já aberto", () => {
     const done = await append(s, "Temos estacionamento.");
     await onPanel(s, done.pendingActionId);
     expect((await append(s, B)).message).not.toMatch(NOTICE);
+  });
+
+  const replace = (s: Seed, opts: Parameters<typeof call>[3] = {}) =>
+    call(s, "updateAttendantKnowledge", { attendantName: "Sofia", text: "Tudo novo.", mode: "replace" }, opts);
+
+  test("troca total com acréscimo aberto: avisa que o trecho pode entrar de novo e como retirá-lo", async () => {
+    const s = await seed();
+    expect((await replace(s)).message).not.toMatch(NOTICE);
+    await append(s, A, { attendantName: "Bia" });
+    expect((await replace(s)).message).not.toMatch(NOTICE);
+    await append(s, A);
+    const { message } = await replace(s);
+    expect(message).toContain("1 outra proposta de acréscimo");
+    expect(message).toContain("de novo no fim");
+    expect(message).toContain("withdrawProposal");
+    // `previous` recusa tipos diferentes: só `contains` + `all` serve aqui.
+    expect(message).toContain("contains");
+    expect(message).not.toContain("previous");
+    // Seguir a orientação deixa só as trocas abertas.
+    expect((await withdraw(s, { which: "all", contains: A })).retiradas).toHaveLength(2);
   });
 
   test("aberta em outra conversa: conta, mas não oferece retirar daqui", async () => {

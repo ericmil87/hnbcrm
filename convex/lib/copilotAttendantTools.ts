@@ -25,7 +25,7 @@ import { syncFollowUpForTask } from "./followUpOps";
 import { getLeadRef } from "./leadRef";
 import { otherHumanHolder } from "./conversationHolder";
 import { messageCard, oneLine } from "./pendingPreview";
-import { customerReachLimit, isCustomerReachTool, outsideAutoEvent } from "./copilotReach";
+import { customerReachLimit, isCustomerReachTool } from "./copilotReach";
 import { replyBlockedByOptOut } from "./restSendGuard";
 import { formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
@@ -44,6 +44,9 @@ import { NO_LONGER_ALLOWED_MESSAGE } from "./copilotRefusals";
  */
 export const SCOPE_ADMIN_ONLY_TOOL =
   "Com a Carteira por responsável ligada, esta ferramenta só está disponível para administradores e gerentes.";
+
+/** Recusa de quem perdeu a permissão entre a proposta e o clique, com o próximo passo. */
+export const NO_LONGER_ALLOWED = `${NO_LONGER_ALLOWED_MESSAGE}; peça a um administrador`;
 
 export type AttendantToolScope = {
   organizationId: Id<"organizations">;
@@ -455,7 +458,7 @@ export async function runAttendantCopilotWriteTool(
     return { error: `${GROUP_REPLY_REFUSAL} Para publicar nele, use sendGroupMessage.` };
   }
   if (isCustomerReachTool(name)) {
-    const stop = (await outsideAutoEvent(ctx, scope, conversation)) ?? (await customerReachLimit(ctx, scope, conversation));
+    const stop = await customerReachLimit(ctx, scope, conversation);
     if (stop) return stop;
   }
   // Execução direta não tem cartão: o `leadId` no resultado é o que a contagem por pedido lê (`copilotReach.ts`).
@@ -606,7 +609,7 @@ export async function executeAttendantPendingAction(
   confirmedVia: "copilot" | "telegram" = "copilot",
 ): Promise<{ ok: boolean; message: string }> {
   const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
-  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: NO_LONGER_ALLOWED_MESSAGE };
+  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: NO_LONGER_ALLOWED };
   const conversationId =
     typeof pa.args.conversationId === "string" ? ctx.db.normalizeId("conversations", pa.args.conversationId) : null;
   const conversation = conversationId ? await ctx.db.get(conversationId) : null;
