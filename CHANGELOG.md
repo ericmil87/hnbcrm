@@ -2,6 +2,13 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Webhooks e atribuição de leads
+
+- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
+- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
 ## [0.104.0] - 2026-12-29
 
 ### A IA retoma quando quem assumiu deixa o cliente sem resposta

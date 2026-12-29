@@ -160,6 +160,10 @@ const SEAMS: Record<string, Seam> = {
     why: "a spec das rotas do catálogo casa com os campos que a rota aceita",
     only: ["convex/lib/catalogRestHttp"],
   },
+  "convex/leadAssignPort.test.ts": {
+    why: "guard da porta de atribuição: lista o patch de `assignedTo` da sinalização do catálogo como de outra tabela",
+    only: ["table:catalogItemFlags"],
+  },
   "convex/lib/leadCascade.ts": {
     why: "cascata da exclusão do lead (porta única hardDeleteLead)",
     only: ["table:catalogOrders", "table:catalogOffers", "table:catalogProductSends"],

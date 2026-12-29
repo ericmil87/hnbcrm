@@ -11,12 +11,18 @@
  * ganham os campos novos). Se a env foi ligada e depois desligada, a primeira mensagem de cada
  * conversa limpa os dois campos no patch que já existe, para não sobrar espera antiga.
  *
+ * Por pessoa (`metricsMemberDaily`, env própria `METRICS_MEMBER_ROLLUP`): `metricsOutboundPatch` (pelo `author`
+ * obrigatório) e `bumpStageMove` só AGENDAM `memberMetrics:internalBumpMemberDaily`, no máximo uma vez por evento;
+ * nada é lido nem escrito na transação da mensagem. As duas envs são independentes, mas o tempo de resposta por
+ * pessoa sai de `awaitingReplySince`, que só `METRICS_ROLLUP` grava: sem ela contam as mensagens, não os tempos.
+ *
  * Nenhum gancho lança: métrica nunca derruba mensagem, lead ou repasse.
  * O dia do `dayStamp` é UTC: o doc da conta (fuso) não está carregado em nenhuma porta de
  * mensagem, e lê-lo só para isso custaria uma leitura por mensagem (docs/architecture/dashboard.md).
  */
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
 import { bumpMetric, metricsRollupEnabled } from "./metricsRollup";
 import { advanceDayStamp, countsForMetrics, isReplyDim, outboundDim, utcDay } from "./metricsRules";
 import {
@@ -29,6 +35,9 @@ import {
   stageMoveDim,
 } from "./metricsCatalog";
 import { isOffBusiness } from "./contactRelation";
+import { agentActorOf, type ApiKeyActsAs } from "./agentActor";
+import { countsAsMemberMessage, memberRollupEnabled } from "./memberMetrics";
+import type { TeamCredit } from "./teamCredit";
 
 type ConversationMetricsPatch = Partial<Pick<Doc<"conversations">, "awaitingReplySince" | "dayStamp">>;
 type MetricsConversation = Pick<
@@ -85,6 +94,63 @@ export async function metricsInboundPatch(
 }
 
 /**
+ * A PESSOA que falou numa saída, para o crédito em `metricsMemberDaily`; `null` = ninguém da equipe (IA, agente
+ * pela API, automática, grupo).
+ */
+export type OutboundAuthor =
+  | { via: "app"; memberId: Id<"teamMembers"> }
+  | { via: "device"; channelConfigId?: Id<"channelConfigs"> }
+  | null;
+
+/**
+ * Autor de uma saída feita por um membro (tela, REST, MCP, Copiloto, modelo, agendada). Mesmo critério do carimbo de
+ * contato do lead (`agentActorOf`, `contactAs`), não o `type` do membro: texto da IA confirmado por uma pessoa e chave
+ * de API que age como agente não contam para ela; `systemIngest` é texto do próprio lead.
+ */
+export function outboundAuthor(
+  member: Pick<Doc<"teamMembers">, "_id" | "type">,
+  opts: { apiKeyActsAs?: ApiKeyActsAs; contactAs?: "human" | "ai"; systemIngest?: boolean } = {}
+): OutboundAuthor {
+  if (opts.systemIngest || member.type === "ai") return null;
+  const by = opts.contactAs ?? (agentActorOf(member, opts.apiKeyActsAs) ? "ai" : "human");
+  return by === "human" ? { via: "app", memberId: member._id } : null;
+}
+
+/** Tempo da espera que esta resposta fecha; `undefined` = não havia espera ou o relógio não fecha. */
+function waitedMs(conversation: Pick<MetricsConversation, "awaitingReplySince">, at: number): number | undefined {
+  const since = conversation.awaitingReplySince;
+  return since !== undefined && at >= since ? at - since : undefined;
+}
+
+/** Agenda o crédito por pessoa de uma mensagem individual ao cliente (contato fora do comercial não entra). */
+async function scheduleMemberMessage(
+  ctx: MutationCtx,
+  args: { conversation: MetricsConversation; at: number; isInternal?: boolean; metadata?: Meta; author: OutboundAuthor }
+): Promise<void> {
+  const { conversation, author, at, metadata } = args;
+  if (!author || args.isInternal === true || conversation.kind === "group") return;
+  const organizationId = conversation.organizationId;
+  if (!memberRollupEnabled(organizationId)) return;
+  try {
+    const senderId = author.via === "app" ? author.memberId : undefined;
+    const message = { contactRelation: conversation.contactRelation, senderId, metadata };
+    if (!countsAsMemberMessage(message)) return;
+    const replyMs = waitedMs(conversation, at);
+    const reply = replyMs !== undefined ? { replyMs } : {};
+    await ctx.scheduler.runAfter(0, internal.memberMetrics.internalBumpMemberDaily, {
+      organizationId,
+      at,
+      event:
+        author.via === "app"
+          ? { kind: "app_message", memberId: author.memberId, ...reply }
+          : { kind: "device_message", ...(author.channelConfigId ? { channelConfigId: author.channelConfigId } : {}), ...reply },
+    });
+  } catch (error) {
+    logFailure("member_message", error);
+  }
+}
+
+/**
  * Mensagem ENVIADA (app, IA, agendada, template, aparelho; 1 a 1 ou grupo). Conta `messages_out`
  * por quem falou (grupo: `group_messages_out`). Só resposta de IA ou pessoa fecha a espera
  * (`reply_time` na faixa) e marca o dia (`conv_ai`/`conv_human`/`conv_both`): automática do
@@ -103,10 +169,13 @@ export async function metricsOutboundPatch(
     isInternal?: boolean;
     metadata?: Meta;
     messageId?: Id<"messages">;
+    /** OBRIGATÓRIO: a pessoa que falou (`outboundAuthor`), ou `null`. */
+    author: OutboundAuthor;
   }
 ): Promise<ConversationMetricsPatch> {
   const { conversation, at } = args;
   const organizationId = conversation.organizationId;
+  await scheduleMemberMessage(ctx, args);
   if (!metricsRollupEnabled(organizationId)) {
     // Nota interna não é mensagem ao cliente: não mexe em nada, nem para limpar.
     return args.isInternal === true ? {} : disabledPatch(conversation);
@@ -132,12 +201,12 @@ export async function metricsOutboundPatch(
     if (isOffBusiness(conversation.contactRelation)) return disabledPatch(conversation);
 
     const patch: ConversationMetricsPatch = {};
-    const since = conversation.awaitingReplySince;
-    if (since !== undefined) {
+    if (conversation.awaitingReplySince !== undefined) {
       // Toda resposta fecha a espera. O tempo só é contado quando o relógio fecha: a resposta do
       // aparelho usa a hora do WhatsApp, que pode ser anterior à hora do servidor que abriu a espera.
-      if (at >= since) {
-        await bumpMetric(ctx, { organizationId, metric: "reply_time", dim: replyTimeDim(dim, at - since), at });
+      const elapsed = waitedMs(conversation, at);
+      if (elapsed !== undefined) {
+        await bumpMetric(ctx, { organizationId, metric: "reply_time", dim: replyTimeDim(dim, elapsed), at });
       }
       patch.awaitingReplySince = undefined;
     }
@@ -165,6 +234,44 @@ export async function bumpLeadCreated(
   }
 }
 
+/** Um fechamento a creditar: o responsável e o número do lead no momento em que ele fechou. */
+export type MemberClosure = {
+  closedType: "won" | "lost";
+  assignedTo?: Id<"teamMembers">;
+  channelConfigId?: Id<"channelConfigs">;
+  value: number;
+  currency: string;
+  /** De quem é, já resolvido pelo registro de atribuição (`leads.closedOwnerId`). Ausente = a tarefa resolve. */
+  creditOverride?: TeamCredit;
+};
+/** Fechamentos por tarefa. Um lote maior vira várias tarefas, espaçadas para não disputarem a mesma linha. */
+export const CLOSURES_PER_TASK = 200;
+const CLOSURE_TASK_SPACING_MS = 250;
+
+/**
+ * Agenda o ganho/perda por pessoa. Conta o EVENTO, como `metricsDaily`: reabrir não desconta, e fechar de novo conta
+ * outra vez, para a pessoa do novo fechamento. Quem move vários leads na mesma mutation passa `memberClosures` a
+ * `moveLeadToStageCore` e chama isto UMA vez, no fim: uma tarefa por lead disputaria a mesma linha do dia.
+ */
+export async function scheduleMemberClosures(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; closures: readonly MemberClosure[]; at: number }
+): Promise<void> {
+  const { organizationId, closures, at } = args;
+  if (closures.length === 0 || !memberRollupEnabled(organizationId)) return;
+  try {
+    for (let i = 0; i * CLOSURES_PER_TASK < closures.length; i++) {
+      await ctx.scheduler.runAfter(i * CLOSURE_TASK_SPACING_MS, internal.memberMetrics.internalBumpMemberDaily, {
+        organizationId,
+        at,
+        event: { kind: "closures", items: closures.slice(i * CLOSURES_PER_TASK, (i + 1) * CLOSURES_PER_TASK) },
+      });
+    }
+  } catch (error) {
+    logFailure("member_closure", error);
+  }
+}
+
 /**
  * Mudança de etapa (só `moveLeadToStageCore`). `lead` é o doc de ANTES do patch (etapa antiga e
  * `stageEnteredAt`). Ganho/perda contam pelo evento de fechamento, uma vez por fechamento.
@@ -172,15 +279,32 @@ export async function bumpLeadCreated(
 export async function bumpStageMove(
   ctx: MutationCtx,
   args: {
-    lead: Pick<Doc<"leads">, "organizationId" | "stageId" | "stageEnteredAt" | "currency">;
+    lead: Pick<Doc<"leads">, "organizationId" | "stageId" | "stageEnteredAt" | "currency" | "assignedTo" | "channelConfigId" | "archivedAt">;
     newStageId: Id<"stages">;
     closureEvent: "won" | "lost" | null;
     value: number;
     at: number;
+    /** Lote: acumula o fechamento aqui em vez de agendar; quem chama agenda no fim (`scheduleMemberClosures`). */
+    memberClosures?: MemberClosure[];
+    /** `closedOwnerId` deste fechamento, com `LEAD_ASSIGNMENT_LEDGER` ligada: os dois nunca discordam. */
+    creditOverride?: TeamCredit;
   }
 ): Promise<void> {
   const { lead, at } = args;
   const organizationId = lead.organizationId;
+  // Lead arquivado não entra (regra das métricas por pessoa).
+  if (args.closureEvent && lead.archivedAt === undefined && memberRollupEnabled(organizationId)) {
+    const closure: MemberClosure = {
+      closedType: args.closureEvent,
+      ...(lead.assignedTo ? { assignedTo: lead.assignedTo } : {}),
+      ...(lead.channelConfigId ? { channelConfigId: lead.channelConfigId } : {}),
+      value: args.value,
+      currency: lead.currency,
+      ...(args.creditOverride ? { creditOverride: args.creditOverride } : {}),
+    };
+    if (args.memberClosures) args.memberClosures.push(closure);
+    else await scheduleMemberClosures(ctx, { organizationId, closures: [closure], at });
+  }
   if (!metricsRollupEnabled(organizationId)) return;
   try {
     await bumpMetric(ctx, { organizationId, metric: "stage_moves", dim: stageMoveDim(lead.stageId, args.newStageId), at });

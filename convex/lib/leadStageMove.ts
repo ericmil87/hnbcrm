@@ -27,7 +27,8 @@ import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
 import { scheduleWebhookEvent } from "./webhookDispatch";
-import { bumpStageMove } from "./metricsHooks";
+import { bumpStageMove, type MemberClosure } from "./metricsHooks";
+import { leadClosurePatch } from "./leadAssign";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -172,6 +173,8 @@ export type MoveLeadToStageArgs = {
   auditDescription?: string;
   activityContent?: string;
   now?: number;
+  /** Lote: acumula o crédito do fechamento; quem chama agenda uma vez com `scheduleMemberClosures`. */
+  memberClosures?: MemberClosure[];
 };
 
 export type MoveLeadToStageResult = {
@@ -235,6 +238,9 @@ export async function moveLeadToStageCore(
     lostFromStageId: args.lostFromStageId,
   });
 
+  // "api" não prova que foi a pessoa: a chave dela pode ser de uma integração.
+  const closedBy = actor.type === "human" ? actor.memberId : undefined;
+  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, closedBy, now });
   await ctx.db.patch(lead._id, {
     stageId: newStage._id,
     ...(boardChanged ? { boardId: targetBoardId } : {}),
@@ -242,9 +248,10 @@ export async function moveLeadToStageCore(
     lastActivityAt: now,
     updatedAt: now,
     ...plan.closePatch,
+    ...ledger,
     ...(args.extraPatch ?? {}),
   });
-  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now });
+  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures, creditOverride: ledger.closedOwnerId });
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {
