@@ -1275,7 +1275,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "sendCustomerReply",
     description:
-      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; para vários destinatários, createCampaignDraft.",
+      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; acima disso, createCampaignDraft.",
     parameters: schema(
       {
         text: { type: "string", description: "Texto exato a enviar ao cliente" },

@@ -40,6 +40,7 @@ import {
 } from "./agentTools";
 import { ENVELOPE_SYSTEM_NOTICE, wrapUntrustedJson } from "./promptEnvelope";
 import { buildCurrentDateTimeBlock, safeTimezone } from "./promptDateTime";
+import { MAX_CUSTOMERS_PER_TURN } from "./copilotReach";
 import { dateTimeLabel, PROPOSAL_LABELS, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
 import { addUsage, finishRunCostFields, newUsageTotals } from "./aiSpend";
 import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./schedCopilotTools";
@@ -152,8 +153,7 @@ export function buildSystemPrompt(
     "(consentimento LGPD e risco do bridge) na tela de Campanhas; diga isso e",
     "aponte o link. Cancelar gera confirmação. Sugira 2+ variantes de texto,",
     "{{nome}} para personalizar e nunca proponha subir limites acima do modo seguro.",
-    "Mensagem para mais de uma pessoa é campanha. Nunca envie a mesma mensagem a vários clientes um por um.",
-    "Cada pedido aceita até três clientes diferentes e uma publicação em grupo; acima disso, só rascunho de campanha.",
+    `Cada pedido fala com até ${MAX_CUSTOMERS_PER_TURN} clientes diferentes, um por um, e aceita uma publicação em grupo; acima disso, só rascunho de campanha (createCampaignDraft).`,
     ...(schedPromptBlock(session.scheduling) ? [schedPromptBlock(session.scheduling)] : []),
     format,
     // Sem isto o modelo copia o carimbo de `toChatHistory` nas respostas.
