@@ -43,7 +43,7 @@ A numeração é a do cabeçalho de `convex/opsReportsMigration.ts` e da skill `
 3. **Aplicar padrões.** `internalApplyReportsDefaults`.
 4. **Preencher o passado, por conta.** `opsImportedLeads:internalBackfillImportedLeads` PRIMEIRO (sem `importedAt`, o backfill por pessoa contaria a venda importada como ganho do dia), depois `opsTeamBackfill:internalBackfillAssignments`, `internalBackfillMemberDaily` e `internalVerifyMemberDaily`.
 5. **Ligar o módulo.** `internalEnableReportsModule`, só com o front das telas novas publicado há tempo de os PWAs atualizarem, e na mesma janela da env. Liga o módulo `central` pela mesma porta e regra de plano da tela (`setOrgModulesCore` com `{ systemOp }`; auditoria `system`, sem aviso, e-mail nem cobrança); conta sem o módulo no plano fica como está.
-6. **Conferir e mostrar.** Logo antes da env, repetir `internalPlanReportsMigration` e conferir `changed_by_org_not_hotel` (o plano envelhece), e rodar `opsTeam:internalMeasureLeadSize` na conta, com `scope` `open`, `closed` e `all`: lead grande demais derruba a consulta em vez de cortá-la. Só então ligar `REPORTS_V2`, por conta e depois `on`.
+6. **Conferir e mostrar.** Logo antes da env, repetir `internalPlanReportsMigration` e conferir `changed_by_org_not_hotel` (o plano envelhece), e rodar `opsTeam:internalMeasureLeadSize` na conta, com `scope` `open`, `closed` e `all`: desde a fase de acabamento as leituras cortam por bytes com aviso de "parcial" em vez de dar erro, e a medição diz em quais contas isso vai aparecer. Só então ligar `REPORTS_V2`, por conta e depois `on`.
 
 ### Desfazer
 
