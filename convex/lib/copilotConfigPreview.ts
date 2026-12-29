@@ -240,7 +240,7 @@ function scalarBlock(label: string | null, before: string, after: string): strin
 
 const MODE_LABEL: Record<string, string> = {
   suggest: "Sugestão (a IA prepara rascunhos e você aprova)",
-  autopilot: "Automático / autopilot (a IA responde sozinha)",
+  autopilot: "Automático (a IA responde sozinha)",
   classify: "Só classificar (a IA acompanha a conversa, atualiza o lead e move de etapa; não responde nem deixa rascunho)",
 };
 

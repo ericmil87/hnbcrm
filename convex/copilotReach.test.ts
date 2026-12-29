@@ -354,7 +354,7 @@ describe("caso 52: contato que pediu para não receber", () => {
     expect(second.status).toBe(CARD);
     expect(second.preview).toContain(WARNING);
     const [card] = await pendings();
-    expect(card.preview).toBe(`Enviar para Cliente 1 (whatsapp)\n${WARNING}\n\nSegunda não vou atender.`);
+    expect(card.preview).toBe(`Enviar para Cliente 1 (WhatsApp)\n${WARNING}\n\nSegunda não vou atender.`);
     expect(await sent()).toHaveLength(0);
 
     await confirm(s, card._id);
@@ -375,7 +375,7 @@ describe("caso 52: contato que pediu para não receber", () => {
     expect(card.preview.split("\n\n")[0].split("\n")).toEqual([
       "Instruir a IA na conversa com Cliente 1",
       WARNING,
-      "O Atendente está em autopilot: a resposta sai direto ao cliente.",
+      "O Atendente está no modo automático: a resposta sai direto ao cliente.",
     ]);
     await confirm(s, card._id);
     const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.metadata?.optOutAcknowledged));
@@ -464,7 +464,7 @@ describe("caso 52: contato que pediu para não receber", () => {
     const [a] = await addClients(s, 1);
     await ask(s, [acked(a)]);
     const [card] = await pendings();
-    expect(card.preview).toBe("Enviar para Cliente 1 (whatsapp)\n\nSegunda não vou atender.");
+    expect(card.preview).toBe("Enviar para Cliente 1 (WhatsApp)\n\nSegunda não vou atender.");
     expect(card.args.optOutAck).toBeUndefined();
   });
 });
@@ -721,7 +721,7 @@ describe("sala de grupo em foco", () => {
     const old = await t.run((ctx) =>
       ctx.db.insert("pendingActions", {
         organizationId: s.organizationId, requestedBy: s.memberId, threadId: s.threadId, tool: "sendCustomerReply",
-        args: { conversationId, text: "Oi" }, preview: "Enviar para o contato (whatsapp)\n\nOi", status: "pending",
+        args: { conversationId, text: "Oi" }, preview: "Enviar para o contato (WhatsApp)\n\nOi", status: "pending",
         createdAt: Date.now(), expiresAt: Date.now() + 600_000,
       })
     );

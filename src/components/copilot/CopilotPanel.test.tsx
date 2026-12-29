@@ -241,11 +241,11 @@ describe("CopilotPanel: cartões de proposta", () => {
 
   it("cada cartão é um grupo com nome, e só o que apaga parece perigoso", () => {
     list.current = [
-      card({ tool: "sendCustomerReply", preview: "Enviar para Marta (whatsapp)\n\nOi!" }),
+      card({ tool: "sendCustomerReply", preview: "Enviar para Marta (WhatsApp)\n\nOi!" }),
       card({ _id: "pa2", tool: "deleteLead", preview: "Excluir permanentemente o lead Luz", createdAt: NOW + 1 }),
     ];
     open();
-    const send = within(screen.getByRole("group", { name: "Enviar para Marta (whatsapp)" })).getByRole("button", { name: "Enviar" });
+    const send = within(screen.getByRole("group", { name: "Enviar para Marta (WhatsApp)" })).getByRole("button", { name: "Enviar" });
     const remove = within(screen.getByRole("group", { name: "Excluir permanentemente o lead Luz" })).getByRole("button", { name: "Excluir" });
     expect(send).toHaveClass("bg-brand-600");
     expect(remove).toHaveClass("bg-semantic-error");

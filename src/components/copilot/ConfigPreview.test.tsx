@@ -60,13 +60,13 @@ describe("ConfigPreview: mensagem e texto simples", () => {
 
   it("o corpo da mensagem é literal, sem cor de diff", () => {
     const { container } = render(
-      <ConfigPreview tool="sendCustomerReply" preview={`Enviar para Bia (whatsapp)\n\n${body}`} />
+      <ConfigPreview tool="sendCustomerReply" preview={`Enviar para Bia (WhatsApp)\n\n${body}`} />
     );
     expect(container.querySelector("[data-kind]")).toBeNull();
     const block = screen.getByTestId("preview-body");
     expect(block.textContent).toBe(body);
     expect(block.querySelector(".whitespace-pre-wrap")).not.toBeNull();
-    expect(screen.getByText("Enviar para Bia (whatsapp)")).toHaveClass("font-semibold");
+    expect(screen.getByText("Enviar para Bia (WhatsApp)")).toHaveClass("font-semibold");
   });
 
   it("só a primeira linha do cabeçalho fica em negrito", () => {
@@ -207,7 +207,7 @@ describe("ConfigPreview: aviso de quem pediu para não receber", () => {
   const WARNING = "Atenção: este contato pediu para não receber mensagens. Só confirme se quiser falar com ele mesmo assim.";
 
   it.each(["sendCustomerReply", "instructAttendant"])("%s: bloco de atenção, fora do recolhimento", (tool) => {
-    render(<ConfigPreview tool={tool} preview={`Enviar para Marta (whatsapp)\n${WARNING}\n\n${"x".repeat(3000)}`} />);
+    render(<ConfigPreview tool={tool} preview={`Enviar para Marta (WhatsApp)\n${WARNING}\n\n${"x".repeat(3000)}`} />);
     const block = screen.getByTestId("preview-attention");
     expect(block).toHaveTextContent(WARNING);
     expect(screen.getAllByText(WARNING)).toHaveLength(1);

@@ -46,8 +46,8 @@ describe("listas iguais às do backend", () => {
 
 describe("splitWarnings", () => {
   it("separa o aviso real do servidor de quem pediu para não receber", () => {
-    const { header } = splitMessageCard(messageCard(["Enviar para Marta (whatsapp)", OPT_OUT_WARNING], "Oi!").preview);
-    expect(splitWarnings(header)).toEqual({ rest: "Enviar para Marta (whatsapp)", warnings: [OPT_OUT_WARNING] });
+    const { header } = splitMessageCard(messageCard(["Enviar para Marta (WhatsApp)", OPT_OUT_WARNING], "Oi!").preview);
+    expect(splitWarnings(header)).toEqual({ rest: "Enviar para Marta (WhatsApp)", warnings: [OPT_OUT_WARNING] });
   });
 
   it("separa o aviso de risco dos cartões de configuração", () => {

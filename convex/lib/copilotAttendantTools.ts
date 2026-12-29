@@ -27,7 +27,7 @@ import { otherHumanHolder } from "./conversationHolder";
 import { messageCard, oneLine } from "./pendingPreview";
 import { customerReachLimit, isCustomerReachTool } from "./copilotReach";
 import { replyBlockedByOptOut } from "./restSendGuard";
-import { formatTime } from "./telegramNotifications";
+import { channelLabel, formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { safeTimezone } from "./promptDateTime";
 import { toolTime } from "./copilotDates";
@@ -504,7 +504,7 @@ export async function runAttendantCopilotWriteTool(
       scope,
       "sendCustomerReply",
       { conversationId: conversation._id, text, ...(optedOut ? { optOutAck: true } : {}) },
-      messageCard([`Enviar para ${leadLabel(lead)} (${conversation.channel})`, ...(optedOut ? [OPT_OUT_WARNING] : [])], text),
+      messageCard([`Enviar para ${leadLabel(lead)} (${channelLabel(conversation.channel)})`, ...(optedOut ? [OPT_OUT_WARNING] : [])], text),
     );
   }
 
@@ -552,7 +552,7 @@ export async function runAttendantCopilotWriteTool(
       messageCard(
         [
           ...cardTitle,
-          "O Atendente está em autopilot: a resposta sai direto ao cliente.",
+          "O Atendente está no modo automático: a resposta sai direto ao cliente.",
         ],
         instruction,
       ),

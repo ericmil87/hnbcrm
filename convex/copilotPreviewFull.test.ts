@@ -160,7 +160,7 @@ describe("cartão de mensagem", () => {
     expect(text).toHaveLength(900);
     const { preview, args } = await propose(s, "sendCustomerReply", { text });
     expect(args.text).toBe(text);
-    expect(splitCard(preview)).toEqual({ header: "Enviar para Bia (whatsapp)", body: text });
+    expect(splitCard(preview)).toEqual({ header: "Enviar para Bia (WhatsApp)", body: text });
   });
 
   test("instrução ao Atendente em autopilot: texto inteiro e o aviso no cabeçalho", async () => {
@@ -168,7 +168,7 @@ describe("cartão de mensagem", () => {
     const instruction = longText(1900);
     const { preview, result } = await propose(s, "instructAttendant", { instruction });
     expect(splitCard(preview)).toEqual({
-      header: "Instruir a IA na conversa com Bia\nO Atendente está em autopilot: a resposta sai direto ao cliente.",
+      header: "Instruir a IA na conversa com Bia\nO Atendente está no modo automático: a resposta sai direto ao cliente.",
       body: instruction,
     });
     // O modelo continua sabendo do aviso para contá-lo ao usuário.
@@ -186,7 +186,7 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     const del = await propose(s, "deleteLead", { leadId: s.leadId });
     expect(del.preview).toBe(`Excluir permanentemente o lead "${clean}" (esta ação não pode ser desfeita)`);
     const reply = await propose(s, "sendCustomerReply", { text: "Oi!" });
-    expect(lines(reply.preview)).toEqual([`Enviar para ${clean} (whatsapp)`, "", "Oi!"]);
+    expect(lines(reply.preview)).toEqual([`Enviar para ${clean} (WhatsApp)`, "", "Oi!"]);
 
     await t.run(async (ctx) => {
       await ctx.db.patch(s.luzId, { name: evil });
@@ -227,7 +227,7 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
 
   test("nome só com caracteres invisíveis cai no padrão", async () => {
     const s = await seed({ leadTitle: "\u200B\u200D" });
-    expect((await propose(s, "sendCustomerReply", { text: "Oi!" })).preview).toBe("Enviar para o contato (whatsapp)\n\nOi!");
+    expect((await propose(s, "sendCustomerReply", { text: "Oi!" })).preview).toBe("Enviar para o contato (WhatsApp)\n\nOi!");
     expect((await propose(s, "deleteLead", { leadId: s.leadId })).preview).toContain('o lead "sem nome"');
   });
 

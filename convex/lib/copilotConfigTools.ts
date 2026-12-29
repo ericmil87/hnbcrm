@@ -586,9 +586,9 @@ export async function runConfigCopilotWriteTool(
         const gate = await autopilotGate(ctx, agent!);
         if (!gate.ok) {
           return humanAction(
-            `O autopilot só é liberado com ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação ` +
+            `O modo automático só é liberado com ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação ` +
               `(hoje: ${gate.reviewed} revisadas, ${Math.round(gate.rate * 100)}% aceitas). Para ativar antes disso, abra ` +
-              `Configurações › Atendente IA, escolha "Ativar o autopilot antes do gate" e confirme o aceite de risco. O Copiloto não faz esse aceite.`,
+              `Configurações › Atendente IA, escolha o modo automático e confirme o aceite de risco. O Copiloto não faz esse aceite.`,
             AI_SETTINGS_URL
           );
         }
@@ -862,7 +862,7 @@ export async function executeConfigPendingAction(
     const gate = await autopilotGate(ctx, agent!);
     if (!gate.ok) {
       return fail(
-        `O autopilot exige ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação (hoje: ${gate.reviewed} revisadas, ${Math.round(gate.rate * 100)}% aceitas). ${AI_SETTINGS_URL}`
+        `O modo automático exige ${MIN_REVIEWED} sugestões revisadas e ${Math.round(MIN_ACCEPTANCE * 100)}% de aceitação (hoje: ${gate.reviewed} revisadas, ${Math.round(gate.rate * 100)}% aceitas). ${AI_SETTINGS_URL}`
       );
     }
   }
