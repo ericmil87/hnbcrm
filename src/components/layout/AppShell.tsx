@@ -12,7 +12,7 @@ import { BillingBannerContainer } from "@/components/billing/BillingBannerContai
 import { TermsAcceptanceBanner } from "@/components/billing/TermsAcceptanceBanner";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PushLifecycle } from "@/components/notifications/PushLifecycle";
-import { activeTabForPath } from "@/lib/routes";
+import { useActiveTab } from "@/hooks/useActiveTab";
 import { navItemFor, shellPageTitle } from "@/lib/nav";
 import { useOrgNews } from "@/hooks/useOrgNews";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -43,7 +43,7 @@ export function AppShell({ onSignOut, organizationId, orgName, onOpenOrgSwitcher
   const [showMore, setShowMore] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const location = useLocation();
-  const pageTitle = navItemFor(activeTabForPath(location.pathname))?.title;
+  const pageTitle = navItemFor(useActiveTab(organizationId))?.title;
   // Título padrão da aba do navegador. Configurações define o seu ("Configurações · painel"):
   // o efeito deste componente roda depois do da página e o sobrescreveria, então fica de fora.
   usePageTitle(shellPageTitle(location.pathname));

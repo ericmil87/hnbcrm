@@ -57,6 +57,8 @@ export interface SettingsPanelDef {
   label: string;
   /** Uma linha. */
   description: string;
+  /** Troca a `description` quando os relatórios novos estão ligados na conta (`reportsEnabled`). */
+  newReportsDescription?: string;
   icon: LucideIcon;
   /** Busca: sinônimos e o que o usuário digitaria ("transcrição", "QR code"). */
   keywords?: string[];
@@ -69,6 +71,8 @@ export interface SettingsPanelDef {
     hasPrivateContacts?: boolean;
     /** A plataforma liberou o catálogo (`getModuleReleases`); só é lido com o módulo desligado. */
     catalogReleased?: boolean;
+    /** `false` = a migração para Relatórios ligou `central` e a conta nunca teve a tela de antes. */
+    hotelReports?: boolean;
   }) => boolean;
   /**
    * Painel atrás de um interruptor: enquanto `false` ele NÃO EXISTE (sem item, sem busca e, num link
@@ -397,15 +401,18 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     Component: lazy(() => import("./LeadSourcesPanel").then((m) => ({ default: m.LeadSourcesPanel }))),
   },
   {
-    // Mesma regra de antes: quem pode ligar vê sempre; os demais só com algum módulo ligado.
+    // Quem pode ligar vê sempre; os demais só com algum módulo ligado. `central` não conta para eles quando foi a migração
+    // para Relatórios que o ligou (`hotelReports: false`): essa conta nunca teve esta seção.
     id: "central",
     group: "avancado",
     label: VOCAB.unitsAndDepartments,
     description: t`Módulos opcionais, unidades, departamentos e anúncios`,
+    newReportsDescription: t`Módulos opcionais: relatórios, unidades, departamentos e anúncios`,
     icon: Network,
-    keywords: ["módulos", "unidade", "departamento", "investimento", "anúncios", "central"],
+    keywords: ["módulos", "relatórios", "unidade", "departamento", "investimento", "anúncios", "central"],
     permission: view,
-    visible: ({ can, modules }) => can("settings", "manage") || computeAnyEnabled(modules),
+    visible: ({ can, modules, hotelReports }) =>
+      can("settings", "manage") || computeAnyEnabled({ ...modules, central: modules.central && hotelReports !== false }),
     Component: lazy(() => import("./CentralSection").then((m) => ({ default: m.CentralSection }))),
   },
   {

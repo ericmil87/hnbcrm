@@ -3,6 +3,7 @@
  * auto-allowed tools, copy. The runners live in `telegramCopilot.ts`; the
  * reversals (undo) and the veto live in `lib/telegramActions.ts`.
  */
+import { TEAM_REPORT_TOOL } from "./teamCopilotTool";
 import type { Doc } from "../_generated/dataModel";
 import { escapeHtml } from "./telegramFormat";
 import { oneLine } from "./pendingPreview";
@@ -90,6 +91,8 @@ export const AUTO_BLOCKED_READ_TOOLS: ReadonlySet<string> = new Set([
   // Agenda v2 (E1): a agenda traz nome de OUTROS clientes e o turno automático (disparado por mensagem de cliente) pode
   // gerar resposta ao cliente sozinho se ninguém vetar: nenhuma tool de agenda do Copiloto entra nele.
   ...SCHED_COPILOT_TOOL_NAMES,
+  // Números da equipe e motivos de perda só entram quando é a própria pessoa conversando (também fora da sugestão).
+  TEAM_REPORT_TOOL,
 ]);
 
 /** Tool filter of the automatic turn: reads (minus the blocked ones) plus the allowed writes. */

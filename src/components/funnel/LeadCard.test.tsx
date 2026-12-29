@@ -42,7 +42,7 @@ describe("LeadCardView", () => {
     render(<LeadCardView lead={lead} prefs={comfortable} lastMessage={{ text: "Pode me enviar a proposta?", at: Date.now() - 3 * 3600_000, fromContact: true }} />);
     const el = screen.getByTestId("lead-last-message");
     expect(el).toHaveTextContent("Pode me enviar a proposta?");
-    expect(el).toHaveTextContent("há 3h");
+    expect(el).toHaveTextContent("há 3 h");
     expect(el).not.toHaveTextContent("Você:");
   });
 

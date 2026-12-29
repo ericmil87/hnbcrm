@@ -1,6 +1,7 @@
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MemberReportLink } from "./MemberReportLink";
 import { PermissionsEditor } from "./PermissionsEditor";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import {
@@ -126,6 +128,8 @@ export function MemberDetailSlideOver({
       ? { organizationId, teamMemberId: member._id }
       : "skip"
   );
+
+  const reportsAccess = useReportsAccess(open && member ? organizationId : null);
 
   if (!member) return null;
 
@@ -368,6 +372,8 @@ export function MemberDetailSlideOver({
               {STATUS_LABELS[displayStatus] || displayStatus}
             </Badge>
           </div>
+
+          <MemberReportLink access={reportsAccess} member={member} />
 
           {/* Role selector (edit mode, human only) */}
           {isEditing && member.type === "human" && (

@@ -81,7 +81,7 @@ describe("MyDevicesListView", () => {
     expect(screen.getByText("Chrome no Android")).toBeTruthy();
     expect(screen.getByText("Este aparelho")).toBeTruthy();
     expect(screen.getByText("Computador")).toBeTruthy();
-    expect(screen.getAllByText(/Visto há 3h/).length).toBe(2);
+    expect(screen.getAllByText(/Visto há 3 h/).length).toBe(2);
   });
 
   it("'Remover' pede confirmação e só então remove", () => {

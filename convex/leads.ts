@@ -37,7 +37,7 @@ import { bumpLeadCreated, scheduleMemberClosures, type MemberClosure } from "./l
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertAgentMayDeleteLead, assertAgentMayReassignLead, isRestAgent, assertAgentMayCloseLead } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
-import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
+import { assignLeadCore, initialAssignmentFields, lateCreditValidator, newReplyScan, recordInitialAssignment, scheduleLateCredits, settleLateCredits } from "./lib/leadAssign";
 import {
   loadMemberScope,
   canAccessLead,
@@ -348,6 +348,9 @@ export const createLead = mutation({
     const now = Date.now();
     const org = await ctx.db.get(args.organizationId);
 
+    const value = args.value || 0;
+    const currency = args.currency || org?.settings.currency || "USD";
+    const initial = await initialAssignmentFields(ctx, { organizationId: args.organizationId, assignedTo, stage: initialStage, now });
     const leadId = await ctx.db.insert("leads", {
       organizationId: args.organizationId,
       title: args.title,
@@ -355,9 +358,10 @@ export const createLead = mutation({
       boardId: args.boardId,
       stageId,
       assignedTo,
+      ...initial,
       ...ownChannel,
-      value: args.value || 0,
-      currency: args.currency || org?.settings.currency || "USD",
+      value,
+      currency,
       priority: args.priority || "medium",
       temperature: args.temperature || "cold",
       sourceId: args.sourceId,
@@ -370,7 +374,10 @@ export const createLead = mutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
-    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: userMember._id, via: "create", stage: initialStage, now });
+    await recordInitialAssignment(ctx, {
+      organizationId: args.organizationId, leadId, lead: { assignedTo, ...ownChannel, value, currency },
+      initial, actorMemberId: userMember._id, via: "create", stage: initialStage, now,
+    });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -1465,6 +1472,9 @@ export const internalCreateLead = internalMutation({
         ? autoLeadArchivePatch(contactForLead.relation, now)
         : {};
 
+    const value = args.value || 0;
+    const currency = args.currency || org?.settings.currency || "USD";
+    const initial = await initialAssignmentFields(ctx, { organizationId: args.organizationId, assignedTo, stage: initialStage, now });
     const leadId = await ctx.db.insert("leads", {
       organizationId: args.organizationId,
       title: args.title,
@@ -1472,9 +1482,10 @@ export const internalCreateLead = internalMutation({
       boardId: args.boardId,
       stageId,
       assignedTo,
+      ...initial,
       ...ownChannel,
-      value: args.value || 0,
-      currency: args.currency || org?.settings.currency || "USD",
+      value,
+      currency,
       priority: args.priority || "medium",
       temperature: args.temperature || "cold",
       sourceId: args.sourceId,
@@ -1488,7 +1499,10 @@ export const internalCreateLead = internalMutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
-    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: teamMember._id, via: args.assignmentVia ?? "create", stage: initialStage, now });
+    await recordInitialAssignment(ctx, {
+      organizationId: args.organizationId, leadId, lead: { assignedTo, ...ownChannel, ...archivePatch, value, currency },
+      initial, actorMemberId: teamMember._id, via: args.assignmentVia ?? "create", stage: initialStage, now,
+    });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -1841,6 +1855,10 @@ export const bulkMoveLeads = mutation({
     organizationId: v.id("organizations"),
     leadIds: v.array(v.id("leads")),
     stageId: v.id("stages"),
+    /** O mesmo motivo para todos os leads do lote. */
+    closedReason: v.optional(v.string()),
+    /** Chave do catálogo `lib/lostReasons`; só grava em etapa de perda. */
+    lossReasonKey: v.optional(v.string()),
   },
   returns: v.object({ moved: v.number() }),
   handler: async (ctx, args) => {
@@ -1854,6 +1872,8 @@ export const bulkMoveLeads = mutation({
     const now = Date.now();
     let moved = 0;
     const memberClosures: MemberClosure[] = [];
+    const replyScan = newReplyScan();
+    const closedReason = args.closedReason?.trim() || undefined;
     const scope = await loadMemberScope(ctx, userMember);
 
     for (const leadId of args.leadIds) {
@@ -1866,23 +1886,37 @@ export const bulkMoveLeads = mutation({
       if (lead.stageId === args.stageId) continue;
 
       // Porta única: um audit + uma activity + um webhook POR LEAD (e
-      // lead.won/lead.lost uma vez por fechamento), sem motivo/valor.
+      // lead.won/lead.lost uma vez por fechamento), sem valor.
       const result = await moveLeadToStageCore(ctx, {
         lead,
         newStage,
         newStageId: args.stageId,
         actor: actorFromMember(userMember),
+        closedReason,
+        lossReasonKey: args.lossReasonKey,
         metadata: { bulk: true },
         now,
         memberClosures,
+        replyScan,
       });
       if (!result.moved) continue;
 
       moved += 1;
     }
     await scheduleMemberClosures(ctx, { organizationId: args.organizationId, closures: memberClosures, at: now });
+    await scheduleLateCredits(ctx, { organizationId: args.organizationId, at: now, items: replyScan.late });
 
     return { moved };
+  },
+});
+
+/** De quem são os fechamentos do lote que não couberam na verba de leitura dele (`lib/leadAssign.settleLateCredits`). */
+export const internalSettleLateCredits = internalMutation({
+  args: { organizationId: v.id("organizations"), at: v.number(), items: v.array(lateCreditValidator) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await settleLateCredits(ctx, args);
+    return null;
   },
 });
 
@@ -2087,12 +2121,14 @@ const BACKFILL_PAGE_SIZE = 200;
  * Ops (sem UI): leads em etapa de ganho/perda sem `closedAt` ganham
  * `closedAt = updatedAt ?? _creationTime` + `closedType` pela flag da etapa,
  * e todo lead sem `stageEnteredAt` ganha `updatedAt ?? _creationTime` (no
- * mesmo passe). `dryRun` (default TRUE) lê UMA página e não escreve nada —
- * repita com o `cursor` devolvido para ver o resto; o real se reagenda sozinho
- * até o fim. Sem side effects por lead (é correção de dado, não mudança de
+ * mesmo passe). `dryRun` (default TRUE) lê UMA página (200 leads) e não escreve nada:
+ * as contagens são SÓ dela, e zero numa página não quer dizer que não há o que corrigir.
+ * Para o total, repita com `cursor` = `continueCursor` até `isDone: true` e some. O real se
+ * reagenda sozinho até o fim. Sem side effects por lead (é correção de dado, não mudança de
  * etapa: nenhum audit/webhook won/lost retroativo).
  *
  *   npx convex run leads:internalBackfillClosedAt '{"dryRun":true}'
+ *   npx convex run leads:internalBackfillClosedAt '{"dryRun":true,"cursor":"<continueCursor>"}'   (até isDone)
  *   npx convex run leads:internalBackfillClosedAt '{"dryRun":false}'
  */
 export const internalBackfillClosedAt = internalMutation({

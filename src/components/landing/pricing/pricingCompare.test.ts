@@ -29,7 +29,10 @@ describe("compareRows", () => {
     expect(row("Grupos")[0]).toBe("Add-on de R$ 99/mês (até 3 grupos com IA)");
     expect(row("Grupos").slice(1)).toEqual(["Incluído", "Incluído", "Incluído"]);
     expect(row("Departamentos")).toEqual(["Não incluído", "Incluído", "Incluído", "Incluído"]);
-    expect(row("Central")).toEqual(["Não incluído", "Não incluído", "Não incluído", "Incluído"]);
+    expect(row("Painel da equipe")).toEqual(["Incluído", "Incluído", "Incluído", "Incluído"]);
+    expect(row("Relatórios")).toEqual(["Não incluído", "Não incluído", "Não incluído", "Incluído"]);
+    expect(row("Várias unidades")).toEqual(["Não incluído", "Não incluído", "Não incluído", "Incluído"]);
+    expect(compareRows().some((r) => r.label.includes("Central"))).toBe(false);
     expect(row("API, webhooks e MCP")).toEqual(["Incluído", "Incluído", "Incluído", "Incluído"]);
   });
 });

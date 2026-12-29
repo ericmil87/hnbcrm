@@ -31,6 +31,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { VOCAB } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -46,7 +47,8 @@ import {
 
 type ModuleKey = keyof Omit<OrgModules, "demoMode">;
 
-const MODULES: Array<{ key: ModuleKey; label: string; description: string; icon: React.ElementType }> = defineCopy(() => [
+/** `newDescription`: só com os relatórios novos ligados na conta; sem eles o módulo ainda abre a tela por hotel. */
+const MODULES: Array<{ key: ModuleKey; label: string; description: string; newDescription?: string; icon: React.ElementType }> = defineCopy(() => [
   {
     key: "units",
     label: t`Unidades`,
@@ -69,6 +71,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; description: string; icon:
     key: "central",
     label: VOCAB.reports.title,
     description: t`Painel em tempo real com KPIs por hotel, campanha e departamento (menu "Relatórios").`,
+    newDescription: t`Quem chegou, o que fechou e como foi o atendimento, por período, unidade, campanha e departamento. Fica no menu, em Relatórios.`,
     icon: LayoutDashboard,
   },
 ]);
@@ -129,6 +132,7 @@ function ModulesCard({
   canManage: boolean;
 }) {
   const setOrgModules = useMutation(api.orgModules.setOrgModules);
+  const newReports = useReportsAccess(organizationId)?.enabled === true;
   const [busy, setBusy] = useState<ModuleKey | null>(null);
 
   const toggle = async (key: ModuleKey) => {
@@ -149,7 +153,11 @@ function ModulesCard({
     <Card>
       <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades e departamentos</Trans></h3>
       <p className="mt-1 mb-4 text-sm text-text-secondary">
-        <Trans>Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM.</Trans>
+        {newReports ? (
+          <Trans>Módulos opcionais para quem quer relatórios, anuncia, tem departamentos ou atende várias unidades. Desligados, nada muda no seu CRM.</Trans>
+        ) : (
+          <Trans>Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM.</Trans>
+        )}
       </p>
       <ul className="divide-y divide-border-subtle">
         {MODULES.map((m) => {
@@ -161,7 +169,7 @@ function ModulesCard({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-text-primary">{m.label}</p>
-                <p className="mt-0.5 text-xs text-text-muted">{m.description}</p>
+                <p className="mt-0.5 text-xs text-text-muted">{(newReports && m.newDescription) || m.description}</p>
               </div>
               <div className="pt-1.5">
                 <Switch hideLabel
@@ -246,7 +254,7 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades</Trans></h3>
-          <p className="mt-1 text-sm text-text-secondary"><Trans>Hotéis e pousadas que você atende.</Trans></p>
+          <p className="mt-1 text-sm text-text-secondary"><Trans>Hotéis, clínicas, lojas ou filiais que você atende.</Trans></p>
         </div>
         {canManage && (
           <Button size="sm" onClick={() => setEditing("new")}>

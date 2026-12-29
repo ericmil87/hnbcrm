@@ -35,7 +35,7 @@ describe("tempo relativo traduzido", () => {
     activate("es", {
       agora: "ahora",
       "há {minutes} min": "hace {minutes} min",
-      "há {hours}h": "hace {hours} h",
+      "há {hours} h": "hace {hours} h",
       "há {days} dias": "hace {days} días",
       "{daysAgo}d atrás": "hace {daysAgo} d",
       Ontem: "Ayer",

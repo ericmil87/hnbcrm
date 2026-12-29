@@ -844,6 +844,29 @@ describe("modos (D22)", () => {
     expect(autoTurnAllowsTool({ name: "setAttendantMode", effect: "write" }, allowed)).toBe(false);
   });
 
+  test("números da equipe: só com a própria pessoa conversando, nunca no automático nem na sugestão", async () => {
+    vi.stubEnv("REPORTS_V2", "on");
+    expect(autoTurnAllowsTool({ name: "getTeamReport", effect: "read" }, new Set(["instructAttendant"]))).toBe(false);
+    const names = (call: number) => ((llmCalls[call].body.tools ?? []) as any[]).map((tl) => tl.function.name);
+    const s = await seed();
+    llmQueue.push(textFrames("Tudo certo."));
+    await say("como está a equipe?");
+    expect(names(0)).toContain("getTeamReport");
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    llmQueue.push(textFrames("Prefiro que você decida."));
+    await messageEvent(s, "me passa os números da equipe");
+    await drain();
+    expect(names(1)).toContain("instructAttendant");
+    expect(names(1)).not.toContain("getTeamReport");
+    await setAssistant(s, { mode: "suggest", suggestOnEvents: true });
+    llmQueue.push(textFrames("Sem sugestão."));
+    await handoffEvent(s);
+    await drain();
+    expect(names(2)).toContain("listLeads");
+    expect(names(2)).not.toContain("getTeamReport");
+  });
+
   test("autoWriteTools nunca inclui tools de config", () => {
     const everything = { assistant: { autoAllowed: { instructAi: true, createTask: true, moveStage: true, acceptHandoff: true, replyCustomer: true } } } as any;
     const tools = autoWriteTools(everything);

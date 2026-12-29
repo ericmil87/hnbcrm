@@ -47,7 +47,7 @@ import { oneLine } from "./lib/pendingPreview";
 import { orgDateCheckLocale, reviewDatedText, type DateReview, type DateReviewingTool } from "./lib/copilotDateReview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
-import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
+import { leadCreationStagePatch, moveLeadToStageCore, readModelLossReason, sanitizeCloseReason } from "./lib/leadStageMove";
 import { lostReasonLine } from "./lib/lostReasonText";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { memberPermissions } from "./lib/apiKeyModel";
@@ -62,6 +62,19 @@ import {
   resumeCampaignHandler,
 } from "./campaigns";
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
+import { readTaskReport } from "./taskReports";
+import { readTeamReport, TEAM_DISABLED, TEAM_FORBIDDEN, TEAM_MEMBER_NOT_FOUND } from "./team";
+import { lossReasonsOffered, reportsV2Enabled } from "./lib/reportsAccess";
+import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
+import {
+  compactTaskReport,
+  compactTeamReport,
+  describeMember,
+  matchMembersByName,
+  TEAM_REPORT_SCOPE_NOTE,
+  TEAM_REPORT_TOOL,
+  teamReportOffered,
+} from "./lib/teamCopilotTool";
 import { configProvider } from "./channelConfigs";
 // Grupos de WhatsApp (F4): executores num arquivo próprio — ver o cabeçalho de
 // `lib/groupCopilotTools.ts` para o porquê.
@@ -72,7 +85,7 @@ import {
   runGroupWriteTool,
 } from "./lib/groupCopilotTools";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
+import { assignLeadCore, initialAssignmentFields, recordInitialAssignment } from "./lib/leadAssign";
 import { resolvePeriodBound, toolTime, type ToolTime } from "./lib/copilotDates";
 import { safeTimezone } from "./lib/promptDateTime";
 import {
@@ -291,6 +304,8 @@ export const internalResolveSession = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
+      lossReasons: lossReasonsOffered(org),
     };
   },
 });
@@ -332,6 +347,8 @@ export const internalResolveSessionForMember = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
+      lossReasons: lossReasonsOffered(org),
     };
   },
 });
@@ -520,7 +537,8 @@ export const internalRunCopilotReadTool = internalQuery({
     const projected = projectToolResult(spec, raw);
     // Carteira por responsável: o modelo não vê o filtro, então um "2 leads" soaria como a org inteira.
     // Só para o restrito (quem vê tudo recebe o resultado byte a byte igual).
-    return memberScope.all ? projected : { ...projected, escopo: COPILOT_SCOPE_NOTE };
+    if (memberScope.all) return projected;
+    return { ...projected, escopo: args.name === TEAM_REPORT_TOOL ? TEAM_REPORT_SCOPE_NOTE : COPILOT_SCOPE_NOTE };
   },
 });
 
@@ -592,6 +610,8 @@ async function runReadTool(
       return await searchContactsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "getDashboardStats":
       return await getDashboardStatsTool(ctx, organizationId, ms);
+    case TEAM_REPORT_TOOL:
+      return await getTeamReportTool(ctx, organizationId, toolArgs, scope.member, scope.now);
     case "listTeamMembers":
       return await listTeamMembersTool(ctx, organizationId);
     case "listBoardsAndStages":
@@ -631,6 +651,77 @@ async function runReadTool(
         });
       }
       return { error: `Tool não implementada: ${name}` };
+  }
+}
+
+/** Números da equipe: `readTeamReport` com o acesso de quem conversa. O modelo passa o NOME da pessoa. */
+async function getTeamReportTool(
+  ctx: ReadCtx,
+  organizationId: Id<"organizations">,
+  toolArgs: Record<string, unknown>,
+  member: Doc<"teamMembers">,
+  now: number
+): Promise<Record<string, unknown>> {
+  if (!teamReportOffered(organizationId, member)) {
+    return { error: reportsV2Enabled(organizationId) ? TEAM_FORBIDDEN : TEAM_DISABLED };
+  }
+  const text = (key: string) => (typeof toolArgs[key] === "string" ? (toolArgs[key] as string).trim() : "") || undefined;
+  const fromDay = text("from");
+  const toDay = text("to");
+  const dated = fromDay !== undefined || toDay !== undefined;
+  if (dated && toolArgs.view === "now") {
+    return { error: "view=now é a foto de agora e não aceita from nem to: use view=period, ou tire as datas." };
+  }
+  const wanted = text("memberName");
+  if (toolArgs.view === "tasks" || toolArgs.view === "tasks_period") {
+    if (wanted) return { error: "As visões de tarefas não aceitam memberName: view=tasks já traz uma linha por pessoa." };
+    if (toolArgs.view === "tasks" && dated) return { error: "view=tasks é a foto de agora e não aceita from nem to: use view=tasks_period." };
+    try {
+      const minute = Math.floor(now / 60_000) * 60_000;
+      const report = await readTaskReport(ctx, { organizationId, actorMemberId: member._id, keyReportsFull: true, view: toolArgs.view, now: minute, fromDay, toDay });
+      return { report: compactTaskReport(report) };
+    } catch (error) {
+      if (error instanceof ConvexError) return { error: String(error.data) };
+      throw error;
+    }
+  }
+  const access = teamReportAccess(member);
+  let memberId: string | undefined = access === "self" ? member._id : undefined;
+  if (wanted) {
+    if (access === "self") {
+      // Só o próprio nome, sem consultar colegas: a recusa é a mesma exista ou não a pessoa.
+      if (matchMembersByName([member], wanted, { prefixes: false }).length === 0) return { error: MEMBER_REPORT_FORBIDDEN };
+    } else {
+      const members = await ctx.db
+        .query("teamMembers")
+        .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+        .take(200);
+      const people = members.filter(
+        (m) => m.type === "human" && (toolArgs.includeRemoved === true || !isMembershipRevoked(m))
+      );
+      const found = matchMembersByName(people, wanted, { prefixes: true });
+      if (found.length === 0) return { error: TEAM_MEMBER_NOT_FOUND };
+      if (found.length > 1) return { error: `Mais de uma pessoa, pergunte qual: ${found.map(describeMember).join("; ")}` };
+      memberId = found[0]._id;
+    }
+  }
+  const minute = Math.floor(now / 60_000) * 60_000;
+  try {
+    const report = await readTeamReport(ctx, {
+      organizationId,
+      actorMemberId: member._id,
+      keyReportsFull: true,
+      keyReadsLeads: true,
+      view: toolArgs.view === "period" || dated ? "period" : "now",
+      now: minute,
+      fromDay,
+      toDay,
+      memberId,
+    });
+    return { report: compactTeamReport(report, minute) };
+  } catch (error) {
+    if (error instanceof ConvexError) return { error: String(error.data) };
+    throw error;
   }
 }
 
@@ -1661,16 +1752,20 @@ async function runWriteTool(
       const ownChannel = leadChannelForNewLead(memberScope);
       const scopedOwner = !memberScope.all && !ownChannel.channelConfigId ? { assignedTo: member._id } : {};
       const org = await ctx.db.get(organizationId);
+      const value = typeof toolArgs.value === "number" ? toolArgs.value : 0;
+      const currency = org?.settings.currency ?? "BRL";
+      const initial = await initialAssignmentFields(ctx, { organizationId, assignedTo: scopedOwner.assignedTo, stage, now });
       const leadId = await ctx.db.insert("leads", {
         organizationId,
         title,
         contactId,
         ...ownChannel,
         ...scopedOwner,
+        ...initial,
         boardId: board._id,
         stageId: stage._id,
-        value: typeof toolArgs.value === "number" ? toolArgs.value : 0,
-        currency: org?.settings.currency ?? "BRL",
+        value,
+        currency,
         priority: (toolArgs.priority as Doc<"leads">["priority"]) ?? "medium",
         temperature: (toolArgs.temperature as Doc<"leads">["temperature"]) ?? "cold",
         tags: Array.isArray(toolArgs.tags)
@@ -1684,7 +1779,9 @@ async function runWriteTool(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId, at: now });
-      await recordInitialAssignment(ctx, { organizationId, leadId, assignedTo: scopedOwner.assignedTo, actorMemberId: member._id, via: "create", stage, now });
+      await recordInitialAssignment(ctx, {
+        organizationId, leadId, lead: { ...ownChannel, ...scopedOwner, value, currency }, initial, actorMemberId: member._id, via: "create", stage, now,
+      });
       await audit({
         entityType: "lead",
         entityId: leadId,
@@ -1775,8 +1872,10 @@ async function runWriteTool(
         return { status: "ja_estava", leadId: lead._id, stageName: target.name };
       }
 
-      const reason = sanitizeCloseReason(toolArgs.reason);
-      if (target.isClosedLost && !reason) {
+      const { reason, key: lossReasonKey }: ReturnType<typeof readModelLossReason> = target.isClosedLost
+        ? readModelLossReason(toolArgs)
+        : { reason: sanitizeCloseReason(toolArgs.reason) };
+      if (target.isClosedLost && !reason && !lossReasonKey) {
         return {
           error: `Para mover para "${target.name}" (estágio de perda) informe reason — o motivo curto da perda. Pergunte ao usuário se ele não disse.`,
         };
@@ -1789,6 +1888,7 @@ async function runWriteTool(
         newStageId: target._id,
         actor: { type: "human", memberId: member._id },
         closedReason: reason || undefined,
+        lossReasonKey,
         metadata: { via: scope.via ?? "copilot" },
         auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (via Copiloto)`,
         activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" via Copiloto`,

@@ -89,6 +89,25 @@ describe("modelos", () => {
     for (const id of central) expect(all.has(id), id).toBe(true);
   });
 
+  it("tarefas: as minhas nos dois papéis, a equipe só no gestor, o período no Painel do gestor e em Relatórios", () => {
+    for (const segment of TEMPLATE_SEGMENTS) {
+      const { gestor, atendente } = LAYOUT_TEMPLATES[segment];
+      const ids = (items: readonly { widgetId: string }[]) => items.map((i) => i.widgetId).filter((id) => id.startsWith("tasks_"));
+      expect(ids(gestor.painel)).toEqual(["tasks_mine", "tasks_team", "tasks_period"]);
+      expect(ids(atendente.painel)).toEqual(["tasks_mine"]);
+      expect(ids(gestor.relatorios.service)).toEqual(["tasks_period"]);
+      expect(ids(atendente.relatorios.service)).toEqual(["tasks_period"]);
+    }
+    expect(widgetNeedsTeamAccess("tasks_team")).toBe(true);
+    expect(widgetNeedsTeamAccess("tasks_mine")).toBe(false);
+    expect(widgetNeedsTeamAccess("tasks_period")).toBe(false);
+    // Conta de uma pessoa: sem a tabela por pessoa, com as próprias.
+    // Sem ler tarefas, nenhum dos três entra (a tela esconde pelo `requires.permission`).
+    expect(WIDGET_CATALOG.tasks_team.requires).toEqual({ permission: "tasks:view_own", minMembers: 2 });
+    expect(WIDGET_CATALOG.tasks_mine.requires).toEqual({ permission: "tasks:view_own" });
+    expect(WIDGET_CATALOG.tasks_period.requires).toEqual({ permission: "tasks:view_own" });
+  });
+
   it("ramo do cadastro vira modelo, com serviços como padrão", () => {
     expect(templateSegmentFor("saude")).toBe("clinica");
     expect(templateSegmentFor("ecommerce")).toBe("loja");

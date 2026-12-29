@@ -15,6 +15,8 @@ export interface SettingsCtx {
   catalogReleased?: boolean;
   /** Relatórios novos ligados na conta (`reports.getAccess`). */
   reportsEnabled?: boolean;
+  /** `getUserOrganizations` (`useHotelReports`); ausente = backend antigo, conta como antes. */
+  hotelReports?: boolean;
 }
 
 /** Parte de um painel que a navegação usa (o registro completo acrescenta ícone e componente). */

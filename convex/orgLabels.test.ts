@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -108,6 +108,25 @@ const snapshot = (t: Harness, organizationId: Id<"organizations">) =>
   }));
 
 describe("organizations.setOrgLabels", () => {
+  beforeEach(() => {
+    vi.stubEnv("REPORTS_V2", "on");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("com REPORTS_V2 desligada para a conta, recusa e não grava", async () => {
+    vi.stubEnv("REPORTS_V2", "");
+    const t = setup();
+    const s = await seed(t, "acme");
+    await expect(
+      as(t, s.userId).mutation(api.organizations.setOrgLabels, { organizationId: s.organizationId, labels: { deal: booking } })
+    ).rejects.toThrow(/ainda não disponível/);
+    const { org, audit } = await snapshot(t, s.organizationId);
+    expect(org.settings.labels).toBeUndefined();
+    expect(audit).toEqual([]);
+  });
+
   test("grava com trim, preserva o resto de settings, audita e chega ao front", async () => {
     const t = setup();
     const s = await seed(t, "acme");

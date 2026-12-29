@@ -56,6 +56,26 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como está o movimento de hoje?`,
     definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Conversas, ${contacts} novos, respostas da IA e ${deals} de hoje, comparados com um dia normal.`, f: t`Conversas, ${contacts} novas, respostas da IA e ${deals} de hoje, comparados com um dia normal.` })),
   }),
+  agenda_today: () => ({
+    title: t`Agenda de hoje`,
+    question: t`Quem vem hoje?`,
+    definition: t`Os próximos horários de hoje na Agenda e o que ainda depende de alguém: para aprovar, sem lugar ou sem desfecho.`,
+  }),
+  agenda_upcoming: () => ({
+    title: t`Próximos compromissos`,
+    question: t`O que vem nos próximos dias?`,
+    definition: t`Reuniões, ligações e outros compromissos do calendário, de hoje aos próximos 6 dias. Cancelados e já encerrados não entram.`,
+  }),
+  catalog_sales: ({ deals }) => ({
+    title: capitalizeLabel(t`${deals} pelo catálogo`),
+    question: t`Quanto o catálogo rendeu este mês?`,
+    definition: t`Pedidos do catálogo fechados neste mês e o valor deles. Não muda com o período.`,
+  }),
+  recent_activity: () => ({
+    title: t`Atividade recente`,
+    question: t`O que mudou na conta?`,
+    definition: t`As últimas mudanças registradas na auditoria: quem fez, o quê e quando.`,
+  }),
   team_now: () => ({
     title: t`Equipe agora`,
     question: t`Quem está com cliente esperando?`,
@@ -94,7 +114,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   my_month: () => ({
     title: t`Meu mês`,
     question: t`Como estou neste mês?`,
-    definition: t`Seus números do mês, comparados com os seus do mês anterior.`,
+    definition: t`Seus números dos últimos dias, comparados com os seus do período anterior. Com gente suficiente, aparece também a mediana da equipe, sem nomes.`,
   }),
   member_in_service: ({ l, deal, contacts }) => ({
     title: t`Em atendimento agora`,
@@ -129,7 +149,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   what_changed: () => ({
     title: t`O que mudou`,
     question: t`O que mudou desde o período anterior?`,
-    definition: t`Até três frases sobre volume, resultado e o que pede ação, montadas pelos números do período.`,
+    definition: t`Até três frases com os números do período: quem entrou, o que fechou e quantas respostas passaram de 1 hora.`,
   }),
   lead_outcome: ({ contact }) => ({
     title: capitalizeLabel(t`De cada ${contact} que entrou, o que aconteceu`),
@@ -151,10 +171,10 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Quanto vendemos?`,
     definition: capitalizeLabel(phraseByGender(l.deal, { m: t`Soma do valor dos ${deals} que fecharam no período. Moedas diferentes não são somadas.`, f: t`Soma do valor das ${deals} que fecharam no período. Moedas diferentes não são somadas.` })),
   }),
-  avg_sale_value: ({ deal, deals }) => ({
+  avg_sale_value: ({ l, deal, deals }) => ({
     title: capitalizeLabel(t`Valor médio por ${deal}`),
     question: capitalizeLabel(t`Quanto vale cada ${deal}?`),
-    definition: capitalizeLabel(t`Valor em ${deals} dividido pelo número de ${deals} com valor.`),
+    definition: capitalizeLabel(phraseByGender(l.deal, { m: t`Valor em ${deals} dividido por todos os ${deals} do período, inclusive os sem valor anotado.`, f: t`Valor em ${deals} dividido por todas as ${deals} do período, inclusive as sem valor anotado.` })),
   }),
   daily_movement: ({ l, deals, contacts }) => ({
     title: t`Movimento por dia`,
@@ -174,7 +194,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   funnel_now: ({ l, contacts }) => ({
     title: t`Funil agora`,
     question: capitalizeLabel(phraseByGender(l.contact, { m: t`Onde estão os ${contacts} em aberto?`, f: t`Onde estão as ${contacts} em aberto?` })),
-    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa. Não muda com o período.` })),
+    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa, com o valor anotado neles. Quem não vê a equipe vê só os seus. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa, com o valor anotado nelas. Quem não vê a equipe vê só as suas. Não muda com o período.` })),
   }),
   monthly_goal: () => ({
     title: t`Meta do mês`,
@@ -199,37 +219,37 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   response_time: () => ({
     title: t`Tempo de resposta`,
     question: t`Quanto demoramos para responder?`,
-    definition: t`A resposta do meio caiu nesta faixa: metade saiu mais rápido, metade mais devagar. O tempo é corrido, inclui noite e fim de semana.`,
+    definition: t`A resposta do meio caiu nesta faixa: metade saiu mais rápido, metade mais devagar. O tempo é corrido, inclui noite e fim de semana. Dias anteriores ao início da medição não entram.`,
   }),
   waiting_time: () => ({
     title: t`Quanto tempo a pessoa espera`,
     question: t`Quantos ficam esperando demais?`,
-    definition: t`Conversas que pediram resposta, por tempo de espera.`,
+    definition: t`Respostas dadas no período, por quanto tempo o cliente esperou. Quem ainda está esperando não entra, nem dias anteriores ao início da medição.`,
   }),
   ai_only: () => ({
     title: t`Só a IA respondeu`,
     question: t`Quanto a IA segura sozinha?`,
-    definition: t`Conversas do dia em que nenhuma pessoa da equipe escreveu. Não quer dizer que o assunto foi resolvido.`,
+    definition: t`Conversas em que nenhuma pessoa da equipe escreveu, contadas por dia. Não quer dizer que o assunto foi resolvido. Dias anteriores ao início da medição não entram.`,
   }),
   ai_team_split: () => ({
     title: t`IA e equipe`,
     question: t`Quem respondeu as conversas?`,
-    definition: t`Conversas do dia divididas em só a IA, IA e equipe, e só a equipe.`,
+    definition: t`Conversas contadas por dia e divididas em só a IA, IA e equipe, e só a equipe. Dias anteriores ao início da medição não entram.`,
   }),
   ai_help_requests: () => ({
     title: t`Pedidos de ajuda da IA`,
     question: t`Quando a IA chama alguém?`,
-    definition: t`Pedidos de ajuda criados no período.`,
+    definition: t`Pedidos de ajuda criados no período. Dias anteriores ao início da medição não entram.`,
   }),
   peak_hours: () => ({
     title: t`Horário de pico`,
     question: t`A que horas mais escrevem?`,
-    definition: t`Mensagens recebidas por dia da semana e hora, no fuso da conta.`,
+    definition: t`Mensagens recebidas por dia da semana e hora, no fuso da conta. Dias anteriores ao início da medição não entram.`,
   }),
   off_hours: () => ({
     title: t`Fora do horário`,
     question: t`Quem responde à noite?`,
-    definition: t`Mensagens recebidas fora de segunda a sexta, das 8h às 18h, no fuso da conta.`,
+    definition: t`Mensagens recebidas fora de segunda a sexta, das 8h às 18h, no fuso da conta. Dias anteriores ao início da medição não entram.`,
   }),
   by_number: () => ({
     title: t`Por número`,
@@ -253,8 +273,8 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   }),
   lost_by_member: ({ l, contacts, member, genericMember }) => ({
     title: capitalizeLabel(genericMember ? t`Perdidos por pessoa` : t`Perdidos por ${member}`),
-    question: t`Quem perdeu o quê, e por quê?`,
-    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`${contacts} perdidos no período por responsável e motivo.`, f: t`${contacts} perdidas no período por responsável e motivo.` })),
+    question: capitalizeLabel(phraseByGender(l.contact, { m: t`Com quem estavam os ${contacts} perdidos?`, f: t`Com quem estavam as ${contacts} perdidas?` })),
+    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`${contacts} perdidos no período, por quem era responsável quando a perda foi marcada.`, f: t`${contacts} perdidas no período, por quem era responsável quando a perda foi marcada.` })),
   }),
   service_by_member: ({ deals, member, genericMember }) => ({
     title: capitalizeLabel(genericMember ? t`Atendimento por pessoa` : t`Atendimento por ${member}`),
@@ -306,6 +326,21 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como cada unidade se saiu?`,
     definition: capitalizeLabel(t`${contacts}, ${deals}, valor e retorno de cada unidade.`),
   }),
+  tasks_mine: () => ({
+    title: t`Minhas tarefas`,
+    question: t`O que eu tenho para fazer?`,
+    definition: t`Tarefas abertas em que você é responsável: as atrasadas, as de hoje e as próximas. "Para hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado.`,
+  }),
+  tasks_team: () => ({
+    title: t`Tarefas da equipe`,
+    question: t`Como está a carga de tarefas de cada um?`,
+    definition: t`Tarefas abertas de cada pessoa e de cada agente de IA, e as que estão sem responsável. A tarefa com dois responsáveis conta para os dois e uma vez no total. "Hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado. A ordem é alfabética.`,
+  }),
+  tasks_period: () => ({
+    title: t`Tarefas no período`,
+    question: t`A equipe está dando conta das tarefas?`,
+    definition: t`Tarefas criadas e concluídas em cada dia, quantas foram concluídas até o prazo e quanto tempo costumam levar da criação à conclusão. O prazo é o que a tarefa tem hoje. Tarefa excluída não entra na conta.`,
+  }),
   custom_card: () => ({
     title: t`Cartão criado por você`,
     question: t`O que você quer medir?`,
@@ -327,6 +362,7 @@ const GROUPS: Record<CardGroup, (w: Words) => string> = {
   custom: () => t`O que os seus campos mostram?`,
   units: () => t`Como está cada unidade?`,
   person: () => t`Como está esta pessoa?`,
+  tasks: () => t`Como andam as tarefas?`,
 };
 
 /** Pergunta de cada categoria da galeria. */

@@ -22,6 +22,7 @@ const TOOL_LABELS: Record<string, string> = defineCopy(() => ({
   getLeadDetail: t`abrindo lead`,
   searchContacts: t`buscando contatos`,
   getDashboardStats: t`calculando métricas`,
+  getTeamReport: t`consultando os números da equipe`,
   listTeamMembers: t`consultando a equipe`,
   listBoardsAndStages: t`consultando pipelines`,
   listQuickReplies: t`consultando respostas rápidas`,

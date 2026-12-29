@@ -39,6 +39,7 @@ import {
   sendChatAction,
   sendMessageDraft,
 } from "./lib/telegramApi";
+import { TEAM_REPORT_TOOL } from "./lib/teamCopilotTool";
 import { buildSystemPrompt, resolveCopilotRoutes, runCopilotTurn, type CopilotSession } from "./lib/copilotTurn";
 import type { CardKeyboard } from "./lib/telegramNotifications";
 import type { AgentToolSpec } from "./lib/agentTools";
@@ -1312,7 +1313,8 @@ async function assistantSuggestTurnLocked(ctx: ActionCtx, args: AssistantTurnArg
   const compute = async (): Promise<{ suggestion: Suggestion | null; threadId?: Id<"copilotThreads"> }> => {
     const outcome = await runTelegramTurn(ctx, target, event.text, {
       extraSystem: SUGGEST_SYSTEM_TEXT,
-      toolFilter: (spec) => spec.effect === "read",
+      // Turno disparado por evento, não pela pessoa: sem os números da equipe.
+      toolFilter: (spec) => spec.effect === "read" && spec.name !== TEAM_REPORT_TOOL,
       interactive: false,
       quiet: true,
       thread: "assistant",

@@ -16,6 +16,7 @@
  * dado não-confiável (`wrapUntrustedJson`), erro de tool volta ao modelo como
  * dado, teto de 12 tools e 8 min por turno, custo no `agentRuns`.
  */
+import type { LostReasonKey } from "./lostReasons";
 import { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
@@ -36,6 +37,7 @@ import {
   toolSpecByName,
   COPILOT_READ_TOOLS,
   COPILOT_WRITE_TOOLS,
+  withLossReasonKey,
   AgentToolSpec,
 } from "./agentTools";
 import { ENVELOPE_SYSTEM_NOTICE, wrapUntrustedJson } from "./promptEnvelope";
@@ -44,6 +46,7 @@ import { MAX_CUSTOMERS_PER_TURN } from "./copilotReach";
 import { dateTimeLabel, PROPOSAL_LABELS, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
 import { addUsage, finishRunCostFields, newUsageTotals } from "./aiSpend";
 import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./schedCopilotTools";
+import { TEAM_REPORT_TOOL } from "./teamCopilotTool";
 
 export const MAX_TOOL_CALLS_PER_TURN = 12;
 export const WALL_CLOCK_BUDGET_MS = 8 * 60 * 1000; // aborta antes do teto de 10 min da action
@@ -79,6 +82,10 @@ export type CopilotSession = {
   providerConfig: OrgProviderConfig | null;
   /** Agenda v2 (E1): módulo + nível `agenda` do membro; ausente = sem tools de agenda. */
   scheduling?: SchedSessionInfo;
+  /** Números da equipe (`teamReportOffered`); ausente = sem a tool. */
+  teamReport?: boolean;
+  /** Motivos de perda que `moveLead` oferece; ausente = sem a chave (`REPORTS_V2` desligada). */
+  lossReasons?: readonly LostReasonKey[];
 };
 
 export type CopilotTurnKind = "copilot" | "telegram_copilot";
@@ -379,7 +386,9 @@ export async function runCopilotTurn(
   const startedAt = Date.now();
   const systemPrompt = opts.systemPrompt ?? buildSystemPrompt(session, startedAt);
   // Tool de agenda só com o módulo ligado e conforme a permissão `agenda` do membro (o executor reconfere a cada chamada).
-  const allSpecs = [...COPILOT_READ_TOOLS, ...COPILOT_WRITE_TOOLS].filter((s) => schedSpecAllowed(s, session.scheduling));
+  const allSpecs = [...COPILOT_READ_TOOLS, ...withLossReasonKey(COPILOT_WRITE_TOOLS, session.lossReasons)].filter(
+    (s) => schedSpecAllowed(s, session.scheduling) && (s.name !== TEAM_REPORT_TOOL || session.teamReport === true),
+  );
   const specs = opts.toolFilter ? allSpecs.filter(opts.toolFilter) : allSpecs;
   const allowedToolNames = new Set(specs.map((s) => s.name));
   const tools = toChatTools(specs);

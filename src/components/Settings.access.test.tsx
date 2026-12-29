@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getFunctionName } from "convex/server";
@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   released: false as boolean | undefined,
   /** `reports.getAccess` falha (backend sem a função). */
   reportsError: false,
+  /** `enabled` de `reports.getAccess`; `undefined` = carregando. */
+  reportsEnabled: undefined as boolean | undefined,
   listeners: new Set<() => void>(),
 }));
 vi.mock("convex/react", () => ({
@@ -24,7 +26,7 @@ vi.mock("convex/react", () => ({
     return [];
   },
   useQueries: (queries: Record<string, unknown>) =>
-    "access" in queries && state.reportsError ? { access: new Error("Could not find public function") } : {},
+    "access" in queries && state.reportsError ? { access: new Error("Could not find public function") } : "access" in queries && state.reportsEnabled !== undefined ? { access: { enabled: state.reportsEnabled } } : {},
   // Like the real client: the subscribers render the new value before the mutation resolves.
   useMutation: () => async () => {
     state.catalogOn = false;
@@ -109,6 +111,42 @@ describe("Settings com reports.getAccess em erro", () => {
     expect(screen.getByText("Aparência")).toBeInTheDocument();
     expect(screen.queryByText("Palavras do seu negócio")).not.toBeInTheDocument();
     state.reportsError = false;
+  });
+});
+
+describe("Configurações > Unidades e departamentos: os textos seguem o interruptor dos relatórios novos", () => {
+  const OLD = [/KPIs por hotel/, /para quem atende várias unidades num só WhatsApp/];
+  const NEW = [/Quem chegou, o que fechou/, /para quem quer relatórios/];
+  const OLD_NAV = "Módulos opcionais, unidades, departamentos e anúncios";
+  const NEW_NAV = "Módulos opcionais: relatórios, unidades, departamentos e anúncios";
+
+  beforeEach(() => void Object.assign(state, { canView: true, canManage: true, catalogOn: false, released: false, reportsError: false }));
+  afterEach(() => {
+    Object.assign(state, { reportsEnabled: undefined, reportsError: false });
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["ligado", { reportsEnabled: true }, NEW, OLD],
+    ["desligado", { reportsEnabled: false }, OLD, NEW],
+    ["com a consulta em erro", { reportsError: true }, OLD, NEW],
+    ["carregando", {}, OLD, NEW],
+  ])("a seção, com ele %s", async (_name, over, shown, absent) => {
+    Object.assign(state, over);
+    renderAt("/app/configuracoes?secao=central");
+    for (const text of shown) expect(await screen.findByText(text)).toBeInTheDocument();
+    for (const text of absent) expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [true, NEW_NAV, OLD_NAV],
+    [false, OLD_NAV, NEW_NAV],
+  ])("a lista do celular, com ele %s", (reportsEnabled, shown, absent) => {
+    state.reportsEnabled = reportsEnabled;
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    renderAt("/app/configuracoes");
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(absent)).not.toBeInTheDocument();
   });
 });
 

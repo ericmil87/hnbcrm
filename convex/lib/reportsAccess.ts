@@ -2,6 +2,7 @@
  * Relatórios: o interruptor `REPORTS_V2` e o retrato de acesso que tela, REST e Copiloto consultam.
  * A regra de QUEM vê é `teamReportAccess` (`lib/teamCredit.ts`). Ver docs/architecture/dashboard.md.
  */
+import { lostReasonsForSegment, type LostReasonKey } from "./lostReasons";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -30,11 +31,18 @@ export type ReportsAccessInfo = {
   /** Só em `needs_plan`. */
   upgradeTo?: PlanKey;
   memberId: Id<"teamMembers">;
+  /** A conta usava a Central antes da migração: a tela avisa, na primeira abertura, que a conversão é por coorte. */
+  cohortNote?: boolean;
 };
 
 /** Env `REPORTS_V2`, mesmo formato de `METRICS_ROLLUP` (`on`, `orgs:<ids>`, `except:<ids>`). */
 export function reportsV2Enabled(organizationId: string): boolean {
   return parseMetricsRollupFlag(process.env.REPORTS_V2, organizationId);
+}
+
+/** Motivos de perda (os do ramo) que as tools da IA oferecem; `undefined` = env desligada, tools de sempre. Não lê nada. */
+export function lossReasonsOffered(org: Pick<Doc<"organizations">, "_id" | "onboardingMeta">): readonly LostReasonKey[] | undefined {
+  return reportsV2Enabled(org._id) ? lostReasonsForSegment(org.onboardingMeta?.industry) : undefined;
 }
 
 /**
@@ -56,7 +64,14 @@ export async function resolveReportsAccess(
     throw new ConvexError("Membro não encontrado nesta organização");
   }
   const access = teamReportAccess(member);
-  const base = { enabled, access, canSeeTeam: access === "team", memberId: member._id };
+  const base = {
+    enabled,
+    access,
+    canSeeTeam: access === "team",
+    memberId: member._id,
+    // `org` só existe com o interruptor ligado.
+    ...(org?.reportsCohortNoteFrom !== undefined && !isMembershipRevoked(member) ? { cohortNote: true } : {}),
+  };
 
   // `!org` = desligado (ligado sem conta já lançou acima).
   if (!org || isMembershipRevoked(member)) return { ...base, reports: "hidden" };
@@ -74,6 +89,8 @@ export async function resolveReportsAccess(
   if (entitlements.plan && PLANS[entitlements.plan].modules.includes("central")) {
     return { ...base, reports: "hidden" };
   }
+  // Conta fora dos avisos de plano (`quiet`, com ou sem `legacy`) nunca vê oferta.
+  if (org.billing?.quiet === true) return { ...base, reports: "hidden" };
   return { ...base, reports: "needs_plan", upgradeTo: check.upgradeTo };
 }
 

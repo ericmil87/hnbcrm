@@ -23,8 +23,9 @@ export function CollapsibleSection({
     <div className="border-b border-border last:border-b-0">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center justify-between w-full py-3 text-left group"
+        className="flex items-center justify-between w-full min-h-11 py-3 text-left group"
       >
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-text-primary">{title}</span>
@@ -48,7 +49,8 @@ export function CollapsibleSection({
           open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
         )}
       >
-        <div className="overflow-hidden">
+        {/* Fechado, o conteúdo também sai do teclado e do leitor de tela. */}
+        <div className="overflow-hidden" inert={!open}>
           <div className="pb-4">{children}</div>
         </div>
       </div>

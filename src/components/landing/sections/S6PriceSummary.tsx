@@ -30,7 +30,7 @@ const LAST_LINE: Record<PlanDisplay["key"], string> = defineCopy(() => ({
 
 /** Três linhas de cada cartão; números vêm do catálogo. */
 export function compactPlanLines(plan: PlanDisplay): string[] {
-  if (plan.key === "empresa") return [t`Central e painel por unidade`, t`Contrato e nota fiscal`, LAST_LINE.empresa];
+  if (plan.key === "empresa") return [t`Relatórios com resultado por unidade`, t`Contrato e nota fiscal`, LAST_LINE.empresa];
   const numbers = typeof plan.channels === "number" ? plan.channels : 1;
   const pessoas = formatCount(plan.attendances);
   return [

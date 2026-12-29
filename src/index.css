@@ -628,3 +628,37 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Impressão de uma página marcada com `data-print-page` (a ficha da pessoa): some tudo o que não é ela
+ * nem a contém (menu, cabeçalho, avisos), sem que cada peça do app precise saber disso. As outras telas
+ * imprimem como antes. A paleta clara é trocada por `usePrintPalette`. Os botões somem, menos os que são o
+ * título de uma coluna de tabela ordenável.
+ */
+@media print {
+  body:has([data-print-page]) *:not(:has([data-print-page]), [data-print-page], [data-print-page] *),
+  [data-print-page] button:not(th button) {
+    display: none !important;
+  }
+  body:has([data-print-page]),
+  body:has([data-print-page]) *:has([data-print-page]) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: none !important;
+  }
+  [data-print-page] {
+    page: ficha;
+    padding: 1px;
+  }
+  [data-print-page],
+  [data-print-page] * {
+    transition: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+@page ficha {
+  size: A4;
+  margin: 12mm;
+}

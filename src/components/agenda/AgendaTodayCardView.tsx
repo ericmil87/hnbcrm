@@ -26,8 +26,8 @@ const linkClass = cn(
 export interface AgendaTodayCardViewProps {
   /** `null` = o dia ainda carrega. */
   day: TodayModel | null;
-  /** `null` = as pendências ainda carregam. */
-  pending: TodayPendingModel | null;
+  /** `null` = as pendências ainda carregam; `undefined` = a leitura falhou, e a linha some em vez de dizer "sem". */
+  pending: TodayPendingModel | null | undefined;
   /** `agenda:edit`: mostra o atalho "Marcar horário". */
   canBook: boolean;
 }
@@ -44,7 +44,15 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
         <CalendarClock size={18} className="text-brand-500" aria-hidden="true" />
         <h2 className="text-lg font-semibold text-text-primary">{t.title}</h2>
       </div>
+      <AgendaTodayBody day={day} pending={pending} canBook={canBook} />
+    </Card>
+  );
+}
 
+/** O miolo do cartão, sem moldura nem título: também do cartão do Painel em três camadas. */
+export function AgendaTodayBody({ day, pending, canBook }: AgendaTodayCardViewProps) {
+  return (
+    <>
       {day === null ? (
         <div role="status" aria-label={t.loading} className="space-y-2">
           <Skeleton className="h-11 w-full" />
@@ -84,7 +92,7 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
       {day !== null && day.capped && day.rows.length > 0 && <p className="mt-2 text-sm text-text-muted">{t.more}</p>}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border-subtle pt-3">
-        <PendingLine pending={pending} />
+        {pending === undefined ? <span /> : <PendingLine pending={pending} />}
         <div className="flex flex-wrap items-center gap-1">
           {day !== null && day.hidden > 0 && (
             <Link to={AGENDA_DAY_HREF} className={cn(linkClass, "text-brand-600 hover:bg-surface-sunken")}>
@@ -104,7 +112,7 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
           )}
         </div>
       </div>
-    </Card>
+    </>
   );
 }
 

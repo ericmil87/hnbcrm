@@ -141,6 +141,54 @@ async function scopeDocs(
     .take(SCOPE_DOCS);
 }
 
+/** A conta já tem padrão salvo na "Visão geral" de Relatórios? */
+export async function hasReportsOverviewDefault(ctx: QueryCtx, organizationId: Id<"organizations">): Promise<boolean> {
+  return (await scopeDocs(ctx, organizationId, "relatorios", undefined)).some((d) => d.pageKey === undefined);
+}
+
+/**
+ * Só para a migração (`opsReportsMigration`): grava o modelo de um ramo como padrão da conta na "Visão geral" de
+ * Relatórios, quando ainda não há um. Sem pessoa no ato (auditoria `system`); `updatedBy` é um membro da conta porque
+ * o campo é obrigatório. Não confere `REPORTS_V2`: roda antes da estreia.
+ */
+export async function insertReportsOverviewDefault(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; segment: string; updatedBy: Id<"teamMembers">; systemOp: string; now: number }
+): Promise<boolean> {
+  const member = await ctx.db.get(args.updatedBy);
+  if (!member || member.organizationId !== args.organizationId) throw new ConvexError("Membro não encontrado nesta organização");
+  if (await hasReportsOverviewDefault(ctx, args.organizationId)) return false;
+  const items = checkedItems(
+    templateItems({ industry: args.segment, role: "gestor", surface: "relatorios" }),
+    { canSeeTeam: true, reportsModuleOn: true },
+    "relatorios",
+    []
+  );
+  const layoutId = await ctx.db.insert("dashboardLayouts", {
+    organizationId: args.organizationId,
+    surface: "relatorios",
+    scope: "org",
+    schemaVersion: LAYOUT_SCHEMA_VERSION,
+    baseTemplate: args.segment,
+    items,
+    updatedAt: args.now,
+    updatedBy: args.updatedBy,
+  });
+  const metadata = { surface: "relatorios" as const, scope: "org" as const, op: args.systemOp };
+  await ctx.db.insert("auditLogs", {
+    organizationId: args.organizationId,
+    entityType: "dashboardLayout",
+    entityId: layoutId,
+    action: "create",
+    actorType: "system",
+    metadata,
+    description: buildAuditDescription({ action: "create", entityType: "dashboardLayout", metadata }),
+    severity: "low",
+    createdAt: args.now,
+  });
+  return true;
+}
+
 const findPage = (docs: Layout[], pageKey: string | undefined) => docs.find((d) => d.pageKey === pageKey);
 
 /**

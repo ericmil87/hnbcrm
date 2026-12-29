@@ -6,6 +6,7 @@
  * - `replaceMetricsDay`: troca as linhas de um (conta, dia) pelas recontadas na origem
  *   (`opsMetrics:internalBackfillMetrics`). Idempotente.
  * - `readMetricRows`: leitura por faixa de dias (consultas e conferência).
+ * - `readMeasuredSince`: desde que dia a conta tem a coleta das métricas pedidas.
  *
  * Interruptor: env `METRICS_ROLLUP` (`parseMetricsRollupFlag`). Desligada = NENHUMA escrita na
  * tabela, por nenhum caminho (o backfill real também recusa), e nenhuma leitura no incremento.
@@ -13,8 +14,9 @@
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { isMetricKey, type MetricKey } from "./metricsCatalog";
-import { parseMetricsRollupFlag, utcDay, utcHour, DAY_RE } from "./metricsRules";
+import { FAMILY_METRICS, METRICS, METRIC_KEYS, isMetricKey, type MetricKey } from "./metricsCatalog";
+import { localDayHour } from "./metricsRead";
+import { parseMetricsRollupFlag, utcDay, utcDayStart, utcHour, DAY_RE } from "./metricsRules";
 
 const INDEX = "by_organization_and_metric_and_day_and_dim";
 /** `dim` é montada pelo servidor (ids, canais, faixas); o teto só protege contra uso errado. */
@@ -132,4 +134,40 @@ export async function readMetricRows(
       q.eq("organizationId", args.organizationId).eq("metric", args.metric).gte("day", args.fromDay).lte("day", args.toDay)
     )
     .take(args.limit);
+}
+
+/** Sem recontagem na origem (`stage_moves`, `stage_days`): linha delas prova que a coleta ao vivo já corria. */
+const LIVE_ONLY_METRICS: readonly MetricKey[] = METRIC_KEYS.filter((key) => METRICS[key].family === null);
+
+/**
+ * Dia LOCAL desde o qual TODAS as `metrics` são medidas na conta (pode ser um dia parcial); `null` = coleta desligada
+ * (o mesmo critério de `metricsRollupEnabled`) ou ainda sem linha. A origem é a FAMÍLIA, que o backfill refaz junta, e não
+ * a métrica: a conta em que a IA só pediu ajuda no segundo mês já era medida no primeiro, com zero. Pelo mesmo motivo vale
+ * a primeira linha das métricas só ao vivo. Uma linha por métrica, no máximo o catálogo inteiro (17).
+ */
+export async function readMeasuredSince(
+  ctx: { db: QueryCtx["db"] },
+  args: { organizationId: Id<"organizations">; metrics: readonly MetricKey[]; timeZone: string }
+): Promise<string | null> {
+  if (!metricsRollupEnabled(args.organizationId)) return null;
+  const sources = [...new Set(args.metrics.map((key) => METRICS[key].family))].map((family) => [
+    ...LIVE_ONLY_METRICS,
+    ...(family === null ? [] : FAMILY_METRICS[family]),
+  ]);
+  const firsts = new Map<MetricKey, number>();
+  await Promise.all(
+    [...new Set(sources.flat())].map(async (metric) => {
+      const row = await ctx.db
+        .query("metricsDaily")
+        .withIndex(INDEX, (q) => q.eq("organizationId", args.organizationId).eq("metric", metric))
+        .first();
+      const start = row && utcDayStart(row.day);
+      if (!row || start === null) return;
+      const hour = Math.max(0, row.hours.findIndex((n) => n !== 0));
+      firsts.set(metric, start + hour * 3_600_000);
+    })
+  );
+  const since = sources.map((source) => Math.min(...source.map((metric) => firsts.get(metric) ?? Infinity)));
+  const at = Math.max(...since);
+  return Number.isFinite(at) ? localDayHour(at, args.timeZone).day : null;
 }
