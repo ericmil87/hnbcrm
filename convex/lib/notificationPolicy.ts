@@ -57,6 +57,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   // Só sino/Telegram: não existe template de e-mail para este evento.
   ai_followup_needs_human: "aiFollowupNeedsHuman",
   conversation_transferred: "conversationTransferred",
+  // A conversa saiu do nome da pessoa e voltou para a IA: mesma preferência da transferência (sem coluna nova).
+  conversation_returned_to_ai: "conversationTransferred",
   channel_session_lost: "channelSessionLost",
   // Um flag só para aviso e teto de gasto (também é o eventType do e-mail).
   ai_spend_warning: "aiSpendAlert",
@@ -128,6 +130,7 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   "handoff_requested",
   "new_message",
   "conversation_transferred",
+  "conversation_returned_to_ai",
   "task_comment_mention",
   "group_mention",
   "ai_draft_pending",

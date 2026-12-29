@@ -12,6 +12,8 @@
  *   reconhece o prefixo `cf_`, então o CSV exportado volta a entrar no CRM).
  * - `columns` do job filtra o conjunto mantendo a ordem canônica.
  */
+import { lostReasonLine } from "./lostReasonText";
+import type { UiLocale } from "./uiLocale";
 
 export type ExportEntity = "contacts" | "leads" | "tasks";
 
@@ -34,6 +36,8 @@ export interface ExportLookups {
   projects?: Map<string, any>;
   columns?: Map<string, any>;
   labels?: Map<string, any>;
+  /** Idioma de quem pediu o arquivo (textos que o servidor escreve). Ausente = pt-BR. */
+  locale?: UiLocale;
 }
 
 export const CUSTOM_COLUMN_PREFIX = "cf_";
@@ -185,6 +189,8 @@ export function buildExportColumns(
   const all = [
     ...BASE_COLUMNS[entity],
     ...fieldDefsForEntity(fieldDefs, entity).map((def) => `${CUSTOM_COLUMN_PREFIX}${def.key}`),
+    // Depois dos `cf_`: coluna nova não desloca as que já existiam.
+    ...(entity === "leads" ? ["lossReasonKey"] : []),
   ];
   if (!requested || requested.length === 0) return all;
   const wanted = new Set(requested);
@@ -272,7 +278,8 @@ function buildLeadRow(doc: any, lookups: ExportLookups): Record<string, unknown>
     conversationStatus: doc.conversationStatus ?? "",
     qualificationScore: doc.qualification?.score ?? "",
     closedType: doc.closedType ?? "",
-    closedReason: doc.closedReason ?? "",
+    closedReason: lostReasonLine(doc.lossReasonKey, doc.closedReason, lookups.locale),
+    lossReasonKey: doc.lossReasonKey ?? "",
     closedAt: toIsoDate(doc.closedAt),
     archivedAt: toIsoDate(doc.archivedAt),
     lastActivityAt: toIsoDate(doc.lastActivityAt),

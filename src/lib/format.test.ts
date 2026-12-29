@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatMoneyShort,
   formatCount,
   formatDate,
   formatDayLabel,
@@ -140,6 +141,20 @@ describe("formatMoney", () => {
   it("moeda inválida cai em BRL", () => {
     expect(norm(formatMoney(5, "xx"))).toBe("R$ 5,00");
     expect(norm(formatMoney(5, ""))).toBe("R$ 5,00");
+  });
+});
+
+describe("formatMoneyShort", () => {
+  // O Intl separa com espaço não separável.
+  const text = (v: number | null) => formatMoneyShort(v).replace(/\u00a0/g, " ");
+
+  it("escreve mil e milhão por extenso curto, nunca \"mi\"", () => {
+    expect(text(850)).toBe("R$ 850");
+    expect(text(18_400)).toBe("R$ 18,4 mil");
+    expect(text(1_000_000)).toBe("R$ 1 milhão");
+    expect(text(4_620_000)).toBe("R$ 4,6 milhões");
+    expect(text(-18_400)).toBe("-R$ 18,4 mil");
+    expect(text(null)).toBe("—");
   });
 });
 

@@ -144,7 +144,7 @@ const MODULE_NAMES: Record<GatedModule, string> = {
   departments: "Setores e filas",
   translation: "Tradução automática",
   api: "API e webhooks",
-  central: "Painel da Central",
+  central: "Relatórios",
   units: "Unidades",
   attribution: "Atribuição de mídia",
   scheduling: "Agendamento",

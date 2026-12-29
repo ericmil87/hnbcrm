@@ -144,6 +144,38 @@ async function runJob(t: TestConvex<typeof schema>, jobId: Id<"exportJobs">) {
 
 // ===== CSV por entidade =====
 
+describe("export de leads com motivo de perda", () => {
+  test("motivo no idioma de quem pediu, chave na última coluna", async () => {
+    const s = await seedOrg(t);
+    const { jose } = await seedContacts(t, s.organizationId);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.patch(s.admin.memberId, { uiLocale: "es" });
+      const boardId = await ctx.db.insert("boards", {
+        organizationId: s.organizationId, name: "Vendas", color: "#000", isDefault: true, order: 0,
+        createdAt: now, updatedAt: now,
+      });
+      const stageId = await ctx.db.insert("stages", {
+        organizationId: s.organizationId, boardId, name: "Perdido", color: "#000", order: 0,
+        isClosedWon: false, isClosedLost: true, createdAt: now, updatedAt: now,
+      });
+      await ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Lead", contactId: jose, boardId, stageId, value: 0,
+        currency: "BRL", priority: "medium", temperature: "warm", tags: [], customFields: {},
+        conversationStatus: "active", closedType: "lost", closedAt: now, lossReasonKey: "price",
+        lastActivityAt: now, createdAt: now, updatedAt: now,
+      });
+    });
+    const jobId = await asAdmin(t, s.admin.userId).mutation(api.exports.createExportJob, {
+      organizationId: s.organizationId, format: "csv", scope: "entity", entity: "leads",
+    });
+    const { content } = await runJob(t, jobId);
+    const parsed = parseCsv(content!);
+    expect(parsed.headers.at(-1)).toBe("lossReasonKey");
+    expect(parsed.rows[0]).toMatchObject({ closedReason: "Precio", lossReasonKey: "price" });
+  });
+});
+
 describe("export CSV por entidade", () => {
   test("exporta contatos ponta a ponta com BOM, acentos e custom fields", async () => {
     const s = await seedOrg(t);

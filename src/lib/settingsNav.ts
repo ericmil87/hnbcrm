@@ -13,13 +13,16 @@ export interface SettingsCtx {
   hasPrivateContacts?: boolean;
   /** Catálogo liberado pela plataforma (decide o painel com o módulo desligado). */
   catalogReleased?: boolean;
+  /** Relatórios novos ligados na conta (`reports.getAccess`). */
+  reportsEnabled?: boolean;
 }
 
 /** Parte de um painel que a navegação usa (o registro completo acrescenta ícone e componente). */
-export type SettingsPanelMeta = Pick<SettingsPanelDef, "id" | "group" | "permission" | "visible">;
+export type SettingsPanelMeta = Pick<SettingsPanelDef, "id" | "group" | "permission" | "visible" | "feature">;
 
 /** Painel visível para este usuário/org: permissão mínima e regra própria. */
 export function isSettingsPanelVisible(panel: SettingsPanelMeta, ctx: SettingsCtx): boolean {
+  if (panel.feature && !panel.feature(ctx)) return false;
   if (panel.permission && !ctx.can(panel.permission.category, panel.permission.level)) return false;
   return panel.visible ? panel.visible(ctx) : true;
 }
@@ -29,6 +32,14 @@ export function visibleSettingsPanels<P extends SettingsPanelMeta = SettingsPane
   panels: ReadonlyArray<P> = SETTINGS_PANELS as unknown as ReadonlyArray<P>
 ): P[] {
   return panels.filter((p) => isSettingsPanelVisible(p, ctx));
+}
+
+/** Painéis que existem para esta conta (interruptor desligado = painel inexistente); base de `resolveSettingsPanelState`. */
+export function knownSettingsPanels<P extends SettingsPanelMeta = SettingsPanelDef>(
+  ctx: SettingsCtx,
+  panels: ReadonlyArray<P> = SETTINGS_PANELS as unknown as ReadonlyArray<P>
+): P[] {
+  return panels.filter((p) => !p.feature || p.feature(ctx));
 }
 
 export interface ResolvedSettingsPanel<P> {

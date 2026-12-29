@@ -53,6 +53,7 @@ import { modulesOf } from "./orgModules";
 import { setOrgModulesCore } from "./orgModulesOps";
 import { applyFunnelTemplateCore, type FunnelStage } from "./onboardingFunnel";
 import { segmentTemplate } from "./onboardingTemplates";
+import { HOSPITALITY_SEGMENT } from "./orgLabels";
 import {
   assertValidDraft,
   draftHash,
@@ -362,7 +363,12 @@ export async function applyOnboardingDraftCore(
         ...(draft.business.description
           ? { steps: { ...(org.onboardingMeta?.steps ?? {}), business: { status: "done" as const, at: now } } }
           : {}),
-        industry: draft.business.segment,
+        // O rascunho não tem `hotelaria` (lista fechada em `onboardingDraft.ts`) e chega como `outro`:
+        // isso não apaga o ramo gravado, de onde sai o vocabulário da conta. Outro ramo escolhido vale.
+        industry:
+          draft.business.segment === "outro" && org.onboardingMeta?.industry === HOSPITALITY_SEGMENT
+            ? HOSPITALITY_SEGMENT
+            : draft.business.segment,
         business: {
           ...(org.onboardingMeta?.business ?? {}),
           displayName: draft.business.name,

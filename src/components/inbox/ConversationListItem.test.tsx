@@ -324,6 +324,15 @@ describe("ConversationListItem: indicador da IA", () => {
     );
     expect(screen.getByRole("img", { name: "IA desligada" })).toBeInTheDocument();
   });
+
+  it("volta agendada muda só o rótulo do ícone, até o horário passar", () => {
+    const paused = { aiMode: "off", aiAttending: false, aiPausedUntil: Number.MAX_SAFE_INTEGER };
+    renderItem({ ...paused, aiAutoReturnAt: NOW2 + 3600_000 }, { variant: "compact", now: NOW2, showAi: true });
+    const icon = screen.getByRole("img", { name: /^IA pausada\. Volta para a IA .* se ninguém responder$/ });
+    expect(icon).toHaveAttribute("title", icon.getAttribute("aria-label")!);
+    renderItem({ ...paused, aiAutoReturnAt: NOW2 }, { variant: "compact", now: NOW2, showAi: true });
+    expect(screen.getByRole("img", { name: "IA desligada" })).toBeInTheDocument();
+  });
 });
 
 describe("ConversationListItem default (desktop): mesma linha do celular, sem perder função", () => {

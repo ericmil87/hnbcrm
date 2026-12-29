@@ -16,10 +16,11 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { acceptHandoffCore, rejectHandoffWithInstructionCore } from "../handoffs";
+import { armAssumeIdle } from "./assumeIdle";
 import { acceptAiDraftCore, discardAiDraftCore, requestAiDraftCore, returnToAiCore } from "../attendant";
 import { assumeConversationCore, internalSendMessageCore } from "../conversations";
 import { applyTaskCompletion, reopenTaskCore, snoozeTaskCore } from "./taskOps";
-import { requireAccountWithEmail } from "./auth";
+import { isMembershipRevoked, requireAccountWithEmail } from "./auth";
 import { canStartReconnect } from "./channelReconnectCore";
 import { safeTimezone } from "./promptDateTime";
 import { discardDraftFile, discardPromptDraft, type DraftAttachment, type PendingPrompt } from "./telegramDrafts";
@@ -33,6 +34,7 @@ import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./telegramM
 import { COPY } from "./telegramCore";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPendingActions";
 import { moveLeadToStageCore } from "./leadStageMove";
+import { assignLeadCore } from "./leadAssign";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
 import { ownsChannel, type MemberScope } from "./memberScope";
@@ -1483,6 +1485,9 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
     }
     const handoffId = typeof before.handoffId === "string" ? ctx.db.normalizeId("handoffs", before.handoffId) : null;
     const handoff = handoffId ? await ctx.db.get(handoffId) : null;
+    // Instante do passo: gravado em `after.at`; passo antigo, sem ele, usa o do repasse (lido ANTES de reabri-lo).
+    const after = (step.after ?? {}) as Record<string, unknown>;
+    const since = typeof after.at === "number" ? after.at : handoff?.resolvedAt;
     if (handoff && handoff.organizationId === actor.org._id && handoff.status !== "pending") {
       await ctx.db.patch(handoff._id, {
         status: "pending",
@@ -1495,11 +1500,39 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
     const leadId = typeof before.leadId === "string" ? ctx.db.normalizeId("leads", before.leadId) : null;
     const lead = leadId ? await ctx.db.get(leadId) : null;
     if (lead && lead.organizationId === actor.org._id) {
-      await ctx.db.patch(lead._id, {
-        assignedTo: (typeof before.leadAssignedTo === "string" ? before.leadAssignedTo : undefined) as Id<"teamMembers"> | undefined,
-        handoffState: (before.leadHandoffState ?? undefined) as Doc<"leads">["handoffState"],
-        updatedAt: now,
+      // Quem era o responsável pode ter saído da equipe desde então: não recebe atribuição nova, o lead volta sem dono.
+      const previousId = typeof before.leadAssignedTo === "string" ? ctx.db.normalizeId("teamMembers", before.leadAssignedTo) : null;
+      const previous = previousId ? await ctx.db.get(previousId) : null;
+      const toMemberId =
+        previous && (previous._id === lead.assignedTo || !isMembershipRevoked(previous)) ? previous._id : undefined;
+      await assignLeadCore(ctx, {
+        lead,
+        toMemberId,
+        actor: actor.member,
+        via: "undo",
+        notify: "none",
+        extraPatch: {
+          handoffState: (before.leadHandoffState ?? undefined) as Doc<"leads">["handoffState"],
+          lastActivityAt: lead.lastActivityAt, // desfazer não é atividade nova do lead
+        },
+        audit: { metadata: { via: "telegram_auto", undo: true } },
+        activity: { metadata: { via: "telegram_auto", undo: true } },
+        now,
       });
+      // A troca de dono tirou do sino dele os avisos desta conversa: voltam, só os resolvidos a partir do passo desfeito.
+      if (conversation && conversation.organizationId === actor.org._id && toMemberId && since !== undefined) {
+        await reopenEntityNotifications(ctx, {
+          organizationId: actor.org._id,
+          target: { conversationId: conversation._id },
+          reasons: ["lead_reassigned"],
+          where: (n) => n.memberId === toMemberId && typeof n.data?.resolvedAt === "number" && n.data.resolvedAt >= since,
+        });
+      }
+    }
+    // Pessoa retomou a pausa: a volta à IA recomeça a contar (`lib/assumeIdle`). Depois do lead e do repasse, que o
+    // plano lê; pausa não restaurada sai sem escrever.
+    if (conversation && conversation.organizationId === actor.org._id) {
+      await armAssumeIdle(ctx, conversation._id, { takeoverBy: actor.member._id });
     }
   };
 

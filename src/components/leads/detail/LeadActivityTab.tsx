@@ -7,6 +7,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { lostReasonDisplay } from "@/lib/lostReasonLabels";
+import { isLostReasonKey } from "../../../../convex/lib/lostReasons";
 
 /* ------------------------------------------------------------------ */
 /*  Activity Tab                                                       */
@@ -89,6 +92,12 @@ export function LeadActivityTab({ leadId }: { leadId: Id<"leads"> }) {
                   <p className="text-sm text-text-secondary mt-0.5">
                     {activity.content || activity.type.replace(/_/g, " ")}
                   </p>
+                  {isLostReasonKey(activity.metadata?.lossReasonKey) && (
+                    <p className="text-sm text-text-muted mt-0.5">
+                      <Trans>Motivo da perda:</Trans>{" "}
+                      {lostReasonDisplay(activity.metadata?.lossReasonKey, activity.metadata?.closedReason)}
+                    </p>
+                  )}
                 </div>
               </div>
             );

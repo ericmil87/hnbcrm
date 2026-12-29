@@ -50,7 +50,8 @@ import {
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
 import { isHumanHoldOn, noteHumanReply } from "./lib/humanHold";
-import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
+import { armAssumeIdle, assumeIdleOf } from "./lib/assumeIdle";
+import { metricsInboundPatch, metricsOutboundPatch, outboundAuthor } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
@@ -128,6 +129,7 @@ import {
 } from "./lib/inboxLimits";
 import { unreadFields, inboxUnreadTimeIndexEnabled } from "./lib/unreadFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assignLeadCore, firstReplyPatch } from "./lib/leadAssign";
 import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -147,7 +149,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
-import { aiPauseFields, listAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, listAiMode, type AiModeOrg } from "./lib/conversationAiMode";
 import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
 import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
@@ -840,6 +842,7 @@ export const getConversations = query({
         aiMode,
         aiAttending: aiMode === null ? null : aiMode !== "off",
         ...holdAuthorName(conversation, holdAuthorId ? holdAuthorMap.get(holdAuthorId) : null),
+        ...autoReturnView(aiCtx.org, conversation),
         ...extrasMap.get(conversation._id)!,
       };
     }).filter(Boolean);
@@ -946,6 +949,15 @@ export const getInboxUnreadCount = query({
   },
 });
 
+/** "Volta para a IA às HH:MM" (`lib/assumeIdle`): opção desligada esconde o instante que ficou gravado. */
+function autoReturnView(
+  org: AiModeOrg,
+  conversation: Doc<"conversations">
+): { aiAutoReturnAt: number | undefined } {
+  const on = assumeIdleOf(org as Doc<"organizations"> | null) !== null;
+  return { aiAutoReturnAt: on ? conversation.aiAutoReturnAt : undefined };
+}
+
 /** Nome de quem respondeu, só se o membro é da mesma org da conversa. */
 function holdAuthorName(
   conversation: Doc<"conversations">,
@@ -1005,6 +1017,7 @@ export const getConversationById = query({
       aiAttending: aiMode === null ? null : aiMode !== "off",
       // Nome de quem respondeu, para o selo da espera (`lib/humanHold`); só existe quando a resposta veio do app.
       ...(await humanHoldAuthor(ctx, conversation)),
+      ...autoReturnView(aiCtx.org, conversation),
       ...extrasMap.get(conversation._id)!,
     };
   },
@@ -1945,8 +1958,10 @@ export const sendMessage = mutation({
       ...(args.isInternal
         ? {}
         : firstResponsePatch(conversation, userMember.type === "ai" ? "ai" : "human", now)),
+      // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+      ...(args.isInternal ? {} : { aiAutoReturnAt: undefined }),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(userMember) })),
     });
 
     // Update lead activity
@@ -1958,6 +1973,7 @@ export const sendMessage = mutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact): nota interna não é contato.
         ...(args.isInternal ? {} : leadContactPatch(lead, { by: isAgentActor({ member: userMember }) ? "ai" : "human", at: now })),
+        ...(await firstReplyPatch(ctx, { lead, at: now, isInternal: args.isInternal, author: outboundAuthor(userMember) })),
       });
     }
 
@@ -2792,8 +2808,10 @@ export async function internalSendMessageCore(
     ...(args.isInternal
       ? {}
       : firstResponsePatch(conversation, teamMember.type === "ai" ? "ai" : "human", now)),
+    // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+    ...(args.isInternal ? {} : { aiAutoReturnAt: undefined }),
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-    ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(teamMember, args) })),
   });
 
   // Update lead activity
@@ -2807,6 +2825,7 @@ export async function internalSendMessageCore(
       // Carimbo de contato (lib/leadContact): nota interna não é contato, nem a entrada de sistema
       // (`systemIngest`: o texto do formulário do próprio lead gravado como saída no webchat legado do `/inbound/lead`).
       ...(args.isInternal || args.systemIngest ? {} : leadContactPatch(lead, { by: contactBy, at: now })),
+      ...(await firstReplyPatch(ctx, { lead, at: now, isInternal: args.isInternal, author: outboundAuthor(teamMember, args) })),
     });
   }
 
@@ -3332,6 +3351,7 @@ export const internalReceiveDeviceMessage = internalMutation({
 
     // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
     const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
+    const deviceAuthor = { via: "device" as const, channelConfigId: args.channelConfigId ?? conversation.channelConfigId };
     // leadContact: device (classifyMessageContact: digitado = human, autoReply/viaApp = automated)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
@@ -3365,9 +3385,10 @@ export const internalReceiveDeviceMessage = internalMutation({
       updatedAt: now,
       // Humano respondendo pelo app do celular também é primeira resposta.
       ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
+      ...(autoReply.autoReply || args.metadata?.importedFromHistory === true ? {} : { aiAutoReturnAt: undefined }),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata, author: deviceAuthor })),
     });
 
     // Carimbo de contato (lib/leadContact) pela MESMA regra do backfill: digitado no celular = humano; saudação/
@@ -3379,6 +3400,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       updatedAt: now,
       conversationStatus: "active",
       ...(deviceContact.by ? leadContactPatch(lead, { by: deviceContact.by, at: sentAt }) : {}),
+      ...(await firstReplyPatch(ctx, { lead, at: sentAt, metadata: deviceMetadata, author: deviceAuthor })),
     });
 
     await ctx.db.insert("activities", {
@@ -3861,7 +3883,7 @@ export const internalReceiveGroupDeviceMessage = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: args.metadata })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: args.metadata, author: null })),
     });
     // Mesma granularidade de 1 min do ingest inbound (perf Convex I/O, fase 3):
     // "ativo há X" não precisa de mais, e cada patch reexecuta quem leu a sala.
@@ -4141,7 +4163,7 @@ export const internalSendTemplate = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, author: outboundAuthor(teamMember, args) })),
     });
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);
@@ -4152,6 +4174,7 @@ export const internalSendTemplate = internalMutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact): agente = IA, pessoa = humano.
         ...leadContactPatch(lead, { by: agentActorOf(teamMember, args.apiKeyActsAs) ? "ai" : "human", at: now }),
+        ...(await firstReplyPatch(ctx, { lead, at: now, author: outboundAuthor(teamMember, args) })),
       });
     }
 
@@ -4710,6 +4733,10 @@ export async function setAiPausedCore(
     ...(stampResume ? { aiResumedAt: now } : {}),
     updatedAt: now,
   });
+  // Pessoa pausou: se o cliente está sem resposta, começa a contar a volta à IA (`lib/assumeIdle`).
+  if (params.paused && params.agent !== true && member.type === "human") {
+    await armAssumeIdle(ctx, conversation._id, { takeoverBy: member._id });
+  }
 
   if (conversation.leadId) {
     await ctx.db.insert("activities", {
@@ -4764,27 +4791,16 @@ export async function assumeConversationCore(
   );
 
   const lead = await getLeadRef(ctx.db, conversation.leadId);
-  if (lead && lead.assignedTo !== member._id) {
-    await ctx.db.patch(lead._id, {
-      assignedTo: member._id,
-      lastActivityAt: now,
-      updatedAt: now,
-    });
-    await ctx.db.insert("auditLogs", {
-      organizationId: conversation.organizationId,
-      entityType: "lead",
-      entityId: lead._id,
-      action: "assign",
-      actorId: member._id,
-      actorType: "human",
-      changes: {
-        before: { assignedTo: lead.assignedTo },
-        after: { assignedTo: member._id },
-      },
-      metadata: { title: lead.title, assumedConversation: true },
-      description: `Assumiu a conversa e o lead '${lead.title}'`,
-      severity: "medium",
-      createdAt: now,
+  if (lead) {
+    await assignLeadCore(ctx, {
+      lead,
+      toMemberId: member._id,
+      actor: member,
+      via: "assume",
+      notify: "none",
+      audit: { description: `Assumiu a conversa e o lead '${lead.title}'`, metadata: { assumedConversation: true } },
+      activity: "caller", // logo abaixo: "assumiu a conversa" sai mesmo quando o lead já era dele
+      now,
     });
   }
 
@@ -4800,6 +4816,9 @@ export async function assumeConversationCore(
       createdAt: now,
     });
   }
+
+  // Cliente já esperando ao assumir: a contagem da volta à IA começa agora (`lib/assumeIdle`).
+  if (member.type === "human") await armAssumeIdle(ctx, args.conversationId, { takeoverBy: member._id });
 }
 
 // Send a typing indicator ("composing") / stopped ("paused") to the contact.

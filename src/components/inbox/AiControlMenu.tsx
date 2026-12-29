@@ -20,6 +20,7 @@ import {
   type ContactRelation,
 } from "@/lib/contactRelationUi";
 import { holdSentence, holdTriggerLabel, type HumanHold } from "@/lib/humanHoldUi";
+import { autoReturnSentence } from "@/lib/assumeIdleUi";
 import { cn } from "@/lib/utils";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -44,6 +45,8 @@ interface AiControlMenuProps {
   hold?: HumanHold | null;
   resuming?: boolean;
   onResumeNow?: () => void;
+  /** Scheduled return to the AI (`autoReturnAtOf`); absent = nothing is said. */
+  autoReturnAt?: number | null;
 }
 
 const rowClass =
@@ -68,6 +71,7 @@ export function AiControlMenu({
   hold,
   resuming,
   onResumeNow,
+  autoReturnAt,
 }: AiControlMenuProps) {
   const now = Date.now();
   const paused = aiPausedUntil !== undefined && aiPausedUntil > now;
@@ -160,6 +164,9 @@ export function AiControlMenu({
             <Sparkles size={16} aria-hidden className={quiet ? "text-text-muted" : "text-ai-400"} />
             <span className="min-w-0">{hold ? holdSentence(hold) : aiStateLine(state)}</span>
           </div>
+          {!hold && autoReturnAt && (
+            <p className="px-4 pb-2 text-xs text-text-secondary">{autoReturnSentence(autoReturnAt, now)}</p>
+          )}
           {hold?.canResume && canReply && onResumeNow && (
             <div className="px-4 pb-2">
               <Button

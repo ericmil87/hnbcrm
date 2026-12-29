@@ -9,11 +9,12 @@ import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { getLeadRef } from "./lib/leadRef";
 import { leadContactPatch } from "./lib/leadContact";
+import { firstReplyPatch } from "./lib/leadAssign";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { firstResponsePatch } from "./lib/conversationTiming";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { metricsOutboundPatch } from "./lib/metricsHooks";
+import { metricsOutboundPatch, outboundAuthor } from "./lib/metricsHooks";
 import { outboundTranslationInsertFields } from "./lib/translationOps";
 import { withMessageSearch } from "./lib/messageSearch";
 import { assertOutboundAllowed, outboundBlockedFor } from "./lib/readOnly";
@@ -312,9 +313,11 @@ export const deliver = internalMutation({
       lastMessageAt: now,
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
+      // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+      aiAutoReturnAt: undefined,
       ...firstResponsePatch(conversation, actorType, now),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, author: outboundAuthor(member) })),
     });
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);
@@ -325,6 +328,7 @@ export const deliver = internalMutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact) pelo AUTOR do agendamento: membro IA = IA, pessoa = humano.
         ...leadContactPatch(lead, { by: actorType, at: now }),
+        ...(await firstReplyPatch(ctx, { lead, at: now, author: outboundAuthor(member) })),
       });
     }
 

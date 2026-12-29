@@ -144,6 +144,9 @@ describe("internalHardResetByPhone — hard delete", () => {
         organizationId: s.organizationId, leadId: s.leadId, fromMemberId: agentId,
         reason: "x", suggestedActions: [], status: "pending", createdAt: now,
       });
+      await ctx.db.insert("leadAssignments", {
+        organizationId: s.organizationId, leadId: s.leadId, memberId: agentId, assignedAt: now, via: "app",
+      });
       await ctx.db.insert("tasks", {
         organizationId: s.organizationId, title: "t", type: "task",
         status: "pending", priority: "medium", leadId: s.leadId,
@@ -164,6 +167,7 @@ describe("internalHardResetByPhone — hard delete", () => {
     expect(after).toMatchObject({
       contacts: 0, leads: 0, conversations: 0, messages: 0, activities: 0,
     });
+    expect(await t.run((ctx) => ctx.db.query("leadAssignments").collect())).toEqual([]);
   });
 
   test("número sem dados: no-op com contadores zerados", async () => {

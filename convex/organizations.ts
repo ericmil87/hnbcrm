@@ -11,6 +11,7 @@ import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
 import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { bumpPlatformStat } from "./lib/platformStats";
+import { cleanLabelText, LABEL_KEYS, LABEL_MAX_LENGTH, orgLabelsValidator, type OrgLabels } from "./lib/orgLabels";
 
 // Get user's organizations
 export const getUserOrganizations = query({
@@ -345,6 +346,69 @@ export const setNotificationDefaults = mutation({
       updatedAt: now,
     });
     const changes = { before: { notificationDefaults: before }, after: { notificationDefaults: after } };
+    await ctx.db.insert("auditLogs", {
+      organizationId: args.organizationId,
+      entityType: "organization",
+      entityId: args.organizationId,
+      action: "update",
+      actorId: actor._id,
+      actorType: "human",
+      changes,
+      description: buildAuditDescription({ action: "update", entityType: "organization", changes }),
+      severity: "medium",
+      createdAt: now,
+    });
+    return null;
+  },
+});
+
+// Vocabulário da conta (`lib/orgLabels.ts`). Só as chaves enviadas mudam; singular e plural
+// vazios removem o rótulo (volta ao padrão do ramo).
+export const setOrgLabels = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    labels: orgLabelsValidator,
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const actor = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+
+    const before: OrgLabels = org.settings.labels ?? {};
+    const after: OrgLabels = { ...before };
+    for (const key of LABEL_KEYS) {
+      const input = args.labels[key];
+      if (input === undefined) continue;
+      const one = cleanLabelText(input.one);
+      const many = cleanLabelText(input.many);
+      if (!one && !many) {
+        delete after[key];
+        continue;
+      }
+      if (!one || !many) throw new ConvexError("Preencha a palavra no singular e no plural");
+      if (one.length > LABEL_MAX_LENGTH || many.length > LABEL_MAX_LENGTH) {
+        throw new ConvexError(`Cada palavra pode ter até ${LABEL_MAX_LENGTH} caracteres`);
+      }
+      after[key] = { one, many, gender: input.gender };
+    }
+
+    const unchanged = LABEL_KEYS.every(
+      (key) =>
+        before[key]?.one === after[key]?.one &&
+        before[key]?.many === after[key]?.many &&
+        before[key]?.gender === after[key]?.gender
+    );
+    if (unchanged) return null;
+
+    const { labels: _labels, ...settings } = org.settings;
+    void _labels;
+    const now = Date.now();
+    await ctx.db.patch(args.organizationId, {
+      settings: Object.keys(after).length > 0 ? { ...settings, labels: after } : settings,
+      updatedAt: now,
+    });
+    const changes = { before: { labels: before }, after: { labels: after } };
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
       entityType: "organization",

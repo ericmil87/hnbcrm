@@ -202,6 +202,12 @@ async function hardResetByPhone(
         deleted.tasks++;
       }
 
+      const assignments = await ctx.db
+        .query("leadAssignments")
+        .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+        .collect();
+      for (const row of assignments) await ctx.db.delete(row._id);
+
       await ctx.db.delete(lead._id);
       deleted.leads++;
     }
