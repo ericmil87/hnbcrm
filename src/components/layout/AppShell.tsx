@@ -186,7 +186,7 @@ export function AppShell({ onSignOut, organizationId, orgName, onOpenOrgSwitcher
       {copilotEnabled && (
         <>
           {/* Conversa aberta: o FAB cobria o enviar/microfone; o Copiloto fica no ⋮ do cabeçalho. */}
-          {fabPref && <CopilotFab onOpen={openCopilot} hidden={copilotOpen || chatModeActive} />}
+          {fabPref && <CopilotFab organizationId={organizationId} onOpen={openCopilot} hidden={copilotOpen || chatModeActive} />}
           <LazyCopilotPanel
             organizationId={organizationId}
             open={copilotOpen}
