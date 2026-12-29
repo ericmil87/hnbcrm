@@ -39,6 +39,7 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
+import { lostReasonLine } from "./lib/lostReasonText";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
   listCampaignsHandler,
@@ -59,10 +60,8 @@ import {
   runGroupReadTool,
   runGroupWriteTool,
 } from "./lib/groupCopilotTools";
-import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { notifyLeadAssigned } from "./lib/notify";
-import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
+import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
 import { resolvePeriodBound, toolTime, type ToolTime } from "./lib/copilotDates";
 import { safeTimezone } from "./lib/promptDateTime";
 import {
@@ -839,7 +838,7 @@ async function getLeadDetailTool(
     lead: {
       ...leadRow(lead, { stage, board, assignee, contact, source, clock }),
       qualification: lead.qualification ?? null,
-      closedReason: lead.closedReason ?? null,
+      closedReason: lostReasonLine(lead.lossReasonKey, lead.closedReason) || null,
       stageEnteredAt: clock.at(lead.stageEnteredAt),
       contact: contact
         ? {
@@ -1581,6 +1580,7 @@ async function runWriteTool(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId, at: now });
+      await recordInitialAssignment(ctx, { organizationId, leadId, assignedTo: scopedOwner.assignedTo, actorMemberId: member._id, via: "create", stage, now });
       await audit({
         entityType: "lead",
         entityId: leadId,
@@ -1711,51 +1711,16 @@ async function runWriteTool(
         return { status: "ja_atribuido", leadId: lead._id, memberName: target.name };
       }
 
-      await ctx.db.patch(lead._id, { assignedTo: target._id, lastActivityAt: now, updatedAt: now });
-      // B2 (review): o dono anterior não fica com avisos das conversas do lead.
-      await resolveLeadReassignedNotifications(ctx, {
+      await assignLeadCore(ctx, {
         lead,
-        previousOwnerId: lead.assignedTo,
-        nextOwnerId: target._id,
-        resolvedByMemberId: member._id,
+        toMemberId: target._id,
+        actor: member,
+        via: "copilot",
+        notify: "copilot",
+        audit: { description: `Atribuiu o lead '${lead.title}' a ${target.name} (via Copiloto)`, metadata: { via: "copilot" } },
+        activity: { content: `Atribuído a ${target.name} via Copiloto`, metadata: { via: "copilot" } },
+        now,
       });
-      await audit({
-        entityType: "lead",
-        entityId: lead._id,
-        action: "assign",
-        changes: { before: { assignedTo: lead.assignedTo }, after: { assignedTo: target._id } },
-        metadata: { title: lead.title, assigneeName: target.name },
-        description: `Atribuiu o lead '${lead.title}' a ${target.name}`,
-        severity: "medium",
-      });
-      await ctx.db.insert("activities", {
-        organizationId,
-        leadId: lead._id,
-        type: "assignment",
-        actorId: member._id,
-        actorType: "human",
-        content: `Atribuído a ${target.name} via Copiloto`,
-        metadata: { via: "copilot" },
-        createdAt: now,
-      });
-      await scheduleWebhookEvent(ctx, {
-        organizationId,
-        event: "lead.assigned",
-        payload: { leadId: lead._id, oldAssignedTo: lead.assignedTo, newAssignedTo: target._id },
-      });
-      if (target.type === "human") {
-        await notifyLeadAssigned(ctx, { organizationId, leadId: lead._id, leadTitle: lead.title, memberId: target._id, actor: member });
-        await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
-          organizationId,
-          recipientMemberId: target._id,
-          eventType: "leadAssigned",
-          templateData: {
-            leadTitle: lead.title,
-            assignedByName: member.name,
-            leadUrl: `${resolveAppUrl()}/app/pipeline`,
-          },
-        });
-      }
       return { status: "atribuido", leadId: lead._id, memberName: target.name };
     }
 

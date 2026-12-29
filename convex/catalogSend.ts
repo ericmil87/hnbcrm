@@ -265,6 +265,8 @@ export const internalCommitSend = internalMutation({
         contact: senderType,
         // Escolher e enviar produtos é responder: assume o repasse pendente uma vez.
         humanReply: index === 0,
+        // Um ato de envio = uma mensagem creditada à pessoa, com qualquer número de produtos.
+        creditMember: index === 0,
       });
     }
     if (acked && firstMessageId) await recordNotOnWhatsappAck(ctx, { messageId: firstMessageId, member, now });

@@ -46,6 +46,12 @@ export function formatDayUtc(ts: Timestamp): string {
   return formatDate(ts, { timeZone: "UTC" });
 }
 
+/** 09/03 */
+export function formatDayMonth(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
+  if (!isValid(ts)) return EMPTY;
+  return new Date(ts).toLocaleDateString(formatLocale(), { day: "2-digit", month: "2-digit", timeZone });
+}
+
 /** 14:30 */
 export function formatTime(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;
@@ -156,6 +162,51 @@ export function formatMoney(
   } catch {
     return new Intl.NumberFormat(formatLocale(), { ...options, currency: "BRL" }).format(value);
   }
+}
+
+/**
+ * Dinheiro abreviado por extenso curto, para cartões e linhas estreitas: "R$ 850", "R$ 18,4 mil",
+ * "R$ 4,6 milhões". Nunca "mi", que se confunde com "mil". Ausente ou não finito → "—".
+ */
+export function formatMoneyShort(value: number | null | undefined, currency: string = "BRL"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return EMPTY;
+  const abs = Math.abs(value);
+  if (abs < 1000) return formatMoney(value, currency, { fractionDigits: 0 });
+  const amount = new Intl.NumberFormat(formatLocale(), {
+    notation: "compact",
+    compactDisplay: "long",
+    maximumFractionDigits: 1,
+  }).format(abs);
+  // Posição do símbolo e espaçamento são os da moeda no idioma: troca só o número de um "R$ 1".
+  const shell = formatMoney(1, currency, { fractionDigits: 0 });
+  return `${value < 0 ? "-" : ""}${shell.replace("1", () => amount)}`;
+}
+
+/** Segundos → "45 s", "3 min", "1 h 20 min". */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return EMPTY;
+  const s = Math.max(0, Math.round(seconds));
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+  if (s < 60) return `${s} s`;
+  const min = Math.round(s / 60);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const rest = min % 60;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+  return rest ? `${h} h ${rest} min` : `${h} h`;
+}
+
+/** Chave de dia "2026-09-28" → "28/09". */
+export function formatDayKeyMonth(date: string): string {
+  const [, m, d] = date.split("-");
+  return `${d}/${m}`;
+}
+
+/** Chave de dia "2026-09-28" → "28/09/2026". */
+export function formatFullDate(date: string): string {
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y}`;
 }
 
 /** Custo em dólar; abaixo de 1 centavo (e acima de zero) vira "menos de US$ 0,01". */

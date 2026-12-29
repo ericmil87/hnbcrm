@@ -18,11 +18,13 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission, assertAssignableMember } from "./lib/auth";
 import { assertAnyModule, assertModule, getModules } from "./lib/orgModules";
+import { armAssumeIdle } from "./lib/assumeIdle";
 import { createNotification } from "./lib/notify";
 import { notificationCopy } from "./lib/notificationCopy";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { getLeadRef } from "./lib/leadRef";
 import { moveLeadToStageCore } from "./lib/leadStageMove";
+import { lostReasonLine } from "./lib/lostReasonText";
 import { transferConversationCore } from "./lib/conversationTransfer";
 import { assertConversationAccess, canAccessConversation, loadMemberScope, listScopedConversations } from "./lib/memberScopeDb";
 import { departmentConversationCounts, DEPARTMENT_OPEN_COUNT_CAP } from "./departments";
@@ -228,6 +230,8 @@ export async function assignConversationCore(
   });
   // Webhook `conversation.assigned` (frente M): app e REST passam pelo mesmo núcleo.
   await emitConversationAssigned(ctx, { conversation, newAssignedTo: member?._id ?? null, byMemberId: actor._id });
+  // Atribuir a uma pessoa é ela assumir: a volta à IA (`lib/assumeIdle`) recomeça a contar para ela.
+  if (member?.type === "human") await armAssumeIdle(ctx, conversation._id, { takeoverBy: member._id });
   return true;
 }
 
@@ -417,6 +421,7 @@ export const getConversationRouting = query({
           status: v.union(v.literal("converted"), v.literal("not_converted")),
           value: v.number(),
           reason: v.union(v.string(), v.null()),
+          lossReasonKey: v.optional(v.string()),
           closedAt: v.union(v.number(), v.null()),
         })
       ),
@@ -489,7 +494,9 @@ export const getConversationRouting = query({
           ? {
               status: lead.closedType === "won" ? ("converted" as const) : ("not_converted" as const),
               value: lead.value,
-              reason: lead.closedReason ?? null,
+              // Só a chave gravada: `reason` leva o rótulo pt-BR (bundle antigo lê só ele).
+              reason: lead.closedReason ?? (lostReasonLine(lead.lossReasonKey, null) || null),
+              ...(lead.lossReasonKey ? { lossReasonKey: lead.lossReasonKey } : {}),
               closedAt: lead.closedAt ?? null,
             }
           : null,

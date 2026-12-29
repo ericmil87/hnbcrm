@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { uiThemeValidator } from "./lib/uiTheme";
 import { uiLocaleValidator } from "./lib/uiLocale";
+import { orgLabelsValidator } from "./lib/orgLabels";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
@@ -322,13 +323,16 @@ const aiConfigValidator = v.object({
   ),
   // "A IA espera quando a equipe responde" (`lib/humanHold.ts`). AUSENTE = como
   // sempre: resposta humana não pausa nada. `replyHoldMinutes` é o quanto a IA
-  // espera depois de cada resposta humana; `assumeIdleMinutes` (volta depois de
-  // assumir) ainda não é lido por ninguém. Valores permitidos são validados no
-  // core (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
+  // espera depois de cada resposta humana; `assumeIdleMinutes` é quanto tempo o
+  // cliente pode ficar sem resposta numa conversa ASSUMIDA antes de ela voltar à IA
+  // (`lib/assumeIdle.ts`), e `assumeIdleSince` é quando isso foi ligado (só conta
+  // mensagem posterior). Valores permitidos são validados no core
+  // (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
   humanHold: v.optional(
     v.object({
       replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"))),
       assumeIdleMinutes: v.optional(v.number()),
+      assumeIdleSince: v.optional(v.number()),
     })
   ),
   // Passe de visão: descrever imagens recebidas (comprovante, documento, foto)
@@ -1017,6 +1021,8 @@ const applicationTables = {
       privateContacts: v.optional(orgPrivateContactsSettingsValidator),
       // Catálogo modular: liberação, nome do item, regras da equipe e extensões (`catalogSettingsOf`).
       catalog: v.optional(orgCatalogSettingsValidator),
+      // Vocabulário da conta (`lib/orgLabels.ts`). Ausente = padrão do ramo ou geral.
+      labels: v.optional(orgLabelsValidator),
       // Org de demonstração: habilita `demoSim` e BLOQUEIA todo envio real
       // (o dispatch do WhatsApp marca `delivered` sem chamar rede).
       demoMode: v.optional(v.boolean()),
@@ -1446,6 +1452,12 @@ const applicationTables = {
     closedAt: v.optional(v.number()),
     closedReason: v.optional(v.string()),
     closedType: v.optional(v.union(v.literal("won"), v.literal("lost"))),
+    // Registro de atribuição (env `LEAD_ASSIGNMENT_LEDGER`), escritos SÓ por `lib/leadAssign.ts`:
+    assignedAt: v.optional(v.number()), // com a pessoa desde; ausente = sem pessoa, ou atribuído antes do registro
+    pendingAssignmentId: v.optional(v.id("leadAssignments")), // existe só enquanto falta a 1ª resposta da equipe
+    // De quem é o ganho/perda, fixado ao fechar; sai ao reabrir. "shared"/"none" = fechou sem uma pessoa a creditar (número
+    // compartilhado, admin escolhido por falta de opção, sem dono). AUSENTE num lead fechado = o registro não viu o fechamento.
+    closedOwnerId: v.optional(v.union(v.id("teamMembers"), v.literal("shared"), v.literal("none"))),
     // T03 (porta única de etapa): instante em que o lead ENTROU na etapa
     // atual — gravado na criação e em toda mudança por
     // lib/leadStageMove.moveLeadToStageCore. Ausente = legado (backfill em
@@ -1457,6 +1469,7 @@ const applicationTables = {
     lostFromStageId: v.optional(v.id("stages")),
     // Soft-delete timestamp: undefined = active, set = archived
     archivedAt: v.optional(v.number()),
+    importedAt: v.optional(v.number()), // criado por importação (`insertImportedLead`): não é "contato novo" nos relatórios
     // MVP Central — unidade (hotel/filial), tipo de contato e origem.
     unitId: v.optional(v.id("units")),
     contactKind: v.optional(contactKindValidator),
@@ -1478,6 +1491,7 @@ const applicationTables = {
     .index("by_organization_and_unit", ["organizationId", "unitId"])
     // Painel da Central: leads criados/fechados no período sem varrer a org.
     .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_organization_and_imported_and_created", ["organizationId", "importedAt", "createdAt"]) // relatórios: criados, sem ler os importados
     // Sincronização incremental (`GET /leads?updatedSince=`, frente M).
     .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .index("by_organization_and_closed", ["organizationId", "closedAt"])
@@ -1490,6 +1504,9 @@ const applicationTables = {
     // Carteira por responsável: leads atribuídos ao membro, do mais ativo para o menos (lista de conversas).
     .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
+    .index("by_organization_and_archived_and_closed", ["organizationId", "archivedAt", "closedAt"])
+    .index("by_organization_and_assigned_and_archived_and_closed", ["organizationId", "assignedTo", "archivedAt", "closedAt"])
+    .index("by_organization_and_channel_config_and_archived_and_closed", ["organizationId", "channelConfigId", "archivedAt", "closedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
@@ -1872,6 +1889,9 @@ const applicationTables = {
         heldUntil: v.optional(v.number()),
       })
     ),
+    // "Volta para a IA às HH:MM se ninguém responder" (`lib/assumeIdle.ts`): só para a tela.
+    // Toda escrita de pausa limpa (`aiPauseFields`); a lista só o devolve com a opção ligada.
+    aiAutoReturnAt: v.optional(v.number()),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -2039,6 +2059,15 @@ const applicationTables = {
     // Instante do despertar armado para o cliente que escreveu durante a espera por resposta humana
     // (`lib/humanHold.armHumanHoldWake`). O job só age se o valor ainda for o dele. Ausente = nenhum.
     humanHoldWakeAt: v.optional(v.number()),
+    // Volta à IA de conversa assumida (`lib/assumeIdle.ts`): `wakeAt` = despertar armado (o job só age se o valor
+    // ainda for o dele); `takeoverAt`/`takeoverBy` = último "Assumir"/"Pausar" de pessoa, onde a contagem recomeça.
+    assumeIdle: v.optional(
+      v.object({
+        wakeAt: v.optional(v.number()),
+        takeoverAt: v.optional(v.number()),
+        takeoverBy: v.optional(v.id("teamMembers")),
+      })
+    ),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -3088,6 +3117,7 @@ const applicationTables = {
       v.literal("ai_followup_needs_human"),
       // MVP Central — conversa transferida para um setor/membro.
       v.literal("conversation_transferred"),
+      v.literal("conversation_returned_to_ai"),
       // T02 — o número do bridge perdeu a sessão (logout/ban/desatualizado/queda persistente).
       v.literal("channel_session_lost"),
       // v0.69 — gasto de IA do mês cruzou o aviso (default 80%) / atingiu o
@@ -6173,6 +6203,96 @@ const applicationTables = {
     // Reservado para fragmentar a linha sob contenção sem migração (ausente = linha única).
     shard: v.optional(v.number()),
   }).index("by_organization_and_metric_and_day_and_dim", ["organizationId", "metric", "day", "dim"]),
+
+  // ── Equipe, Relatórios e Painel ──
+  // Contadores por (conta, dia LOCAL da conta, pessoa). O dia segue o fuso da conta na hora da escrita, ao
+  // contrário de `metricsDaily` (UTC): não some as duas. Escrita SÓ por `lib/memberMetrics.ts` (guard
+  // `memberMetricsPort.test.ts`), numa tarefa agendada e só com a env `METRICS_MEMBER_ROLLUP` ligada.
+  // Derivada. Ver docs/architecture/dashboard.md.
+  metricsMemberDaily: defineTable({
+    organizationId: v.id("organizations"),
+    day: v.string(), // AAAA-MM-DD no fuso da conta
+    memberKey: v.string(), // id do membro | "device" (celular de número sem dono efetivo) | "shared" | "none"
+    msgsApp: v.number(),
+    msgsDevice: v.number(),
+    replyCount: v.number(),
+    replySumMs: v.number(),
+    replyBuckets: v.array(v.number()), // 7 faixas, na ordem de `REPLY_TIME_BUCKETS`
+    won: v.number(),
+    lost: v.number(),
+    wonValue: v.optional(v.record(v.string(), v.number())), // por moeda
+    approx: v.optional(v.boolean()), // refeita pelo backfill
+    updatedAt: v.number(),
+  })
+    .index("by_organization_and_day_and_member", ["organizationId", "day", "memberKey"])
+    .index("by_organization_and_member_and_day", ["organizationId", "memberKey", "day"]),
+
+  // Ordem e tamanho dos cartões do Painel e de Relatórios, e as páginas próprias (documento com `title`).
+  // `scope: "org"` sem `memberId` = padrão da conta; `"member"` = da pessoa. `pageKey` ausente = página
+  // padrão da superfície. `widgetId`/`config` são strings: o catálogo (`lib/widgetCatalog.ts`) cresce e a
+  // conferência mora em `lib/dashboardLayout.ts`. É configuração: entra no backup.
+  dashboardLayouts: defineTable({
+    organizationId: v.id("organizations"),
+    surface: v.union(v.literal("painel"), v.literal("relatorios")),
+    scope: v.union(v.literal("org"), v.literal("member")),
+    memberId: v.optional(v.id("teamMembers")),
+    // Só no padrão da conta do Painel (um por papel). Ausente nele = documento antigo, do gestor.
+    role: v.optional(v.union(v.literal("gestor"), v.literal("atendente"))),
+    pageKey: v.optional(v.string()),
+    title: v.optional(v.string()),
+    schemaVersion: v.number(),
+    baseTemplate: v.optional(v.string()),
+    items: v.array(v.object({
+      key: v.string(),
+      widgetId: v.string(),
+      size: v.union(v.literal("P"), v.literal("M"), v.literal("G")),
+      hidden: v.optional(v.boolean()),
+      config: v.optional(v.object({
+        metric: v.string(),
+        splitBy: v.optional(v.string()),
+        period: v.string(),
+        view: v.string(),
+        fieldKey: v.optional(v.string()),
+        title: v.optional(v.string()),
+      })),
+    })),
+    updatedAt: v.number(),
+    updatedBy: v.id("teamMembers"),
+  })
+    .index("by_organization", ["organizationId"]) // paginação do backup e purgas
+    .index("by_organization_and_surface_and_member", ["organizationId", "surface", "memberId"]),
+
+  // Registro de atribuição: uma linha por atribuição do lead a uma PESSOA (IA não tem linha). Escrita SÓ por
+  // `lib/leadAssign.ts` (guard `leadAssignmentsPort.test.ts`) e só com a env `LEAD_ASSIGNMENT_LEDGER` ligada. Não é
+  // derivada: entra no backup. Como ler cada caso: docs/architecture/leads-pipeline.md.
+  leadAssignments: defineTable({
+    organizationId: v.id("organizations"),
+    leadId: v.id("leads"),
+    memberId: v.id("teamMembers"),
+    assignedAt: v.number(),
+    assignedBy: v.optional(v.id("teamMembers")), // ausente = sistema
+    // `LeadAssignVia` + `LeadInitialAssignVia` (lib/leadAssign.ts) + "backfill".
+    via: v.union(
+      v.literal("app"), v.literal("rest"), v.literal("bulk"), v.literal("copilot"), v.literal("assume"),
+      v.literal("handoff"), v.literal("handoff_reply"), v.literal("return_to_ai"), v.literal("undo"),
+      v.literal("create"), v.literal("form"), v.literal("start"), v.literal("inbound"), v.literal("backfill")
+    ),
+    handoffId: v.optional(v.id("handoffs")),
+    requestedAt: v.optional(v.number()), // criação do repasse
+    firstReplyAt: v.optional(v.number()),
+    firstReplyBy: v.optional(v.id("teamMembers")), // ausente com `firstReplyAt` = celular de número sem dono efetivo
+    firstReplyVia: v.optional(v.union(v.literal("app"), v.literal("device"))),
+    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não conta como recebido; fechamento "shared", salvo se a pessoa respondeu ou fechou
+    endedAt: v.optional(v.number()),
+    endReason: v.optional(
+      v.union(v.literal("reassigned"), v.literal("unassigned"), v.literal("returned_to_ai"), v.literal("undone"), v.literal("lead_closed"))
+    ),
+    approx: v.optional(v.boolean()), // veio do backfill, ou da op em massa de repasses (`assignedAt` = hora da op)
+  })
+    .index("by_organization", ["organizationId"]) // paginação do backup (`exports.internalCollectPage`)
+    .index("by_organization_and_assigned_at", ["organizationId", "assignedAt"])
+    .index("by_organization_and_member_and_assigned_at", ["organizationId", "memberId", "assignedAt"])
+    .index("by_lead", ["leadId"]),
 };
 
 export default defineSchema({

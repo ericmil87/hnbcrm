@@ -11,6 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import type { OnboardingDraft } from "./lib/onboardingDraft";
 import { readAgentTexts } from "./lib/agentProfileTexts";
+import { templateStartDraft } from "./lib/onboardingInterviewer";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -334,6 +335,22 @@ describe("sessão e rascunho", () => {
 });
 
 describe("aplicação", () => {
+  test("conta `hotelaria` passa pela conversa e continua `hotelaria`; outro ramo escolhido vale", async () => {
+    const industryAfter = async (d: OnboardingDraft) => {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await t.run((ctx) => ctx.db.patch(s.a.orgId, { onboardingMeta: { industry: "hotelaria" } }));
+      const { sessionId } = await openSession(t, s, d);
+      await apply(t, s, sessionId);
+      return (await t.run((ctx) => ctx.db.get(s.a.orgId)))!.onboardingMeta?.industry;
+    };
+    // O rascunho que a conversa monta a partir do ramo da conta sai como `outro`.
+    const started = templateStartDraft("hotelaria", "Pousada Teste");
+    expect(started.business.segment).toBe("outro");
+    expect(await industryAfter(started)).toBe("hotelaria");
+    expect(await industryAfter(draft())).toBe("saude");
+  });
+
   test("sem aceite de IA: cria funil, campos e respostas; atendente e recursos ficam pendentes", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

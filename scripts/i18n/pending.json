@@ -1,5 +1,4 @@
 [
-  "src/components/CloseReasonModal.tsx",
   "src/components/CreateContactModal.tsx",
   "src/components/CreateViewModal.tsx",
   "src/components/SEO.tsx",

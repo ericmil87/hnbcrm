@@ -12,7 +12,10 @@
  * Recusa (`ok:false`, nada escrito) se a linha não existe, é de outra org, é IA, não foi removida
  * (`isMembershipRevoked`) ou tem rastro. Rastro é procurado por índice:
  *  - índice exato do membro: leads/tarefas/conversas/eventos atribuídos, chave de API, thread do
- *    copiloto, vínculo do Telegram, recurso-pessoa da agenda, dono de item do catálogo;
+ *    copiloto, vínculo do Telegram, recurso-pessoa da agenda, dono de item do catálogo, contadores por
+ *    pessoa (`metricsMemberDaily`: linha com o id = trabalhou, e é o vínculo removido que dá nome a ela),
+ *    lead que recebeu (`leadAssignments.memberId`). NÃO barram, por não terem índice: `leadAssignments.assignedBy` (quem só atribuiu) e
+ *    `leads.closedOwnerId`. Podem apontar para um vínculo purgado: quem lê tolera `db.get` nulo;
  *  - tabelas que crescem, só na JANELA em que a pessoa podia agir: `_creationTime`/`createdAt` entre a
  *    criação da linha (−1 min) e `removedAt` + 1 h (o id não existia antes; removido não autentica depois). Mensagens,
  *    comentários, repasses, mensagens agendadas, arquivos, contatos, documentos, opt-outs, transferências;
@@ -25,7 +28,8 @@
  *
  * Apaga junto (b): notificações do membro e o "visto" do sino, vínculos de push (porta
  * `revokePushLinksForMember`), códigos de vínculo do Telegram, preferências de notificação, progresso do
- * onboarding, contador de envio de agente, visões salvas PESSOAIS (compartilhada = rastro) e a foto do
+ * onboarding, contador de envio de agente, visões salvas PESSOAIS (compartilhada = rastro), layouts e
+ * páginas PESSOAIS do Painel/Relatórios (padrão ou página da conta salva por ele = rastro) e a foto do
  * membro (`deleteBlobIfUnreferenced` + `deleteFileRow`). Fica (c): `auditLogs`, `activities`, `agentRuns`,
  * `metricsDaily` e carimbos de autoria em conversas (`aiTeamNotes.byMemberId`, `botSuspicion.clearedBy`):
  * os leitores resolvem membro ausente como "Desconhecido"/"Unknown" (`batchGet`).
@@ -93,6 +97,7 @@ const SCANS: Scan[] = [
   { table: "savedViews", index: "by_organization", mode: "org" }, // pessoal = (b), compartilhada = (a)
   { table: "orgSecrets", index: "by_organization", mode: "org" },
   { table: "onboardingSessions", index: "by_organization", mode: "org" },
+  { table: "dashboardLayouts", index: "by_organization", mode: "org" }, // pessoal = (b), da conta = (a) por updatedBy
   { table: "agentEvals", index: "by_organization", mode: "org" },
   { table: "metaConnections", index: "by_organization", mode: "org" },
   { table: "eventFeedSettings", index: "by_organization", mode: "org" },
@@ -294,6 +299,9 @@ export const internalPurgeMistakenMember = internalMutation({
       ["agentProfileTexts", () => ctx.db.query("agentProfileTexts").withIndex("by_member", (q) => q.eq("teamMemberId", args.teamMemberId)).take(1)],
       // Dono de item do catálogo: sem ele, item de gestão ou privado ficaria sem quem o veja.
       ["catalogItems", () => ctx.db.query("catalogItems").withIndex("by_organization_and_owner_and_scope_and_sort_name", (q) => q.eq("organizationId", args.organizationId).eq("ownerMemberId", args.teamMemberId)).take(1)],
+      // Contadores por pessoa (histórico): por índice exato, porque a tabela cresce todo dia e estouraria `SCAN_CAP`.
+      ["metricsMemberDaily", () => ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_member_and_day", (q) => q.eq("organizationId", args.organizationId).eq("memberKey", args.teamMemberId)).take(1)],
+      ["leadAssignments", () => ctx.db.query("leadAssignments").withIndex("by_organization_and_member_and_assigned_at", (q) => q.eq("organizationId", args.organizationId).eq("memberId", args.teamMemberId)).take(1)],
     ];
     for (const [table, read] of exact) {
       const rows = await read();
@@ -307,6 +315,7 @@ export const internalPurgeMistakenMember = internalMutation({
     // ── (a) Varreduras ──
     const db = ctx.db as unknown as LooseDb;
     const personalViews: Id<"savedViews">[] = [];
+    const personalLayouts: Id<"dashboardLayouts">[] = [];
     const avatarFileId = member.avatarFileId;
     let budget = READ_BUDGET;
     for (const scan of SCANS) {
@@ -338,6 +347,10 @@ export const internalPurgeMistakenMember = internalMutation({
         if (scan.table === "files" && row._id === avatarFileId) continue;
         if (scan.table === "savedViews" && row.createdBy === memberIdStr && row.isShared === false) {
           personalViews.push(row._id as Id<"savedViews">);
+          continue;
+        }
+        if (scan.table === "dashboardLayouts" && row.memberId === memberIdStr) {
+          personalLayouts.push(row._id as Id<"dashboardLayouts">);
           continue;
         }
         bump(scan.table);
@@ -384,6 +397,7 @@ export const internalPurgeMistakenMember = internalMutation({
         .take(n),
     );
     if (personalViews.length > 0) ephemeralCounts.push({ table: "savedViews", count: personalViews.length });
+    if (personalLayouts.length > 0) ephemeralCounts.push({ table: "dashboardLayouts", count: personalLayouts.length });
     let avatar: Doc<"files"> | null = null;
     if (avatarFileId) {
       const file = await ctx.db.get(avatarFileId);
@@ -438,6 +452,7 @@ export const internalPurgeMistakenMember = internalMutation({
     for (const row of progress) await ctx.db.delete(row._id);
     for (const row of counters) await ctx.db.delete(row._id);
     for (const id of personalViews) await ctx.db.delete(id);
+    for (const id of personalLayouts) await ctx.db.delete(id);
     if (avatar) {
       await deleteBlobIfUnreferenced(ctx, avatar);
       await deleteFileRow(ctx, avatar);

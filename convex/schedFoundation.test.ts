@@ -119,9 +119,9 @@ describe("módulo scheduling", () => {
     const other = await seed({ billing: { plan: "profissional", status: "read_only" } });
     const out = await asAdmin(other).mutation(api.orgModules.setOrgModules, {
       organizationId: other.organizationId,
-      modules: { central: true },
+      modules: { units: true },
     });
-    expect(out).toMatchObject({ central: true, scheduling: false });
+    expect(out).toMatchObject({ units: true, scheduling: false });
   });
 
   test("exige settings:manage", async () => {
