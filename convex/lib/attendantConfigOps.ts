@@ -25,6 +25,7 @@ import {
 } from "./followUpSettings";
 import { buildAuditDescription } from "./auditDescription";
 import { isTtsVoice, voiceNoticeError } from "./tts";
+import { HUMAN_REPLY_HOLD_MINUTES, isAllowedReplyHold } from "./humanHold";
 import { OPENCODE_GO_MODELS, OPENROUTER_ONLY_MODELS, isRetiredModel } from "./llm/registry";
 
 // `onboarding` = aplicação do Rascunho de Operação pelo clique do usuário
@@ -578,6 +579,60 @@ export async function setFeatureTogglesCore(
     },
     metadata: { aiConfig: true, ...(params.via ? { via: params.via } : {}) },
     description: "Atualizou os toggles dos produtos de IA (copiloto, atendente, imagens, grupos, resposta em áudio)",
+    severity: "medium",
+    createdAt: now,
+  });
+  return null;
+}
+
+/**
+ * "A IA espera quando a equipe responde" (`lib/humanHold.ts`). `null` = "Não esperar": o campo sai, e a conta volta a
+ * ser igual a antes. Esperas já gravadas seguem até vencer (ou até alguém devolver). `assumeIdleMinutes` é preservado.
+ */
+export async function setHumanHoldCore(
+  ctx: MutationCtx,
+  params: {
+    org: Doc<"organizations">;
+    member: Doc<"teamMembers">;
+    replyHoldMinutes: number | "until_returned" | null;
+    via?: ConfigVia;
+  }
+): Promise<null> {
+  const { org, member, replyHoldMinutes } = params;
+  if (member.organizationId !== org._id) throw new Error("Organização não encontrada");
+  const current = org.settings.aiConfig;
+  if (!current) throw new ConvexError("Ative a IA primeiro");
+  if (replyHoldMinutes !== null && !isAllowedReplyHold(replyHoldMinutes)) {
+    throw new ConvexError(
+      `Espera inválida: escolha ${HUMAN_REPLY_HOLD_MINUTES.join(", ")} minutos, até alguém devolver ou não esperar.`
+    );
+  }
+  const before = current.humanHold?.replyHoldMinutes ?? null;
+  if (before === replyHoldMinutes) return null;
+
+  const { humanHold: previous, ...rest } = current;
+  const humanHold = {
+    ...(previous?.assumeIdleMinutes !== undefined ? { assumeIdleMinutes: previous.assumeIdleMinutes } : {}),
+    ...(replyHoldMinutes !== null ? { replyHoldMinutes } : {}),
+  };
+  const now = Date.now();
+  await ctx.db.patch(org._id, {
+    settings: {
+      ...org.settings,
+      aiConfig: { ...rest, ...(Object.keys(humanHold).length > 0 ? { humanHold } : {}) },
+    },
+    updatedAt: now,
+  });
+  await ctx.db.insert("auditLogs", {
+    organizationId: org._id,
+    entityType: "organization",
+    entityId: org._id,
+    action: "update",
+    actorId: member._id,
+    actorType: "human",
+    changes: { before: { replyHoldMinutes: before }, after: { replyHoldMinutes } },
+    metadata: { aiConfig: true, ...(params.via ? { via: params.via } : {}) },
+    description: "Alterou a espera da IA quando a equipe responde",
     severity: "medium",
     createdAt: now,
   });

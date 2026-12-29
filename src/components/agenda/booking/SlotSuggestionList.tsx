@@ -58,6 +58,9 @@ export function SlotButton({ slot, tz, selected, showDay, highlighted = false, o
             )}
           </span>
           {where && <span className="block truncate text-caption text-text-secondary">{where}</span>}
+          {slot.partyPlacement && (
+            <span className="block text-caption text-text-secondary">{slot.partyPlacement === "together" ? BOOKING_COPY.review.partyTogether : BOOKING_COPY.review.partySplit}</span>
+          )}
           {why && <span className="block text-caption text-text-muted">{why}</span>}
         </span>
       </button>

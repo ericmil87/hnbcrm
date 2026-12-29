@@ -166,6 +166,7 @@ function scoreDays(
     weights: SmartWeights;
     minUsefulGapMin: number;
     partySize?: number;
+    partyKey?: string;
   }
 ): ScoreOutcome {
   const win = input.period && input.period !== "qualquer" ? periodWindow(input.period) : null;
@@ -189,6 +190,7 @@ function scoreDays(
       allocations: data.allocations,
       internalEvents: data.internalEvents,
       ignoreAppointmentId: input.ignoreAppointmentId,
+      partyKey: input.partyKey,
     });
     let cands: Candidate[] = generateCandidates({
       date,
@@ -208,7 +210,7 @@ function scoreDays(
         return m >= win.startMin && m < win.endMin;
       });
     }
-    const covered = cands.filter((c) => c.plan.every((p) => blockCovered(data, p.resourceId, c.blockStart, c.blockEnd)));
+    const covered = cands.filter((c) => [...c.plan.map((p) => p.resourceId), ...(c.splitMembers ?? []).flat()].every((id) => blockCovered(data, id, c.blockStart, c.blockEnd)));
     dropped += cands.length - covered.length;
     const scored = covered.map((c) =>
       scoreCandidate(c, day, input.weights, { minUsefulGapMin: input.minUsefulGapMin, preference, tz: data.tz })
@@ -267,6 +269,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     bufferAfterMin: service.bufferAfterMin,
     requirements,
     slotIntervalMin: service.slotIntervalMin,
+    splitParty: service.splitParty,
   };
 
   let minUsefulGapMin = data.settings.smart.minUsefulGapMin;
@@ -292,11 +295,17 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     weights,
     minUsefulGapMin,
     partySize: args.partySize,
+    // Remarcação de quem é de um grupo: a sala onde o par dele está continua servindo (a leitura só acontece se alguma sala exige isso).
+    partyKey:
+      args.ignoreAppointmentId && data.resources.some((r) => r.sharedOnlyWithinParty === true)
+        ? (await ctx.db.get(args.ignoreAppointmentId))?.partyKey
+        : undefined,
   };
 
   const resourceNames = new Map<string, string>(data.resources.map((r) => [r._id, r.name]));
   const reveal = args.audience === "staff" || args.reveal === true;
-  const asSlot = (c: ScoredCandidate): FoundSlot => toSlot(c, { now: args.now, tz: data.tz, resourceNames, reveal });
+  const asSlot = (c: ScoredCandidate): FoundSlot =>
+    toSlot(c, { now: args.now, tz: data.tz, resourceNames, reveal, party: (args.partySize ?? 1) > 1 && service.splitParty === true && service.requirements.some((r) => r.kind === "room") });
 
   const first = scoreDays(data, usable, datesBetween(args.fromLocalDate, to), common);
   let unverifiable = first.dropped > 0 || first.skippedDays > 0 || usable.length < data.resources.length;

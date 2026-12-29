@@ -43,14 +43,20 @@ describe("catálogo de planos", () => {
     expect(USAGE_WARN_PCT).toBe(80);
   });
 
-  test("módulos: grupos/setores/tradução/api no Profissional+; Central, unidades e atribuição só Empresa", () => {
-    expect(PLANS.essencial.modules).toEqual(["scheduling"]);
+  test("módulos: grupos/setores/tradução no Profissional+; Central, unidades e atribuição só Empresa", () => {
+    expect(PLANS.essencial.modules).toEqual(["api", "scheduling"]);
     for (const p of ["profissional", "escala"] as const) {
       expect(PLANS[p].modules).toEqual(["groups", "departments", "translation", "api", "scheduling"]);
     }
     expect([...PLANS.empresa.modules].sort()).toEqual([...GATED_MODULES].sort());
-    expect(lowestPlanWithModule("api")).toBe("profissional");
+    expect(lowestPlanWithModule("departments")).toBe("profissional");
     expect(lowestPlanWithModule("central")).toBe("empresa");
+  });
+
+  test("API, webhooks e MCP fazem parte de todos os planos, a começar pelo Essencial", () => {
+    expect(PLANS.essencial.modules).toContain("api");
+    for (const p of PLAN_KEYS) expect(PLANS[p].modules).toContain("api");
+    expect(lowestPlanWithModule("api")).toBe("essencial");
   });
 
   test("Agendamento (scheduling) entra nos 4 planos pagos e tem gate próprio", () => {

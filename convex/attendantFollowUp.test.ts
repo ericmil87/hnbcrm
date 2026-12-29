@@ -3355,3 +3355,52 @@ describe("follow-up: pedir a equipe vira tarefa, nunca repasse", () => {
     await cancelPendingJobs(t);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+describe("fire durante a espera por resposta humana", () => {
+  async function held(t: TestConvex<typeof schema>, hold: number | "until_returned") {
+    const seed = await seedFollowUpOrg(t, { followUps: { mode: "send" }, mode: "autopilot" });
+    await armDefault(t, seed);
+    const followUp = await onlyFollowUp(t);
+    await advanceToFireTime(t, followUp);
+    const until = hold === "until_returned" ? Number.MAX_SAFE_INTEGER : Date.now() + hold * 60_000;
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(seed.organizationId))!;
+      await ctx.db.patch(seed.organizationId, {
+        settings: { ...org.settings, aiConfig: { ...org.settings.aiConfig!, humanHold: { replyHoldMinutes: hold } } },
+      });
+      await ctx.db.patch(seed.conversationId, {
+        aiPausedUntil: until,
+        aiPauseInfo: { source: "human_reply", via: "device", at: Date.now() },
+      });
+    });
+    const result = await t.mutation(internal.attendantFollowUp.fire, { followUpId: followUp._id });
+    return { seed, result, until, updated: await onlyFollowUp(t) };
+  }
+
+  test("espera com prazo: adia para o vencimento em vez de virar tarefa de gente", async () => {
+    const { result, until, updated } = await held(setup(), 30);
+    expect(result.reason).toBe("adiado_ia_pausada");
+    expect(updated.status).toBe("scheduled");
+    expect(updated.nextFireAt).toBeGreaterThanOrEqual(until);
+    expect(updated.deferrals).toBe(0);
+  });
+
+  test("'Executar agora' durante a espera: não enfileira, não remarca e não vira tarefa de gente", async () => {
+    const t = setup();
+    const { seed, updated: deferred } = await held(t, 30);
+    const before = (await queueItems(t)).length;
+    const result = await asUser(t, seed.adminUserId).mutation(api.attendantFollowUp.runNow, { followUpId: deferred._id });
+    expect(result.ok).toBe(false);
+    const after = await onlyFollowUp(t);
+    expect(after.status).toBe("scheduled");
+    expect(after.nextFireAt).toBe(deferred.nextFireAt);
+    expect((await queueItems(t)).length).toBe(before);
+  });
+
+  test("até devolver: segue como antes, needs_human", async () => {
+    const { result, updated } = await held(setup(), "until_returned");
+    expect(result.reason).toBe("ia_pausada");
+    expect(updated.status).toBe("needs_human");
+  });
+});

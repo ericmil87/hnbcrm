@@ -25,6 +25,7 @@ import { ContactLeadsTab } from "./ContactLeadsTab";
 import { ContactGroupsTab } from "./ContactGroupsTab";
 import { ContactOptOutControl } from "./ContactOptOutControl";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { ContactHouseClientField } from "./ContactHouseClientField";
 import { ContactRelationField } from "./ContactRelationField";
 import { ContactRelationSheet } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
@@ -203,7 +204,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
               className="border-b-0"
               items={[
                 { id: "info", label: t`Informações` },
-                { id: "leads", label: t`Leads`, badge: leads.length },
+                ...(can("leads", "view_own") ? [{ id: "leads", label: t`Leads`, badge: leads.length }] : []),
                 { id: "groups", label: t`Grupos`, badge: contactGroups?.length },
               ]}
             />
@@ -219,7 +220,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                   }
                 />
               )}
-              {activeTab === "leads" && (
+              {activeTab === "leads" && can("leads", "view_own") && (
                 <ContactLeadsTab
                   leads={leads}
                   now={now}
@@ -236,6 +237,9 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                     onChangeType={() => setRelationSheetOpen(true)}
                     onTurnLead={() => void relationChange.turnLead({ contactId }, displayName, relation)}
                   />
+                  {modules.scheduling && !relation && (
+                    <ContactHouseClientField organizationId={organizationId} contactId={contactId} houseClient={contactData?.houseClient} canEdit={canEditContact} />
+                  )}
                   {!editing ? (
                     <div className="mb-4 flex flex-col sm:flex-row gap-2">
                       <Button variant="primary" size="md" onClick={() => setEditing(true)} className="w-full sm:flex-1">

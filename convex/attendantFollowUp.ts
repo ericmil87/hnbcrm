@@ -40,6 +40,8 @@ import { channelDisplayName } from "./lib/channelTransport";
 import { evaluateEligibility, findAttendantForConversation, lastInboundIsStandby } from "./attendant";
 import { getLeadRef } from "./lib/leadRef";
 import { releaseAiTurnLock } from "./lib/conversationRuntime";
+import { isHumanReplyHeld, isPauseOwnedByReply } from "./lib/conversationAiMode";
+import { isHumanHoldOn } from "./lib/humanHold";
 import { findLiveQueueItem } from "./lib/aiQueueZombies";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -409,6 +411,19 @@ async function fireCore(
       }
     }
     if (!tolerated) {
+      // A equipe respondeu e a espera tem prazo (`lib/humanHold.ts`): o follow-up aguarda o vencimento em vez de
+      // virar tarefa de gente. "Até devolver" e pausa de agente por baixo seguem como antes. No "Executar agora"
+      // nada é remarcado. Sem teto de adiamentos: só há novo adiamento se a equipe responder de novo.
+      if (
+        reason === "ia_pausada" &&
+        isHumanHoldOn(org) &&
+        isHumanReplyHeld(conversation, now) &&
+        isPauseOwnedByReply(conversation) &&
+        conversation.aiPausedUntil! < Number.MAX_SAFE_INTEGER
+      ) {
+        if (!opts?.manual) await armFollowUp(ctx, followUp, nextOpening(window, conversation.aiPausedUntil!), now);
+        return { ok: false, reason: opts?.manual ? reason : `adiado_${reason}` };
+      }
       if (reason === "opt_out") {
         await resolveFollowUpOutcome(ctx, followUp._id, { kind: "canceled", reason: "opt_out" });
       } else {

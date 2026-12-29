@@ -7,6 +7,8 @@ import { mustResolveBeforeApprove } from "./agendaPlacement";
 import { appointmentLabel, type GridAppointment } from "./agendaGrid";
 import { minutesLabel, zonedMinutes } from "./agendaZone";
 import { statusMeta } from "./agendaStatus";
+import { depositPaidLabel } from "./agendaPaid";
+import { t } from "@lingui/core/macro";
 
 export type BlockRow = "title" | "time" | "service" | "place";
 
@@ -71,7 +73,8 @@ export function compactText(startMin: number, title: string, service?: string): 
 export function appointmentTooltip(a: GridAppointment, tz: string, expired: boolean, expiredLabel: string): string {
   const range = timeRangeLabel(a.startTime, a.endTime, tz);
   const status = expired ? expiredLabel : statusMeta(a.status).label;
-  return [appointmentLabel(a), range, a.serviceName, placeText(a), status].filter(Boolean).join(" · ");
+  const valor = a.depositPaid ? depositPaidLabel(a.depositPaid.cents) : "";
+  return [appointmentLabel(a), range, a.serviceName, placeText(a), status, valor ? t`sinal pago: ${valor}` : ""].filter(Boolean).join(" · ");
 }
 
 export interface QuickStatusAction {

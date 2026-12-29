@@ -25,6 +25,7 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "contactAvatars", index: "by_organization" },
   { table: "groupAvatars", index: "by_organization" },
   { table: "channelAvatarPacing", index: "by_organization" },
+  { table: "deviceAutoTexts", index: "by_organization" },
   { table: "files", index: "by_organization" },
   { table: "messages", index: "by_organization" },
   { table: "conversationTransfers", index: "by_organization_and_created" },

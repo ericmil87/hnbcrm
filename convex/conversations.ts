@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requireAuth, requirePermission, isActiveMemberOf, getActiveMembership } from "./lib/auth";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { assertConversationSendAllowed, assertOutboundAllowed } from "./lib/readOnly";
 import { seesWholeInbox } from "./lib/inboxScope";
 import {
@@ -48,6 +49,7 @@ import {
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
+import { isHumanHoldOn, noteHumanReply } from "./lib/humanHold";
 import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
@@ -99,6 +101,7 @@ import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
 import { maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
+import { maybeRecordDepositReceipt } from "./lib/schedDepositOps";
 import { maybeSchedulePresenceConfirm } from "./lib/schedReminderOps";
 import {
   groupChatFromConversation,
@@ -558,6 +561,7 @@ export const getConversations = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
     const limit = clampLimit(args.limit, CONVERSATIONS_DEFAULT_LIMIT, CONVERSATIONS_MAX_LIMIT);
@@ -802,11 +806,13 @@ export const getConversations = query({
     const leads: any[] = stageLeadMap
       ? conversations.map(c => (c.leadId ? stageLeadMap!.get(c.leadId) : undefined)).filter(Boolean)
       : Array.from(leadMap.values());
-    const [contactMap, assigneeMap, extrasMap, aiCtx] = await Promise.all([
+    const [contactMap, assigneeMap, extrasMap, aiCtx, holdAuthorMap] = await Promise.all([
       batchGet(ctx.db, leads.map((l: any) => l?.contactId)),
       batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)),
       inboxRowExtras(ctx, conversations),
       loadAiModeContext(ctx, args.organizationId),
+      // Quem respondeu pelo app (selo da espera): só as conversas em espera têm `byMemberId`.
+      batchGet(ctx.db, conversations.map(c => c.aiPauseInfo?.byMemberId)),
     ]);
 
     const conversationsWithData = conversations.map(conversation => {
@@ -822,6 +828,7 @@ export const getConversations = query({
       // Grupo vem `null`: sem indicador na linha e fora dos dois lados do filtro.
       const aiMode = listAiMode({ ...aiCtx, conversation, lead, contact });
       if (aiFilter && (aiMode === null || (aiMode !== "off") !== (aiFilter === "on"))) return null;
+      const holdAuthorId = conversation.aiPauseInfo?.byMemberId;
       return {
         ...conversation,
         kind: conversation.kind ?? "direct",
@@ -832,6 +839,7 @@ export const getConversations = query({
         assignee,
         aiMode,
         aiAttending: aiMode === null ? null : aiMode !== "off",
+        ...holdAuthorName(conversation, holdAuthorId ? holdAuthorMap.get(holdAuthorId) : null),
         ...extrasMap.get(conversation._id)!,
       };
     }).filter(Boolean);
@@ -938,6 +946,23 @@ export const getInboxUnreadCount = query({
   },
 });
 
+/** Nome de quem respondeu, só se o membro é da mesma org da conversa. */
+function holdAuthorName(
+  conversation: Doc<"conversations">,
+  member: Doc<"teamMembers"> | null | undefined
+): { aiPauseByName?: string } {
+  return member && member.organizationId === conversation.organizationId ? { aiPauseByName: member.name } : {};
+}
+
+async function humanHoldAuthor(
+  ctx: QueryCtx,
+  conversation: Doc<"conversations">
+): Promise<{ aiPauseByName?: string }> {
+  const memberId = conversation.aiPauseInfo?.byMemberId;
+  if (!memberId) return {};
+  return holdAuthorName(conversation, await ctx.db.get(memberId));
+}
+
 /**
  * Uma conversa pelo id, no MESMO formato de um item de `getConversations`.
  *
@@ -954,6 +979,7 @@ export const getConversationById = query({
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return null;
 
     const me = await requireAuth(ctx, conversation.organizationId);
+    if (seesNoCustomerWork(me)) return null;
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);
     // Carteira por responsável: fora da carteira = mesmo `null` de "não existe" (nada mais é lido).
@@ -977,6 +1003,8 @@ export const getConversationById = query({
       assignee,
       aiMode,
       aiAttending: aiMode === null ? null : aiMode !== "off",
+      // Nome de quem respondeu, para o selo da espera (`lib/humanHold`); só existe quando a resposta veio do app.
+      ...(await humanHoldAuthor(ctx, conversation)),
       ...extrasMap.get(conversation._id)!,
     };
   },
@@ -1008,6 +1036,7 @@ export const getConversationPresence = query({
     if (!userId) return null;
     const me = await getActiveMembership(ctx, runtime.organizationId, userId);
     if (!me) return null;
+    if (seesNoCustomerWork(me)) return null;
     // Carteira por responsável: o doc da conversa só é lido para o membro RESTRITO (para os
     // demais a query segue sem depender dele, ver a reatividade acima).
     const scope = await loadMemberScope(ctx, me);
@@ -1035,6 +1064,7 @@ export const getTypingConversations = query({
   returns: v.array(v.object({ conversationId: v.id("conversations"), at: v.number() })),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     const scope = await loadMemberScope(ctx, me);
     const rows = await ctx.db
       .query("conversationRuntime")
@@ -1073,6 +1103,7 @@ export const getMessages = query({
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return [];
 
     const me = await requireAuth(ctx, conversation.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     // Carteira por responsável: ANTES de ler qualquer mensagem (e de gerar URL de anexo).
     if (!(await canAccessConversation(ctx, me, conversation))) return [];
 
@@ -1179,6 +1210,7 @@ export const searchMessages = query({
   ),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
 
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
@@ -1397,6 +1429,7 @@ export const searchConversationsByContact = query({
   ),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
     const scope = await loadMemberScope(ctx, me);
@@ -1994,6 +2027,8 @@ export const sendMessage = mutation({
     }
     // Painel v2 (PR-3): responder é assumir o repasse pendente (env HANDOFF_ACCEPT_ON_REPLY; regra em lib/handoffOnReply).
     if (userMember.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
+    // Resposta humana: a IA espera (opção da conta; regra em lib/humanHold). Depois do aceite: pausa dele não encurta.
+    if (userMember.type === "human") await noteHumanReply(ctx, { conversation, via: "app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
 
     // Agenda v2 (C1): confirmação de horário escrita por um HUMANO (gancho; custo zero sem pré-filtro positivo).
     await maybeScheduleConfirmationInterpretation(ctx, { organizationId: conversation.organizationId, conversationId: args.conversationId, messageId, content: args.content, contentType: args.contentType, sentAt: now, now, isInternal: args.isInternal, senderIsAi: userMember.type === "ai", isGroup: conversation.kind === "group", contactRelation: conversation.contactRelation, previous: { direction: conversation.lastMessageDirection, preview: conversation.lastMessagePreview, at: conversation.lastMessagePreviewAt ?? conversation.lastMessageAt } });
@@ -3191,6 +3226,12 @@ export const internalReceiveMessage = internalMutation({
       await ctx.scheduler.runAfter(0, internal.vision.autoDescribe, { messageId });
     }
 
+    // Agenda: imagem ou arquivo do cliente pode ser o comprovante do sinal de um pedido dele (só com pedido esperando; nunca lança).
+    // Entrada REST de chave agente não vale como comprovante do cliente.
+    if (!apiAgent) {
+      await maybeRecordDepositReceipt(ctx, { organizationId: args.organizationId, contactId: lead.contactId, messageId, contentType: args.contentType ?? "text", metadata, now });
+    }
+
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero
     // fora da lista branca; quando confirma, esta mensagem NÃO vai ao Atendente (a função agendada a
     // devolve a ele se, relida, a confirmação não acontecer). Nunca lança.
@@ -3375,6 +3416,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     }
     // Painel v2 (PR-3): resposta pelo celular assume o repasse (histórico, eco de outro app e automática ficam de fora na lib).
     await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_device", at: sentAt, channelConfigId: args.channelConfigId, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
+    // Resposta pelo celular: a IA espera (na MESMA transação, para o commit de um turno em voo enxergar a pausa).
+    await noteHumanReply(ctx, { conversation, via: "device", at: sentAt, channelConfigId: args.channelConfigId, content: args.content, contentType: args.contentType, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
 
     // Áudio gravado no celular: transcrito (histórico importado não — ver lib).
     await scheduleAudioTranscription(ctx, {
@@ -4656,9 +4699,15 @@ export async function setAiPausedCore(
 ): Promise<void> {
   const { conversation, member } = params;
   const now = Date.now();
+  // Retomar carimba `aiResumedAt` para que mensagem do aparelho anterior à retomada, entregue depois, não pause de
+  // novo. Só com a espera por resposta ligada (ou marcada na conversa): sem a opção, nada muda.
+  const stampResume =
+    !params.paused &&
+    (conversation.aiPauseInfo !== undefined || isHumanHoldOn(await ctx.db.get(conversation.organizationId)));
   await ctx.db.patch(conversation._id, {
     // Só a pausa feita por agente fica marcada; qualquer outra (pessoa no app, retomada) limpa.
     ...aiPauseFields(params.paused ? Number.MAX_SAFE_INTEGER : undefined, params.agent === true ? member._id : undefined),
+    ...(stampResume ? { aiResumedAt: now } : {}),
     updatedAt: now,
   });
 

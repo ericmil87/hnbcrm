@@ -267,6 +267,10 @@ export const ptBR = {
   appointment_pending_approval: {
     expiredBody: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
     expiredOwnTitle: "Seus pedidos de horário venceram sem resposta",
+    receiptTitle: (firstName: string | undefined) => (firstName ? `${firstName} enviou um comprovante para conferir` : "Chegou um comprovante para conferir"),
+    receiptBody: (label: string | undefined) => `${label ? `${label}. ` : ""}A vaga não será liberada pelo prazo. Confira o arquivo na conversa e aprove ou recuse o pedido.`,
+    receiptLateTitle: (firstName: string | undefined) => (firstName ? `${firstName} enviou o comprovante depois do prazo` : "Comprovante chegou depois do prazo"),
+    receiptLateBody: (label: string | undefined) => `${label ? `${label}. ` : ""}A vaga já tinha sido liberada. Responda ao cliente e marque o horário de novo.`,
     expiredOne: "1 pedido de horário venceu sem resposta",
     expiredMany: (n: number) => `${n} pedidos de horário venceram sem resposta`,
     dailyCapTitle: (n: number) => `A IA atingiu o teto de ${n} ${n === 1 ? "marcação" : "marcações"} de hoje`,

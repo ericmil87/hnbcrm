@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { newServiceForm, servicePatchArgs } from "@/lib/agendaConfigForms";
+import { newRequirement, newServiceForm, servicePatchArgs } from "@/lib/agendaConfigForms";
 import { ServiceFormFields } from "./ServiceFormFields";
 
 const resources = [
@@ -26,6 +26,15 @@ describe("ServiceFormFields", () => {
     expect(onChange.mock.calls[0][0].durationMin).toBe("45");
     fireEvent.click(screen.getByRole("switch", { name: "A IA pode oferecer este serviço" }));
     expect(onChange.mock.calls[1][0].aiBookable).toBe(false);
+  });
+  it("'Grupo pode ficar em salas diferentes' só com sala ou equipamento exigido", () => {
+    const onChange = vi.fn();
+    const label = "Grupo pode ficar em salas diferentes";
+    const { rerender } = render(<ServiceFormFields value={newServiceForm()} onChange={onChange} resources={resources} />);
+    expect(screen.queryByRole("switch", { name: label })).toBeNull();
+    rerender(<ServiceFormFields value={{ ...newServiceForm(), requirements: [newRequirement("room")] }} onChange={onChange} resources={resources} />);
+    fireEvent.click(screen.getByRole("switch", { name: label }));
+    expect(onChange.mock.calls[0][0].splitParty).toBe(true);
   });
   it("tocar no texto da linha também alterna a chave", () => {
     const onChange = vi.fn();

@@ -17,3 +17,11 @@ describe("AiRowIndicator", () => {
     expect(screen.getByTestId("ai-off-slash")).toBeInTheDocument();
   });
 });
+
+describe("AiRowIndicator com espera", () => {
+  it("troca o rótulo por 'IA pausada até …' sem elemento novo", () => {
+    render(<AiRowIndicator mode="off" pausedLabel="IA pausada até 15:40" />);
+    const icon = screen.getByRole("img", { name: "IA pausada até 15:40" });
+    expect(icon).toHaveAttribute("title", "IA pausada até 15:40");
+  });
+});

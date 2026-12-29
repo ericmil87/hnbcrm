@@ -74,7 +74,7 @@ describe("getMyEntitlements", () => {
     expect(e).toMatchObject({ mode: "legacy", planId: null, planLabel: null, limits: null, readOnly: false });
     expect(Object.values(e.features).every(Boolean)).toBe(true);
     expect(e.minPlanFor.central).toBe("empresa");
-    expect(e.minPlanFor.api).toBe("profissional");
+    expect(e.minPlanFor.api).toBe("essencial");
   });
 
   test("agente vê plano e limites, mas nunca preço, priceLock nem teto", async () => {

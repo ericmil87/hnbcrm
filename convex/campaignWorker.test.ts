@@ -113,6 +113,39 @@ async function recipients(t: TestConvex<typeof schema>, id: Id<"campaigns">) {
 }
 
 describe("envio de ponta a ponta (bridge)", () => {
+  test("contato atendido por uma pessoa e com lead mais novo: a campanha usa o lead atendido", { timeout: 60_000 }, async () => {
+    const t = setup();
+    const s = await seed(t);
+    vi.stubGlobal("fetch", bridgeFetchMock().fn);
+    const phone = "5511999990001";
+    const held = await t.run(async (ctx) => {
+      const now = Date.now();
+      const contactId = await ctx.db.insert("contacts", {
+        organizationId: s.organizationId, firstName: "Ana", phone, whatsappNumber: phone, tags: [], createdAt: now, updatedAt: now,
+      } as any);
+      const lead = async (assignedTo?: Id<"teamMembers">) =>
+        await ctx.db.insert("leads", {
+          organizationId: s.organizationId, title: "L", contactId, boardId: s.boardId, stageId: s.stageId, value: 0,
+          currency: "BRL", priority: "medium", temperature: "cold", tags: [], customFields: {}, conversationStatus: "active",
+          lastActivityAt: now, createdAt: now, updatedAt: now, ...(assignedTo ? { assignedTo } : {}),
+        });
+      const leadId = await lead(s.adminId);
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId, channel: "whatsapp", channelConfigId: s.bridgeConfigId, status: "active",
+        messageCount: 0, aiPausedUntil: Number.MAX_SAFE_INTEGER, createdAt: now, updatedAt: now,
+      });
+      await lead();
+      return { leadId, conversationId };
+    });
+    const id = await launchedBridge(t, s, [{ phone: "11 99999-0001", name: "Ana" }]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [row] = await recipients(t, id);
+    expect(row.status).toBe("sent");
+    const message = (await t.run((ctx) => ctx.db.get(row.messageId!)))!;
+    expect(message.leadId).toBe(held.leadId);
+    expect(message.conversationId).toBe(held.conversationId);
+  });
+
   test("3 números novos: checagem, contato/lead/conversa, mensagem com metadata.campaign, dispatch, conclusão", { timeout: 60_000 }, async () => {
     const t = setup();
     const s = await seed(t);
@@ -394,6 +427,61 @@ describe("mapa de erros da Meta e ganchos inbound", () => {
     expect(r.status).toBe("opted_out");
     c = (await t.run((ctx) => ctx.db.get(q.id)))!;
     expect(c.stats).toMatchObject({ replied: 0, optedOut: 1 });
+  });
+
+  /** Outro lead do MESMO contato do destinatário, com a própria conversa de WhatsApp. */
+  async function otherLeadOfContact(t: TestConvex<typeof schema>, s: Seed, leadId: Id<"leads">, channelConfigId: Id<"channelConfigs">) {
+    return await t.run(async (ctx) => {
+      const now = Date.now();
+      const campaignLead = (await ctx.db.get(leadId))!;
+      const otherId = await ctx.db.insert("leads", { organizationId: s.organizationId, title: "Atendido", contactId: campaignLead.contactId, boardId: s.boardId, stageId: s.stageId, value: 0, currency: "BRL", priority: "medium", temperature: "cold", tags: [], customFields: {}, conversationStatus: "active", lastActivityAt: now, createdAt: now, updatedAt: now });
+      await ctx.db.insert("conversations", { organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId, status: "active", messageCount: 0, createdAt: now, updatedAt: now });
+      return otherId;
+    });
+  }
+
+  test("resposta que cai na conversa de outro lead do contato ainda conta como replied", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const q = await queuedRecipient(t, s, "sent");
+    const otherId = await otherLeadOfContact(t, s, q.leadId, s.bridgeConfigId);
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.bridgeConfigId,
+      content: "Oi, quero saber mais", externalId: "in-outro",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("replied");
+    expect((await t.run((ctx) => ctx.db.get(q.id)))!.stats.replied).toBe(1);
+  });
+
+  test("SAIR que cai na conversa de outro lead do contato marca o destinatário da campanha como opted_out", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const q = await queuedRecipient(t, s, "sent");
+    const otherId = await otherLeadOfContact(t, s, q.leadId, s.bridgeConfigId);
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.bridgeConfigId,
+      content: "Sair", externalId: "in-sair-outro",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("opted_out");
+    expect((await t.run((ctx) => ctx.db.get(q.id)))!.stats).toMatchObject({ replied: 0, optedOut: 1 });
+    // A mensagem seguinte não vira "respondeu".
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.bridgeConfigId,
+      content: "obrigado", externalId: "in-depois-do-sair",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("opted_out");
+  });
+
+  test("resposta a OUTRO número não conta para a campanha pelo contato", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const q = await queuedRecipient(t, s, "sent");
+    const otherId = await otherLeadOfContact(t, s, q.leadId, s.metaConfigId);
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: otherId, channel: "whatsapp", channelConfigId: s.metaConfigId,
+      content: "Oi", externalId: "in-outro-numero",
+    });
+    expect((await t.run((ctx) => ctx.db.get(q.recipientId)))!.status).toBe("sent");
   });
 
   test("palavras-chave da org sobrepõem o default; texto normal não descadastra", async () => {
