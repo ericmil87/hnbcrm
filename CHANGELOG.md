@@ -6,9 +6,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Cartões de confirmação do Copiloto mais claros
 
-- **O cartão diz até quando vale e o que vai acontecer.** Cada cartão mostra a hora em que vence ("Vale até 14:15") e, se a proposta vencer, for cancelada ou já tiver sido confirmada em outro lugar (no Telegram, por exemplo), o cartão diz exatamente o que aconteceu. O botão leva o nome do ato (Enviar, Mover, Gravar, Excluir), e o vermelho fica só para o que apaga ou cancela.
+- **O cartão diz até quando vale e o que vai acontecer.** Cada cartão mostra a hora em que vence ("Vale até 14:15") e, se a proposta vencer, for cancelada ou já tiver sido confirmada em outro lugar (no Telegram, por exemplo), o cartão diz exatamente o que aconteceu. Todo cartão começa com um título em negrito que diz o que vai ser feito, e os da agenda mostram cada informação em uma linha. O botão leva o nome do ato (Enviar, Mover, Gravar, Excluir), e o vermelho, com uma faixa lateral, fica só para o que apaga ou cancela.
 - **Toque duplo não mostra mais erro.** Tocar duas vezes em Confirmar mostrava um erro numa ação que tinha dado certo. Agora os botões travam enquanto a ação é feita, e Cancelar confirma com "Proposta cancelada".
-- **O resultado fica na tela.** O resultado de mover vários leads, e toda recusa, ficam no lugar do cartão até você dispensar, em vez de sumir em 4 segundos.
+- **O resultado fica na tela.** O resultado de mover vários leads fica no lugar do cartão até você dispensar, em vez de sumir em 4 segundos. Se uma ação for recusada mas ainda puder ser feita, o cartão continua na tela com o motivo, para você tentar de novo ou cancelar.
 - **Avisos da agenda em destaque.** Marcar em sala fechada ou aprovar sem o comprovante do sinal aparece num bloco de atenção no cartão.
 - **Aviso de quem pediu para não receber em destaque.** Ele aparece num bloco de atenção sempre visível, nunca escondido atrás de "Ver tudo". No cartão, só o título fica em negrito.
 - **Selo no botão do Copiloto.** O botão flutuante mostra quantas propostas esperam por você.
