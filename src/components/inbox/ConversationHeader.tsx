@@ -9,6 +9,18 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { AiControlMenu, aiMenuItemMeta } from "@/components/inbox/AiControlMenu";
 import { useConversationAiControls } from "@/components/inbox/useConversationAiControls";
+import { HumanHoldBar } from "@/components/inbox/HumanHoldBar";
+import { useResumeAiNow } from "@/components/inbox/useResumeAiNow";
+import { useExpiryRerender } from "@/hooks/useExpiryRerender";
+import { humanHoldOf } from "@/lib/humanHoldUi";
+import { ManualTakeoverControl } from "@/components/inbox/ManualTakeoverControl";
+import {
+  heldInOtherConversation,
+  isActivePerson,
+  manualTakeoverState,
+  releaseSuccessMessage,
+  type ManualTakeoverInput,
+} from "@/lib/manualTakeover";
 import { ContactRelationBadge } from "@/components/contacts/ContactRelationSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -17,6 +29,7 @@ import { PRIVATE_CONTACTS_COPY, canOfferIgnore } from "@/lib/privateContactsUi";
 import {
   actionsMenuAiItems,
   conversationContactRelation,
+  offBusinessRelation,
   relationLabel,
   MARK_PARAM,
   type AiMenuItem,
@@ -84,6 +97,8 @@ interface ConversationHeaderProps {
   groupMenu?: Omit<GroupMenuActions, "groupAiPaused">;
   channelAccounts: readonly InboxChannelAccount[];
   accountById: ReadonlyMap<string, InboxChannelAccount>;
+  /** `getAiStatus` já respondeu (sem isso o "Assumir" sem IA nativa piscaria). */
+  aiStatusLoaded: boolean;
   /** IA ativa na org: liga a consulta do estado do atendente nesta conversa. */
   aiActive: boolean;
   /** Mostra pausar/retomar, chip de estado e follow-up (IA ativa, canal com atendente, 1 a 1). */
@@ -123,6 +138,7 @@ export function ConversationHeader({
   groupMenu,
   channelAccounts,
   accountById,
+  aiStatusLoaded,
   aiActive,
   showAiControls,
   hasPendingDraft,
@@ -167,7 +183,7 @@ export function ConversationHeader({
   const openContactId = conversation.contact?._id as Id<"contacts"> | undefined;
 
   // Tipo do contato (Lead, Pessoal, Equipe…): selo, botão da IA e menus.
-  const { can } = usePermissions(organizationId);
+  const { can, member: currentMember } = usePermissions(organizationId);
   const contactRelation = isGroup ? undefined : conversationContactRelation(conversation);
   const canEditContact = !isGroup && !!openContactId && can("contacts", "edit");
   // "Tirar do CRM": módulo ligado + WhatsApp 1 a 1 + inbox:reply. Sem chamar a prévia só para decidir;
@@ -349,6 +365,42 @@ export function ConversationHeader({
     }
   };
 
+  // Sem os controles da IA nativa: um agente de fora (chave de API) ainda pode estar escrevendo aqui.
+  const setAiPaused = useMutation(api.conversations.setAiPaused);
+  const takeoverInput: Omit<ManualTakeoverInput, "heldElsewhere"> = {
+    aiStatusLoaded,
+    nativeControls: showAiControls,
+    isGroup,
+    hasLead: !!conversation.lead,
+    relation: contactRelation,
+    canReply,
+    handoffPending,
+    aiPausedUntil: conversation.aiPausedUntil as number | undefined,
+    assignee: conversation.assignee,
+    currentMemberId: currentMember?._id,
+  };
+  // As outras conversas do lead só importam onde o controle aparece e há uma pessoa no lead.
+  const needsSiblings =
+    !!openLeadId &&
+    isActivePerson(takeoverInput.assignee) &&
+    manualTakeoverState({ ...takeoverInput, heldElsewhere: false }) !== null;
+  const leadConversations = useQuery(
+    api.conversations.getConversations,
+    needsSiblings ? { organizationId, leadId: openLeadId, limit: 50 } : "skip"
+  ) as Parameters<typeof heldInOtherConversation>[0] | undefined;
+  const takeover = manualTakeoverState({
+    ...takeoverInput,
+    heldElsewhere: leadConversations && heldInOtherConversation(leadConversations, conversationId),
+  });
+  const handleResume = () => {
+    const heldElsewhere = takeover?.kind === "taken" && takeover.heldElsewhere;
+    toast.promise(setAiPaused({ conversationId, paused: false }), {
+      loading: t`Liberando…`,
+      success: releaseSuccessMessage(heldElsewhere),
+      error: (e) => mutationErrorMessage(e, t`Não foi possível liberar a conversa. Tente de novo.`),
+    });
+  };
+
   // Menu ⋮ (1 a 1): "Atendimento por IA" com as mesmas ações do botão da IA e "Contato › Tipo de contato…".
   const aiPausedNow = typeof conversation.aiPausedUntil === "number" && conversation.aiPausedUntil > Date.now();
   const aiClassify = !isGroup && (conversation.aiMode === "classify" || (aiConvState as AiConvState)?.mode === "classify");
@@ -479,6 +531,13 @@ export function ConversationHeader({
       triggerRef={menuTriggerRef}
     />
   );
+  // Espera por resposta da equipe: só onde os controles da IA valem (a pausa não afeta "Só classificar").
+  const hold =
+    showAiControls && !isGroup && !aiClassify && !offBusinessRelation(contactRelation)
+      ? humanHoldOf(conversation, Date.now())
+      : null;
+  useExpiryRerender(hold?.until ?? null);
+  const { resumeNow, resuming } = useResumeAiNow(conversationId, conversation.aiMode as string | undefined);
   const aiPaused = aiPausedNow;
   const aiProcessing = aiConvState?.status === "pending" || aiConvState?.status === "processing";
   const subtitle = headerSubtitle({
@@ -640,7 +699,13 @@ export function ConversationHeader({
                 canEditContact={canEditContact}
                 relation={contactRelation}
                 controls={aiControls}
+                hold={hold}
+                resuming={resuming}
+                onResumeNow={() => void resumeNow()}
               />
+            )}
+            {takeover && (
+              <ManualTakeoverControl state={takeover} onAssume={aiControls.assume} onResume={handleResume} />
             )}
             {(hasStripItems || !!children) && (
             <button
@@ -698,6 +763,8 @@ export function ConversationHeader({
         onClose={() => setLanguageDialogOpen(false)}
         {...languageOptions}
       />
+
+      <HumanHoldBar hold={hold} canReply={canReply} resuming={resuming} onResume={() => void resumeNow()} />
 
       {banners}
 

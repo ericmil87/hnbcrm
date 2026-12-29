@@ -4,6 +4,57 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### API, webhooks e MCP fazem parte do Essencial
+
+A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
+
+### Webhooks e atribuição de leads
+
+- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
+- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
+### API
+
+- **Números da equipe pela API, pelo MCP e pelo Copiloto.** Os mesmos números das telas de Equipe, agora ou num período, em `GET /api/v1/reports/team`, no Copiloto e na ferramenta `crm_get_team_report` do MCP (chega na próxima versão do pacote), com a mesma regra de acesso e com permissão de relatórios: a gestão vê a equipe e cada pessoa vê os próprios. Vale nas contas com os relatórios da equipe ligados.
+- **A API mostra quando o lead veio de importação.** O lead passa a trazer `importedAt` (data e hora da importação, em milissegundos) quando foi criado por importação de planilha ou de contatos do celular; nos demais, o campo não aparece.
+
+## [0.103.0] - 2026-12-29
+
+### Agente de fora não passa por cima de quem está atendendo (agora por cliente)
+
+**Muda para todos (pessoas, agentes, entrada do cliente e campanhas):** quando um contato tem dois ou mais leads e um deles está com uma pessoa (ela assumiu a conversa, ou há um repasse esperando uma pessoa), esse lead passa a valer no lugar do mais recente. Conversa assumida vem antes de repasse pendente, e pausa feita por agente não conta. A próxima mensagem do cliente, a "Nova conversa" e a campanha sem lead definido caem nele. Campanha com lead definido no público continua saindo pela conversa desse lead; se a resposta cair na conversa de quem atende, ela conta como resposta da campanha do mesmo jeito. Três exceções: o lead não puxa se a conversa dele no canal da mensagem estiver arquivada; o repasse pendente não puxa se todas as conversas do lead estiverem arquivadas; e repasse pendente há mais de 7 dias deixa de puxar (conversa assumida e repasse aceito não têm prazo). Inclui o cliente em atendimento que preenche o formulário do site: o lead do formulário é criado como antes, mas a mensagem seguinte no WhatsApp cai na conversa de quem o atende. Contato com um lead só não muda.
+
+**Lead fechado:** lead ganho, perdido ou arquivado não puxa mais a mensagem do cliente, mesmo com a conversa ainda assumida. Para o agente a recusa de envio continua valendo enquanto a conversa estiver assumida.
+
+**Campanha e número da conversa:** com a carteira por responsável desligada, a campanha enviada a um cliente em atendimento cai na conversa da pessoa e a passa para o número da campanha (já era assim com um lead só).
+
+**Muda só para agente conectado por chave de API** (membro de IA, ou chave que age como agente). A equipe no app, a chave que age como pessoa e o Atendente IA nativo seguem como antes:
+
+- Criar outro lead ou um contato com o mesmo número não libera mais a escrita: enviar, mandar template ou abrir conversa é recusado (409 `human_owns_conversation`, com `heldVia: "contact"`). A busca olha os 50 leads mais recentes de cada contato e até 5 contatos com o número.
+- Não troca o telefone nem o WhatsApp de um cliente atendido por outro número, nem coloca o número dele em outro contato (409 `human_owns_conversation`). Completar com o mesmo número passa.
+- Não exclui nem leva a Ganho/Perdido o lead que uma pessoa atende, ou o que tem repasse esperando uma (409 `human_owns_conversation`). Lead só atribuído, sem conversa assumida, segue podendo.
+- Criar lead e `/inbound/lead` continuam respondendo 201, e nota interna continua passando.
+
+**Para qualquer chave:** `/inbound/lead` com o e-mail de um contato e o telefone de outro não grava mais o telefone no primeiro. Quando o telefone informado em `/inbound/lead` ou `/leads/create` não fica no contato, ele vira nota no lead e a resposta traz `phoneNotSaved: true`.
+
+**Não conta como atender:** a espera da IA por resposta da equipe (v0.102.0) vale só na conversa respondida e no lead dela. Sem "Assumir" ou repasse, ela não muda onde cai a mensagem do cliente nem barra o agente em outro lead do contato.
+
+## [0.102.0] - 2026-12-28
+
+### A IA espera quando a equipe responde
+
+- **Opção nova, que vem desligada.** A conta pode escolher quanto a IA espera depois que alguém da equipe responde um cliente: não esperar (padrão), 15 minutos, 30 minutos, 1 hora, 2 horas ou até alguém devolver. Ligue em **Configurações › Comportamento na conversa › Quando a equipe responde** (quem gerencia as configurações). Sem ligar, nada muda.
+- **A conversa mostra a espera.** Uma linha abaixo do cabeçalho e o menu da IA dizem até quando a IA está pausada e por quê, com o botão **Voltar agora** (quem pode responder no inbox). Na lista, o ícone da IA passa a se chamar "IA pausada até …".
+- **O que pausa, quando ligada:** resposta digitada no app, encaminhamento, envio de item do catálogo por uma pessoa e resposta digitada no WhatsApp do celular. A espera vale só para aquela conversa e recomeça a cada resposta. A pausa de quem assumiu a conversa nunca é encurtada.
+- **O que NÃO pausa:** template enviado por uma pessoa, a primeira mensagem de "Nova conversa", envio de uma pessoa pela API (REST), pelo Telegram ou pelo Copiloto, mensagem agendada e rascunho aprovado. Também não contam saudação e ausência automáticas reconhecidas, histórico importado, eco de outro app, nota interna, grupo e contato que não é cliente.
+- **Mensagem do celular que parece a do próprio sistema não pausa:** se há um envio do CRM de até 2 minutos ainda sem confirmação com o mesmo texto (ou, em anexo, o mesmo tipo), ela é tratada como eco.
+- **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil` e não consegue escrever, pausar, retomar ou arquivar a conversa nesse intervalo. Vale também quando o próprio agente tinha pausado a IA antes: passado o prazo da pessoa, a pausa dele volta a ser como era. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
+- **Retomar a IA por `ai-pause` ou pelo botão de retomar,** com a espera ligada, passa a registrar a retomada: mensagem do celular anterior a ela, entregue depois, não pausa de novo.
+- **A IA volta quando o prazo vence.** Se a última mensagem do cliente ficou sem resposta por causa da espera, a IA a retoma no vencimento, pelo caminho de sempre (rascunho no modo sugestão, tetos, anti-robô, opt-out). Fora do horário de atendimento, ela espera a abertura. Desligar a opção não interrompe isso nas esperas que já estão valendo.
+- **Quando a mensagem NÃO é retomada:** com "até alguém devolver"; se ela tem mais de 12 horas (ou o atendimento só abre depois disso); se a última mensagem é uma que nunca iria à IA (um "sim" de confirmação de presença, por exemplo), mesmo que haja uma pergunta antes; e se chegou uma resposta da equipe depois dela. Uma mensagem do celular digitada antes da pergunta, mas recebida pelo sistema depois, também conta como resposta.
+- **"Voltar agora"** encerra a espera de uma conversa e devolve à IA o cliente que estava sem resposta; se a IA não puder responder (opt-out, repasse pendente, janela de 24 h, mensagem antiga), a tela diz o motivo. Não desfaz "Assumir", repasse nem pausa feita por outra pessoa ou agente.
+- **Follow-up da IA que cairia durante uma espera com prazo** é adiado para o vencimento, em vez de virar tarefa da equipe.
+
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
 - **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.
@@ -37,15 +88,20 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
 
-### Webhooks e atribuição de leads
+### Comunidade
 
-- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
-- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+- **Regras do projeto por escrito.** O repositório ganhou o `GOVERNANCE.md` (quem decide hoje, o que o projeto se compromete a manter livre sob a licença MIT e como uma mudança de licença, de preço ou de comportamento do atendimento seria avisada antes, sem valer para trás) e o `TRADEMARK.md` (como pedimos que o nome e o logo sejam usados). Titularidade e registro da marca continuam em definição.
+- **Como contribuir.** O `CONTRIBUTING.md` passa a pedir a assinatura dos commits (`git commit -s`, DCO), explica a política para contribuição feita com IA (uma pessoa responde pela mudança e o uso relevante é dito na descrição do PR), pede PR em rascunho cedo para trabalho grande, proíbe dado real de cliente em issue, PR ou discussão e diz que tempo de resposta esperar.
+- **Código de conduta.** O `CODE_OF_CONDUCT.md` passa a dizer quem recebe as denúncias hoje (o mantenedor, que é uma pessoa só) e que ainda não existe um contato externo.
 
-### API
+### Documentação
 
-- **Números da equipe pela API, pelo MCP e pelo Copiloto.** Os mesmos números das telas de Equipe, agora ou num período, em `GET /api/v1/reports/team`, no Copiloto e na ferramenta `crm_get_team_report` do MCP (chega na próxima versão do pacote), com a mesma regra de acesso e com permissão de relatórios: a gestão vê a equipe e cada pessoa vê os próprios. Vale nas contas com os relatórios da equipe ligados.
-- **A API mostra quando o lead veio de importação.** O lead passa a trazer `importedAt` (data e hora da importação, em milissegundos) quando foi criado por importação de planilha ou de contatos do celular; nos demais, o campo não aparece.
+- **Guia de autohospedagem em servidor próprio.** `docs/SELF-HOSTING.pt-BR.md` (e `docs/SELF-HOSTING.md`, em inglês) mostra como rodar o HNBCRM fora do Convex Cloud e da Vercel: backend open source do Convex em Docker, frontend estático e Caddy com TLS, com os arquivos em `docker/selfhost/`. O caminho foi executado de ponta a ponta em uma máquina local (subir, publicar as funções, construir o frontend, criar conta e organização, backup e restauração); ainda não foi executado em uma VPS com domínio e TLS, e e-mail, WhatsApp e IA não foram testados nesse formato. O guia traz a lista do que foi e do que não foi testado e as lacunas do código para esse uso.
+
+### Caixa de entrada
+
+- **Assumir conversa sem a IA nativa.** Com a IA do HNBCRM desligada (ou sem atendente no canal), a conversa de cliente passa a ter o botão "Assumir conversa" no cabeçalho. É o que impede um agente de IA de fora, ligado por chave de API, de escrever ao cliente enquanto você atende. Depois de assumida, o cabeçalho mostra quem assumiu e oferece "Liberar para a IA". No celular o controle é só o ícone. Quando o mesmo cliente está assumido em outra conversa, o cabeçalho diz isso, e liberar uma delas avisa que a outra continua assumida.
+- **Nome longo não empurra mais os botões.** O nome do contato trunca e o menu ⋮ e o microfone ficam dentro da tela.
 
 ## [0.101.0] - 2026-12-27
 

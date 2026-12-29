@@ -25,7 +25,7 @@ HNBCRM (Humans & Bots CRM) is an open-source, multi-tenant CRM for teams that mi
 
 An AI agent — the built-in attendant, or one you bring through the REST API or the MCP server — comes in through the same permissioned door as a team member: a name, a role, scoped permissions and an audit trail. Acts that only a person can confirm (resuming a campaign, releasing a number that asked not to be contacted) are refused to agent keys.
 
-**Try it:** [hnbcrm.com](https://hnbcrm.com) (30-day trial; what each plan includes is on [hnbcrm.com/precos](https://hnbcrm.com/precos)), or run it yourself from this repository (there is no tested self-hosting guide yet).
+**Try it:** [hnbcrm.com](https://hnbcrm.com) (30-day trial; what each plan includes is on [hnbcrm.com/precos](https://hnbcrm.com/precos)), or run it yourself from this repository: [self-hosting guide](docs/SELF-HOSTING.md) (a proof of concept run locally; read its "Tested × not tested" section).
 
 **Who it is for:** people who build and deploy agents for customer service and sales (agencies, freelancers, implementers), and the small businesses they serve. The interface is in Portuguese, Spanish and English; WhatsApp is the main channel.
 
@@ -255,7 +255,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). How the project is run and what it commits to keep free is in [GOVERNANCE.md](GOVERNANCE.md); use of the name and logo is in [TRADEMARK.md](TRADEMARK.md).
 
 ## Acknowledgments
 

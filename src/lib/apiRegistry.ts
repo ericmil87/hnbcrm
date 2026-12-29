@@ -438,9 +438,9 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     path: "/api/v1/conversations/ai-state",
     category: "Conversas",
     title: t`Estado da IA`,
-    description: t`Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA.`,
+    description: t`Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe.`,
     params: [{ name: "conversationId", type: "string", required: true, location: "query", description: t`ID da conversa` }],
-    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
+    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, pauseSource: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
   },
   {
     id: "pause-conversation-ai",
@@ -448,7 +448,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     path: "/api/v1/conversations/ai-pause",
     category: "Conversas",
     title: t`Pausar IA na Conversa`,
-    description: t`Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation.`,
+    description: t`Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied).`,
     params: [
       { name: "conversationId", type: "string", required: true, location: "body", description: t`ID da conversa` },
       { name: "paused", type: "boolean", required: false, location: "body", description: t`true (padrão) pausa; false retoma` },
@@ -481,7 +481,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     path: "/api/v1/conversations/send",
     category: "Conversas",
     title: t`Enviar Mensagem`,
-    description: t`Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo '{ error, code }' (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato "não é cliente" = 409 non_customer, conversa assumida por uma pessoa = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false).`,
+    description: t`Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo '{ error, code }' (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato "não é cliente" = 409 non_customer, conversa assumida por uma pessoa (neste ou em outro lead do mesmo cliente) = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false).`,
     params: [
       { name: "conversationId", type: "string", required: true, location: "body", description: t`ID da conversa` },
       { name: "content", type: "string", required: false, location: "body", description: t`Conteúdo da mensagem (obrigatório sem attachments)` },

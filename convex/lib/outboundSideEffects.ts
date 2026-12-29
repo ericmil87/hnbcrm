@@ -17,6 +17,7 @@ import { firstResponsePatch } from "./conversationTiming";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { maybeAcceptHandoffOnReply } from "./handoffOnReply";
+import { noteHumanReply } from "./humanHold";
 import { metricsOutboundPatch, outboundAuthor } from "./metricsHooks";
 import { firstReplyPatch } from "./leadAssign";
 import { leadContactPatch, outboundContactStamp, type OutboundContact } from "./leadContact";
@@ -122,4 +123,6 @@ export async function applyOutboundMessageSideEffects(
   await scheduleOutboundDispatch(ctx, conversation, messageId);
 
   if (args.humanReply && member.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: member._id, lead });
+  // Resposta humana: a IA espera (opção da conta; regra em lib/humanHold). Depois do aceite: pausa dele não encurta.
+  if (args.humanReply && member.type === "human") await noteHumanReply(ctx, { conversation, via: "app", at: now, senderMemberId: member._id, lead });
 }
