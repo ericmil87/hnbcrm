@@ -41,6 +41,8 @@ const MEMBERS_IN_TOOL = 50;
 /** Um resumo com menos de 1 h não paga outra inferência. */
 const SUMMARY_FRESH_MS = 60 * 60 * 1000;
 const GROUP_POST_LIST_CAP = 50;
+/** Acima disso o cabeçalho do cartão de ativação traz só o total, e a lista vai para o corpo. */
+const GROUPS_IN_HEADER = 5;
 
 function maskPhone(phone: string | undefined): string | null {
   if (!phone) return null;
@@ -494,30 +496,38 @@ async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
     const people = members > 0 ? `${members} ${members === 1 ? "pessoa" : "pessoas"}` : "total de pessoas desconhecido";
     groups.push(`«${oneLine(group?.subject ?? "") || "sem nome"}» (${people})`);
   }
+  const listInBody = groups.length > GROUPS_IN_HEADER;
   const header = [
     `Ativar a publicação «${oneLine(post.name) || "sem nome"}»: ${describeSchedule(scheduleOf(post))}`,
     ...periodLine(post.schedule),
-    `Grupos: ${groups.join(", ")}`,
+    listInBody ? `Grupos: ${groups.length} (a lista está abaixo).` : `Grupos: ${groups.join(", ")}`,
     "A partir daí o CRM publica sozinho nesses horários.",
   ];
+  // O resumo que o modelo lê conta só o texto publicado, sem a lista de grupos.
+  const card = (literal: string, label: string) => {
+    const plain = messageCard(header, literal);
+    if (!listInBody) return plain;
+    const list = groups.map((group, i) => `${i + 1}. ${group}`).join("\n");
+    return { ...plain, preview: messageCard(header, `Grupos:\n${list}\n\n${label}:\n${literal}`).preview };
+  };
   const { ai, library } = post.content;
   if (post.content.kind === "ai") {
     header.push(
       `A IA escreve cada texto a partir da instrução abaixo e ${ai?.requiresApproval ? "espera a aprovação da equipe" : "publica sem aprovação"}.`
     );
-    return messageCard(header, ai?.prompt ?? "");
+    return card(ai?.prompt ?? "", "Instrução para a IA");
   }
   const texts = (library?.items ?? []).map((item) =>
     [item.text, ...(item.attachmentFileIds?.length ? ["(com anexo)"] : [])].filter(Boolean).join("\n")
   );
   if (texts.some((text) => TEMPLATE_RE.test(text))) header.push("O texto abaixo é o modelo: cada grupo recebe uma versão.");
-  if (texts.length === 1) return messageCard(header, texts[0]!);
+  if (texts.length === 1) return card(texts[0]!, "Texto publicado");
   header.push(
     `São ${texts.length} mensagens, uma por horário, ${library?.order === "random" ? "em ordem sorteada" : "na ordem abaixo"}.`
   );
   const next = library?.order === "sequential" ? (library.cursor ?? 0) % texts.length : 0;
   if (next > 0) header.push(`Continua da mensagem ${next + 1}.`);
-  return messageCard(header, texts.map((text, i) => `Mensagem ${i + 1} de ${texts.length}:\n${text}`).join("\n\n"));
+  return card(texts.map((text, i) => `Mensagem ${i + 1} de ${texts.length}:\n${text}`).join("\n\n"), "Textos publicados");
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
