@@ -14,7 +14,7 @@ describe("ConfigPreview: cartão de configuração", () => {
 
   it("colore linhas de diff por prefixo", () => {
     render(<ConfigPreview tool={CONFIG} preview={"- velho\n+ novo"} />);
-    expect(screen.getByText("- velho")).toHaveClass("text-semantic-error");
+    expect(screen.getByText("- velho")).toHaveClass("text-danger-hover");
     expect(screen.getByText("+ novo")).toHaveClass("text-semantic-success");
   });
 
@@ -225,5 +225,32 @@ describe("ConfigPreview: aviso de quem pediu para não receber", () => {
   it("cabeçalho sem corpo e longo: o aviso não entra no trecho recolhido", () => {
     render(<ConfigPreview tool="instructAttendant" preview={`Instruir\n${"y\n".repeat(30)}${WARNING}`} />);
     expect(screen.getByRole("region")).not.toContainElement(screen.getByTestId("preview-attention"));
+  });
+});
+
+describe("ConfigPreview: sinais visuais", () => {
+  const card = (section: string) => `Atendente "Aurora": o que a IA sabe (conhecimento)\n+ novo\n\n${section}`;
+
+  it("ícone de alerta só quando há problema, não na simples lista de datas", () => {
+    const dates = "Datas no texto:\n01/01/2027 · sexta-feira · daqui a 3 dias";
+    const { rerender } = render(<ConfigPreview tool="updateAttendantKnowledge" preview={card(dates)} />);
+    expect(screen.getByTestId("preview-attention").querySelector("svg")).toBeNull();
+    rerender(
+      <ConfigPreview tool="updateAttendantKnowledge" preview={card(`${dates}\nAtenção:\n"30/02/2027" não existe no calendário.`)} />
+    );
+    expect(screen.getByTestId("preview-attention").querySelector("svg")).not.toBeNull();
+  });
+
+  it("texto aberto esmaece embaixo até a rolagem chegar ao fim", () => {
+    render(<ConfigPreview tool="moveLeadsBatch" preview={`Mover 50 leads\n\n${"lead\n".repeat(50)}`} />);
+    fireEvent.click(screen.getByRole("button", { name: /Ver tudo/ }));
+    const region = screen.getByRole("region");
+    Object.defineProperty(region, "scrollHeight", { value: 1000 });
+    Object.defineProperty(region, "clientHeight", { value: 400 });
+    fireEvent.scroll(region);
+    expect(region.className).toContain("mask-image");
+    region.scrollTop = 600;
+    fireEvent.scroll(region);
+    expect(region.className).not.toContain("mask-image");
   });
 });
