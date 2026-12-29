@@ -81,8 +81,8 @@ type BatchMove = {
 const MAX_SKIPPED_NAMES = 10;
 const EMAIL_RE = /[^\s@«»()]+@[^\s@«»()]+\.[^\s@«»()]+/g;
 
-/** Título de lead para a mensagem de resultado: uma linha, sem telefone nem e-mail. */
-const resultName = (title: string) => maskDigitRuns(oneLine(title, 60).replace(EMAIL_RE, "(e-mail)")) || "sem nome";
+/** Título de lead para a mensagem de resultado: uma linha, sem telefone nem e-mail. O corte vem por último: endereço cortado escapa da máscara. */
+const resultName = (title: string) => oneLine(maskDigitRuns(oneLine(title, Infinity).replace(EMAIL_RE, "(e-mail)")), 60) || "sem nome";
 
 type Skip = "missing" | "archived" | "denied" | "same" | "noStage" | "moved" | "target";
 const SKIP_TEXT: Record<Skip, (n: number, stageName: string) => string> = {

@@ -463,6 +463,25 @@ describe("a confirmação confere tudo de novo", () => {
     ]);
   });
 
+  test("título longo com e-mail ou telefone no ponto do corte: mascarado antes de cortar", async () => {
+    const s = await seed();
+    const leads = await addLeads(s, 7);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(leads[0], { title: "Pedido de cem canecas personalizadas, maria.oliveira@empresa.example.com" });
+      await ctx.db.patch(leads[1], { title: "Pedido de cem canecas personalizadas para festa, 11 98765-4321" });
+      await ctx.db.patch(leads[2], { title: "Pedido de cem canecas personalizadas para a festa de fim de ano da turma" });
+    });
+    const id = await propose(s, "marta", leads);
+    await t.run(async (ctx) => {
+      for (const lead of leads.slice(0, 3)) await ctx.db.patch(lead, { archivedAt: Date.now() });
+    });
+    const { message } = (await confirm(s, id)) as { message: string };
+    expect(message.split("\n").at(-1)).toBe(
+      "3 arquivados: Pedido de cem canecas personalizadas, (e-mail), Pedido de cem canecas personalizadas para festa, •••4321, " +
+        "Pedido de cem canecas personalizadas para a festa de fim de…"
+    );
+  });
+
   test("etapa removida ou que passou a fechar: nada muda e o cartão continua aberto", async () => {
     const s = await seed();
     const leads = await addLeads(s, 6);
@@ -601,6 +620,31 @@ describe("retirar um de dois lotes abertos", () => {
   });
 });
 
+test("turno com mais de 100 mensagens: as 5 mudanças do começo continuam contando", async () => {
+  const s = await seed();
+  const leads = await addLeads(s, 6);
+  const threadId = await threadOf(s, "marta");
+  const turnStartedAt = Date.now();
+  // Como o loop: cada resultado entra na conversa antes da ferramenta seguinte.
+  const log = async (tool: string, result: Record<string, unknown>) => {
+    vi.advanceTimersByTime(1);
+    await t.mutation(internal.copilot.internalAppendMessage, {
+      threadId, organizationId: s.organizationId, role: "tool", content: wrapUntrustedJson(`resultado de ${tool}`, result), toolCallId: "c",
+    });
+  };
+  const run = async (id: Id<"leads">): Promise<Out> => {
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "moveLead", argsJson: JSON.stringify(move(id).args), organizationId: s.organizationId, memberId: s.marta.memberId, threadId, turnStartedAt,
+    });
+    await log("moveLead", result);
+    return result;
+  };
+  for (const id of leads.slice(0, 5)) expect((await run(id)).status).toBe(MOVED);
+  for (let i = 0; i < 120; i++) await log("listLeads", { leads: [] });
+  expect((await run(leads[5])).status).toBe(LIMIT);
+  expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(5);
+});
+
 describe("modo automático do Telegram", () => {
   test("a ferramenta de lote não existe: nem no catálogo do turno, nem no executor", async () => {
     const s = await seed();
@@ -618,23 +662,22 @@ describe("modo automático do Telegram", () => {
 
   test("o teto de 5 vale, e a orientação não cita o cartão de lote", async () => {
     const s = await seed();
-    const leads = await addLeads(s, 6);
-    // No modo automático só o cliente do evento é alcançado: os 6 leads são da mesma pessoa, a da conversa em foco.
-    const focusConversationId = await t.run(async (ctx) => {
-      const base = { organizationId: s.organizationId, createdAt: Date.now(), updatedAt: Date.now() };
-      const contactId = await ctx.db.insert("contacts", { ...base, firstName: "Marina", tags: [] });
-      for (const id of leads) await ctx.db.patch(id, { contactId });
-      return await ctx.db.insert("conversations", { ...base, leadId: leads[0], channel: "whatsapp", status: "active", messageCount: 0 });
-    });
+    // No modo automático só o lead do evento é alcançado: as 6 mudanças são nele, indo e voltando de etapa.
+    const [lead] = await addLeads(s, 1);
+    const focusConversationId = await t.run((ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: lead, channel: "whatsapp", status: "active", messageCount: 0, createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
     const threadId = await threadOf(s, "marta");
     const turnStartedAt = Date.now();
     const agentRunId = await t.mutation(internal.agentRuns.internalStartRun, {
       organizationId: s.organizationId, memberId: s.marta.memberId, kind: "telegram_copilot", threadId, model: "fake",
     });
     const results: Out[] = [];
-    for (const id of leads) {
+    for (const stageName of ["Proposta", "Novo", "Proposta", "Novo", "Proposta", "Novo"]) {
       const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
-        name: "moveLead", argsJson: JSON.stringify(move(id).args), organizationId: s.organizationId, memberId: s.marta.memberId,
+        name: "moveLead", argsJson: JSON.stringify(move(lead, stageName).args), organizationId: s.organizationId, memberId: s.marta.memberId,
         threadId, turnStartedAt, agentRunId, via: "telegram_auto", assistantMode: "auto", focusConversationId,
       });
       // O laço do turno grava cada resultado antes da ferramenta seguinte.
@@ -645,6 +688,6 @@ describe("modo automático do Telegram", () => {
     }
     expect(statuses(results)).toEqual([MOVED, MOVED, MOVED, MOVED, MOVED, LIMIT]);
     expect(results[5].message).not.toContain("moveLeadsBatch");
-    expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(5);
+    expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(1);
   });
 });

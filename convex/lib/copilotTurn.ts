@@ -53,16 +53,25 @@ export const MAX_OUTPUT_TOKENS = 2000;
 const STREAM_ATTEMPTS_PER_ROUTE = 3;
 /** `finish_reason: "length"`: a pessoa (e o modelo, no próximo turno) precisa saber que o texto parou no meio. */
 const CUT_NOTICE = "(A resposta foi cortada por tamanho. Peça para continuar.)";
-/**
- * Cortada no meio de uma ferramenta: "continuar" repetiria o mesmo corte, então o aviso diz o que muda o resultado. Nos
- * textos do Atendente a causa é sempre o tamanho; a persona não tem acréscimo, só a tela.
- */
-const CUT_TEXT_START = "(O texto era longo demais para gravar de uma vez, e a mudança não foi feita.";
-const CUT_ACTION_NOTICES: ReadonlyMap<string, string> = new Map([
-  ["updateAttendantKnowledge", `${CUT_TEXT_START} Peça para acrescentar só um trecho por vez, ou troque o texto na tela Configurações → IA.)`],
-  ["updateAttendantPersona", `${CUT_TEXT_START} Peça um texto mais curto, ou faça a troca na tela Configurações → IA.)`],
+/** Saída por ferramenta de texto longo. A persona não tem acréscimo, só a tela. */
+const LONG_TEXT_ADVICE: ReadonlyMap<string, string> = new Map([
+  ["updateAttendantKnowledge", "Peça para acrescentar só um trecho por vez, ou troque o texto na tela Configurações → IA."],
+  ["updateAttendantPersona", "Peça um texto mais curto, ou faça a troca na tela Configurações → IA."],
 ]);
-const CUT_ACTION_NOTICE = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça de novo, em partes menores.)";
+
+/**
+ * Aviso da resposta cortada. No meio de uma ferramenta, "continuar" repetiria o mesmo corte, então ele diz o que muda o
+ * resultado. NENHUMA chamada da rodada é executada: com mais de uma, o aviso diz isso, para a pessoa não supor que as
+ * outras foram feitas. A cortada é a última.
+ */
+function cutNotice(tools: string[]): string {
+  const cut = tools.at(-1);
+  if (cut === undefined) return CUT_NOTICE;
+  const many = tools.length > 1 ? "nenhuma das ações desta resposta foi feita" : null;
+  const advice = LONG_TEXT_ADVICE.get(cut);
+  if (advice) return `(O texto era longo demais para gravar de uma vez, e ${many ?? "a mudança não foi feita"}. ${advice})`;
+  return `(A resposta foi cortada por tamanho e ${many ?? "a última ação não foi feita"}. Peça de novo, em partes menores.)`;
+}
 
 export type CopilotSession = {
   member: { _id: Id<"teamMembers">; name: string; role: string };
@@ -510,8 +519,7 @@ export async function runCopilotTurn(
       if (finish === "length") {
         // Cortada no meio de uma ferramenta: nenhuma chamada da rodada é executada. Os argumentos podem estar
         // incompletos, e vazios virariam `{}` no executor.
-        const cutTool = toolCalls.at(-1)?.function.name;
-        const notice = cutTool === undefined ? CUT_NOTICE : (CUT_ACTION_NOTICES.get(cutTool) ?? CUT_ACTION_NOTICE);
+        const notice = cutNotice(toolCalls.map((tc) => tc.function.name));
         toolCalls = [];
         const suffix = text ? `\n\n${notice}` : notice;
         text += suffix;
