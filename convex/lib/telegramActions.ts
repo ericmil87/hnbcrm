@@ -1506,13 +1506,15 @@ async function stepEditDenied(ctx: MutationCtx, actor: TelegramActor, step: Undo
   return null;
 }
 
-async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep, now: number): Promise<string> {
+async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep, now: number): Promise<{ reverted: boolean; line: string }> {
   const before = (step.before ?? {}) as Record<string, unknown>;
   const label = STEP_LABELS[step.kind] ?? step.kind;
-  if (!(await stepInScope(ctx, actor, step))) return `${label}: não encontrado`;
+  const done = (text: string) => ({ reverted: true, line: `${label}: ${text}` });
+  const kept = (text: string) => ({ reverted: false, line: `${label}: ${text}` });
+  if (!(await stepInScope(ctx, actor, step))) return kept("não encontrado");
   const denied = await stepEditDenied(ctx, actor, step);
-  if (denied) return `${label}: ${denied}`;
-  if (await stepDrifted(ctx, actor, step, now)) return `${label}: mudou depois, não desfiz`;
+  if (denied) return kept(denied);
+  if (await stepDrifted(ctx, actor, step, now)) return kept("mudou depois, não desfiz");
   const restoreConversation = async (conversationId: Id<"conversations"> | null) => {
     const conversation = conversationId ? await ctx.db.get(conversationId) : null;
     if (conversation && conversation.organizationId === actor.org._id) {
@@ -1564,7 +1566,7 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
   switch (step.kind) {
     case "instruct":
       await restoreConversation(ctx.db.normalizeId("conversations", step.refId));
-      return `${label}: instrução cancelada, repasse reaberto`;
+      return done("instrução cancelada, repasse reaberto");
     case "accept_handoff": {
       const handoff = await getTyped(ctx, "handoffs", step.refId);
       await restoreConversation(handoff?.conversationId ?? null);
@@ -1576,12 +1578,12 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
           reasons: ["handoff_accepted"],
         });
       }
-      return `${label}: repasse reaberto para a equipe`;
+      return done("repasse reaberto para a equipe");
     }
     case "complete_task":
     case "snooze_task": {
       const task = await getTyped(ctx, "tasks", step.refId);
-      if (!task || task.organizationId !== actor.org._id) return `${label}: tarefa não encontrada`;
+      if (!task || task.organizationId !== actor.org._id) return kept("tarefa não encontrada");
       if (step.kind === "complete_task") {
         // Through the core: done column, recurrence successor and audit stay consistent.
         const previousColumnId = typeof before.columnId === "string" ? ctx.db.normalizeId("taskColumns", before.columnId) : null;
@@ -1595,36 +1597,36 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
           target: { taskId: task._id },
           reasons: ["task_completed"],
         });
-        return `${label}: reaberta`;
+        return done("reaberta");
       }
       await ctx.db.patch(task._id, {
         snoozedUntil: typeof before.snoozedUntil === "number" ? before.snoozedUntil : undefined,
         updatedAt: now,
       });
-      return `${label}: prazo de volta`;
+      return done("prazo de volta");
     }
     case "create_task": {
       const task = await getTyped(ctx, "tasks", step.refId);
-      if (!task || task.organizationId !== actor.org._id) return `${label}: tarefa não encontrada`;
+      if (!task || task.organizationId !== actor.org._id) return kept("tarefa não encontrada");
       // Cancelled (not hard-deleted): the audit trail of what the assistant did stays.
       await ctx.db.patch(task._id, { status: "cancelled", updatedAt: now });
       await resolveTaskNotifications(ctx, task, "task_cancelled", actor.member._id);
-      return `${label}: cancelada`;
+      return done("cancelada");
     }
     case "move_stage": {
       const lead = await getTyped(ctx, "leads", step.refId);
       const stageId = typeof before.stageId === "string" ? ctx.db.normalizeId("stages", before.stageId) : null;
-      if (!lead || lead.organizationId !== actor.org._id || !stageId) return `${label}: lead não encontrado`;
+      if (!lead || lead.organizationId !== actor.org._id || !stageId) return kept("lead não encontrado");
       await moveLeadToStageCore(ctx, {
         lead,
         newStageId: stageId,
         actor: { type: "human", memberId: actor.member._id },
         metadata: { via: "telegram_auto", undo: true },
       });
-      return `${label}: etapa de volta`;
+      return done("etapa de volta");
     }
     default:
-      return `${label}: não dá para desfazer`;
+      return kept("não dá para desfazer");
   }
 }
 
@@ -1638,7 +1640,17 @@ async function onUndoAutoRecord(ctx: MutationCtx, tap: Tap): Promise<ActionResul
   if (d.undo.undoneAt) return say(tap.chatId, "Isso já foi desfeito.");
   if (d.undo.expiresAt <= tap.now) return say(tap.chatId, "⌛ O prazo para desfazer (10 min) passou.");
   const lines: string[] = [];
-  for (const step of [...d.undo.steps].reverse()) lines.push(await revertStep(ctx, actor, step, tap.now));
+  const reverted: string[] = [];
+  for (const step of [...d.undo.steps].reverse()) {
+    const res = await revertStep(ctx, actor, step, tap.now);
+    lines.push(res.line);
+    if (res.reverted) reverted.push(step.kind);
+  }
+  const card = await contextFor(ctx, actor, tap, d.conversationId ? { conversationId: d.conversationId } : {});
+  const recordOf = (status: string) =>
+    buildRecordCard(card, `${status} · ${formatTime(tap.now, tz)}\n${lines.map((l) => `• ${escapeHtml(l)}`).join("\n")}`, ["instruct", "links"]);
+  // Nothing went back: not an undo (no mark, no audit, does not count towards the pause).
+  if (reverted.length === 0) return { replies: [], edits: [edit(tap, recordOf("⚠️ Nada foi desfeito"))] };
   await ctx.db.patch(d._id, { undo: { ...d.undo, undoneAt: tap.now } });
   await ctx.db.insert("auditLogs", {
     organizationId: actor.org._id,
@@ -1647,7 +1659,7 @@ async function onUndoAutoRecord(ctx: MutationCtx, tap: Tap): Promise<ActionResul
     action: "update",
     actorId: actor.member._id,
     actorType: "human",
-    metadata: { event: "telegram.auto_undo", via: "telegram_auto", steps: d.undo.steps.map((s) => s.kind) },
+    metadata: { event: "telegram.auto_undo", via: "telegram_auto", steps: reverted },
     description: "Desfez ações do modo automático da assistente",
     severity: "medium",
     createdAt: tap.now,
@@ -1663,14 +1675,7 @@ async function onUndoAutoRecord(ctx: MutationCtx, tap: Tap): Promise<ActionResul
     await ctx.db.patch(actor.link._id, { assistant: { ...actor.link.assistant, autoPausedAt: tap.now } });
     replies.push({ chatId: tap.chatId, text: MODE_COPY.pausedByUndos });
   }
-  const conversationId = d.conversationId;
-  const card = await contextFor(ctx, actor, tap, conversationId ? { conversationId } : {});
-  const record = buildRecordCard(
-    card,
-    `↩️ Desfeito · ${formatTime(tap.now, tz)}\n${lines.map((l) => `• ${escapeHtml(l)}`).join("\n")}`,
-    ["instruct", "links"],
-  );
-  return { replies, edits: [edit(tap, record)] };
+  return { replies, edits: [edit(tap, recordOf("↩️ Desfeito"))] };
 }
 
 async function onVetoSend(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
