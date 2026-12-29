@@ -18,10 +18,7 @@
  *
  * PARA QUEM LIGA:
  *  - o teto é de UMA devolução por turno, qualquer que seja o resultado da
- *    segunda conferência. `sameFindings` NÃO serve sozinha de trava contra laço:
- *    dá `false` quando o modelo corrige só uma parte ou o erro muda de forma;
- *  - teste antes se `buildDateReviewMessage` é `null`: duas listas só com avisos
- *    dão `sameFindings` = `true`;
+ *    segunda conferência;
  *  - `excerpt` vem do texto em Unicode NFC. Para achá-lo no original, normalize o
  *    original também (`text.normalize("NFC")`).
  *
@@ -764,12 +761,4 @@ export function buildDateReviewMessage(findings: DateFinding[]): string | null {
   const shown = items.slice(0, MAX_MESSAGE_ITEMS).map((f) => `- ${f.message} ${instruction(f)}`);
   if (items.length > shown.length) shown.push(`- e mais ${items.length - shown.length} com o mesmo tipo de problema.`);
   return ["Há datas a corrigir no texto:", ...shown, "Corrija o texto e chame a ferramenta de novo; não pergunte o ano à pessoa."].join("\n");
-}
-
-/** O modelo voltou com os MESMOS problemas? Compara só os achados `devolver`, sem ordem nem redação. */
-export function sameFindings(a: DateFinding[], b: DateFinding[]): boolean {
-  const keys = (list: DateFinding[]) => new Set(list.filter((f) => f.severity === "devolver").map((f) => f.key));
-  const ka = keys(a);
-  const kb = keys(b);
-  return ka.size === kb.size && [...ka].every((k) => kb.has(k));
 }

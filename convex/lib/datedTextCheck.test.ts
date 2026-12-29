@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildDateReviewMessage,
   checkDatedText,
-  sameFindings,
   type DateCheckLocale,
   type DateFinding,
 } from "./datedTextCheck";
@@ -395,19 +394,6 @@ describe("texto de devolução ao modelo", () => {
     const text = Array.from({ length: 28 }, (_, i) => `Fechado dia ${i + 1}/03.`).join("\n");
     const msg = buildDateReviewMessage(check(text).findings)!;
     expect(msg).toContain("e mais 18");
-  });
-});
-
-describe("sameFindings", () => {
-  const f = (text: string) => check(text).findings;
-  it("mesmo problema com outra redação é o mesmo", () => {
-    expect(sameFindings(f("Volto sábado, 02/01/2026"), f("Retorno: 02/01/2026 (sábado)"))).toBe(true);
-    expect(sameFindings(f("Dia 31/12 e dia 02/01"), f("Volto dia 02/01, fechado dia 31/12"))).toBe(true);
-  });
-  it("problema diferente, resolvido em parte ou só aviso", () => {
-    expect(sameFindings(f("Dia 31/12"), f("Dia 30/12"))).toBe(false);
-    expect(sameFindings(f("Dia 31/12 e dia 02/01"), f("Dia 31/12"))).toBe(false);
-    expect(sameFindings(f("Dia 31/12"), f("Dia 31/12. Peça hoje."))).toBe(true);
   });
 });
 
