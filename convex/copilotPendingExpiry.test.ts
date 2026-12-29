@@ -303,7 +303,7 @@ describe("caso 23a: toda recusa chega em português", () => {
       })
     );
     const text = await refusal(confirm(s, id));
-    expect(text).toMatch(/^Você não tem mais permissão para /);
+    expect(text).toMatch(/^Você não tem mais permissão para .+; peça a um administrador$/);
     expect(await statusOf(id)).toBe("pending");
   });
 
@@ -316,13 +316,43 @@ describe("caso 23a: toda recusa chega em português", () => {
     );
   });
 
-  test("já cancelada diz que foi cancelada; já executada continua 'já resolvida'", async () => {
+  test("o lead foi excluído depois da proposta: diz o que fazer", async () => {
+    const s = await seed();
+    const id = await propose(s, "deleteLead", { leadId: s.leadId });
+    await t.run((ctx) => ctx.db.delete(s.leadId));
+    expect(await refusal(confirm(s, id))).toBe("Lead não existe mais; confira no Funil e peça de novo se ainda precisar");
+  });
+
+  test("membro de outra organização não confirma nem cancela, pelo painel nem pelo Telegram", async () => {
+    const s = await seed();
+    const id = await propose(s, "deleteLead", { leadId: s.leadId });
+    const rui = await t.run(async (ctx) => {
+      const base = { createdAt: Date.now(), updatedAt: Date.now() };
+      const organizationId = await ctx.db.insert("organizations", { name: "Outro Estúdio", slug: "outro-estudio", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, ...base });
+      const userId = await ctx.db.insert("users", { email: "rui@example.com" });
+      const memberId = await ctx.db.insert("teamMembers", { organizationId, userId, name: "Rui", role: "admin", type: "human", status: "active", ...base });
+      return { userId, memberId };
+    });
+    const attempts = [
+      as(rui.userId).mutation(api.copilot.confirmPendingAction, { pendingActionId: id, acceptsExpired: true }),
+      as(rui.userId).mutation(api.copilot.cancelPendingAction, { pendingActionId: id }),
+      t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: rui.memberId }),
+      t.mutation(internal.copilot.internalCancelPendingAction, { pendingActionId: id, memberId: rui.memberId }),
+    ];
+    expect((await Promise.allSettled(attempts)).map((r) => r.status)).toEqual(["rejected", "rejected", "rejected", "rejected"]);
+    expect(await statusOf(id)).toBe("pending");
+    expect(await t.run((ctx) => ctx.db.get(s.leadId))).not.toBeNull();
+    // Quem pediu continua podendo.
+    expect(await confirm(s, id)).toMatchObject({ ok: true });
+  });
+
+  test("já cancelada diz que foi cancelada; já executada diz para pedir de novo", async () => {
     const s = await seed();
     const id = await propose(s, "deleteLead", { leadId: s.leadId });
     await as(s.marta.userId).mutation(api.copilot.cancelPendingAction, { pendingActionId: id });
     expect(await refusal(confirm(s, id))).toBe("Essa proposta foi cancelada; nada foi alterado");
     await t.run((ctx) => ctx.db.patch(id, { status: "executed" }));
-    expect(await refusal(confirm(s, id))).toBe("Ação já resolvida");
+    expect(await refusal(confirm(s, id))).toBe("Proposta já resolvida; peça de novo se ainda precisar");
   });
 });
 

@@ -247,9 +247,9 @@ describe("data dos pedidos anteriores", { timeout: 30_000 }, () => {
     const shown = (await as(s).query(api.copilot.getThreadMessages, { threadId }))!;
     for (const rows of [stored, shown].map((list) => list.map((m) => ({ role: m.role, content: m.content })))) {
       expect(rows.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["apaga esse lead", "Vou fechar dia 25/12"]);
-      // O resultado gravado também continua o original: a troca é só na montagem.
-      expect(rows.find((m) => m.role === "tool")!.content).toContain("confirmacao_necessaria");
     }
+    // O resultado gravado também continua o original: a troca é só na montagem.
+    expect(stored.find((m) => m.role === "tool")!.content).toContain("confirmacao_necessaria");
   });
 });
 

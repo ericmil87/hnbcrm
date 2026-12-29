@@ -9,6 +9,8 @@ import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { internal } from "./_generated/api";
 import schema from "./schema";
+import { mayMentionDate } from "./copilot";
+import { checkDatedText } from "./lib/datedTextCheck";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -203,5 +205,37 @@ describe("copiloto: escrita com attribution + two-phase destrutivo", () => {
       ).filter((s) => s.boardId === result.boardId)
     );
     expect(stages.map((s) => s.name)).toEqual(["Interessado", "Visita", "Fechado", "Perdido"]);
+  });
+});
+
+describe("atalho da conferência de datas (createTask e createQuickReply)", () => {
+  const NOW = Date.UTC(2026, 11, 28, 15);
+  const check = (text: string) =>
+    (["pt-BR", "es", "en"] as const).map((locale) => checkDatedText(text, { now: NOW, timezone: "America/Sao_Paulo", locale }));
+
+  test.each([
+    "Fechamos dia 31/12", "Voltamos em 02/01/2026", "2026-01-02", "Hoje não abrimos", "AMANHÃ fechamos", "Voltamos amanha\u0303", "Ontem mudou",
+    "Anteontem", "Voltamos no primeiro de janeiro", "Primeiro de MARÇO", "Fechado no sábado", "terça que vem", "January 2, 2026", "2 de enero de 2026",
+  ])("confere: %s", (text) => {
+    expect(mayMentionDate(text)).toBe(true);
+  });
+
+  test.each(["Ligar para a Marta", "Mandar a proposta", "Oi! Como posso ajudar?", "Enviar contrato e pedir assinatura", "Call the customer", "Llamar al cliente"])(
+    "pula, e a conferência também não acharia nada: %s",
+    (text) => {
+      expect(mayMentionDate(text)).toBe(false);
+      for (const result of check(text)) expect(result).toEqual({ findings: [], lines: [] });
+    }
+  );
+
+  test("texto sem data grava como antes; com data, o aviso continua", async () => {
+    const t = setup();
+    vi.setSystemTime(NOW);
+    const seed = await seedCopilotOrg(t);
+    const run = (name: string, args: Record<string, unknown>) =>
+      t.mutation(internal.copilot.internalRunCopilotWriteTool, { name, argsJson: JSON.stringify(args), organizationId: seed.organizationId, memberId: seed.adminId });
+    expect(await run("createTask", { title: "Ligar para a Marta" })).toEqual({ status: "criada", taskId: expect.any(String) });
+    expect(await run("createQuickReply", { shortcut: "oi", content: "Oi! Como posso ajudar?" })).toEqual({ status: "criada", quickReplyId: expect.any(String) });
+    expect((await run("createQuickReply", { shortcut: "feriado", content: "Voltamos em 02/01/2026" })).avisosDeData).toHaveLength(1);
   });
 });

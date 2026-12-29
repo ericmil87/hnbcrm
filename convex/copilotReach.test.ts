@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { COPILOT_WRITE_TOOLS } from "./lib/agentTools";
+import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -255,10 +257,32 @@ describe("teto de clientes por pedido", () => {
     const [a, b, c] = await addClients(s, 3);
     expect(statuses(await ask(s, [reply(evil, "Oi > tudo bem?"), reply(a), reply(b), reply(c)]))).toEqual([CARD, CARD, CARD, LIMIT]);
   });
+
+  test("quem não pode criar campanha recebe outra saída: um gerente ou um novo pedido", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.memberId, { role: "agent" }));
+    const results = await ask(s, (await addClients(s, 4)).map((c) => reply(c)));
+    expect(statuses(results)).toEqual([CARD, CARD, CARD, LIMIT]);
+    const { message } = results[3];
+    expect(message).not.toMatch(/createCampaignDraft|tela de Campanhas/);
+    expect(message).toMatch(/quais clientes já foram/);
+    expect(message).toMatch(/gerente ou administrador/);
+    expect(message).toMatch(/novo pedido/);
+  });
+
+  test("grupos: a mesma saída para quem não pode criar campanha", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.memberId, { role: "agent" }));
+    const results = await ask(s, [publish(await addGroup(s, "Alunos", 184)), publish(await addGroup(s, "Turma da noite", 40))]);
+    expect(statuses(results)).toEqual([CARD, LIMIT]);
+    expect(results[1].message).not.toMatch(/createCampaignDraft|tela de Campanhas/);
+    expect(results[1].message).toMatch(/gerente ou administrador/);
+    expect(results[1].message).toMatch(/novo pedido/);
+  });
 });
 
-describe("caso 50: muitos clientes viram rascunho de campanha", () => {
-  test("público manual com os 8 telefones, sem cartão e sem envio", async () => {
+describe("caso 50: createCampaignDraft com público manual", () => {
+  test("os 8 telefones entram no rascunho, sem cartão, sem envio e sem lançar", async () => {
     const s = await seed();
     const clients = await addClients(s, 8);
     const [draft] = await ask(s, [
@@ -384,6 +408,21 @@ describe("caso 52: contato que pediu para não receber", () => {
     await optOut(s, a);
     await expect(confirm(s, card._id)).rejects.toThrow(/pediu para não receber/);
     expect(await t.run((ctx) => ctx.db.query("aiReplyQueue").collect())).toEqual([]);
+  });
+
+  test("rascunho novo: pediu para não receber entre o cartão e o clique, a IA não é acionada", async () => {
+    const s = await seed();
+    const [a] = await addClients(s, 1);
+    // `regenerateAiReply` só tem cartão na sugestão do Telegram.
+    const id = await t.mutation(internal.telegramCopilot.internalCreateSuggestion, {
+      organizationId: s.organizationId, memberId: s.memberId, conversationId: a.conversationId,
+      tool: "regenerateAiReply", args: { reason: "mais curta" }, preview: "refazer o rascunho",
+    });
+    expect((await pendings())[0].preview).not.toContain(WARNING);
+    await optOut(s, a);
+    await expect(confirm(s, id)).rejects.toThrow(/pediu para não receber/);
+    expect(await t.run((ctx) => ctx.db.query("aiReplyQueue").collect())).toEqual([]);
+    expect((await pendings())[0].status).toBe("pending");
   });
 
   test("sugestão do Telegram: o cartão avisa e a confirmação vale como aceite", async () => {
@@ -566,6 +605,81 @@ describe("modo automático do Telegram", () => {
     expect(await pendings()).toEqual([]);
     expect((await auto(s, a, reply(a))).status).toBe(CARD);
     expect((await auto(s, a, instruct(a))).status).toBe("ok");
+  });
+
+  /** Uma chamada de cada ferramenta que o modo automático pode usar, sempre com o lead nos argumentos. */
+  const AUTO_CALLS: Record<string, (c: Client) => Call> = {
+    sendCustomerReply: (c) => reply(c),
+    instructAttendant: instruct,
+    regenerateAiReply: regenerate,
+    moveLead: (c) => ({ name: "moveLead", args: { leadId: c.leadId, stageName: "Perdido", reason: "pediu" } }),
+    createTask: (c) => ({ name: "createTask", args: { leadId: c.leadId, title: "Ligar para o cliente" } }),
+  };
+  const addLostStage = (s: Seed) =>
+    t.run((ctx) =>
+      ctx.db.insert("stages", {
+        organizationId: s.organizationId, boardId: s.boardId, name: "Perdido", color: "#6366f1", order: 1, isClosedWon: false, isClosedLost: true,
+        createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+  /** Tudo que uma dessas ferramentas poderia mudar. */
+  const state = () =>
+    t.run(async (ctx) => ({
+      leads: await ctx.db.query("leads").collect(),
+      conversations: await ctx.db.query("conversations").collect(),
+      tasks: await ctx.db.query("tasks").collect(),
+      messages: await ctx.db.query("messages").collect(),
+      pendings: await ctx.db.query("pendingActions").collect(),
+      queue: await ctx.db.query("aiReplyQueue").collect(),
+      activities: await ctx.db.query("activities").collect(),
+      audits: await ctx.db.query("auditLogs").collect(),
+    }));
+
+  test("toda ferramenta do modo automático está nesta suíte e só aponta o cliente por leadId", () => {
+    expect(Object.keys(AUTO_CALLS).sort()).toEqual([...AUTO_WRITE_TOOLS].sort());
+    for (const spec of COPILOT_WRITE_TOOLS.filter((x) => AUTO_WRITE_TOOLS.has(x.name))) {
+      // Parâmetro novo que aponte registro precisa entrar em `leadOutsideAutoEvent`.
+      expect(Object.keys((spec.parameters as { properties: object }).properties).filter((k) => /ids?$/i.test(k)), spec.name).toEqual(["leadId"]);
+    }
+  });
+
+  test.each(Object.keys(AUTO_CALLS))("%s: age no lead do evento; no de outro cliente é recusada e nada muda", async (name) => {
+    const s = await seed();
+    await addLostStage(s);
+    const [a, b] = await addClients(s, 2);
+    const before = await state();
+    for (const focus of [a, null]) {
+      const refused = await auto(s, focus, AUTO_CALLS[name](b));
+      expect(refused.status).toBe("fora_do_evento");
+      expect(refused.message).toContain("modo automático");
+    }
+    expect((await auto(s, a, { name, args: { ...AUTO_CALLS[name](a).args, leadId: "id-inventado" } })).status).toBe("fora_do_evento");
+    expect(await state()).toEqual(before);
+
+    const done = await auto(s, a, AUTO_CALLS[name](a));
+    expect(done.error).toBeUndefined();
+    expect(["ok", CARD, "movido", "criada"]).toContain(done.status);
+  });
+
+  test("outro lead do mesmo contato é o cliente do evento; tarefa sem lead fica no lead do evento", async () => {
+    const s = await seed();
+    await addLostStage(s);
+    const [a] = await addClients(s, 1);
+    const again = await addClient(s, 9, { contactId: a.contactId });
+    expect((await auto(s, a, AUTO_CALLS.moveLead(again))).status).toBe("movido");
+    const task = await auto(s, a, { name: "createTask", args: { title: "Ligar para o cliente" } });
+    expect((await t.run((ctx) => ctx.db.get(task.taskId as Id<"tasks">)))!.leadId).toBe(a.leadId);
+  });
+
+  test("fora do modo automático nada muda: com foco em um cliente, a pessoa age em outro", async () => {
+    const s = await seed();
+    await addLostStage(s);
+    const [a, b] = await addClients(s, 2);
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "moveLead", argsJson: JSON.stringify(AUTO_CALLS.moveLead(b).args), organizationId: s.organizationId, memberId: s.memberId,
+      threadId: s.threadId, turnStartedAt: Date.now(), focusConversationId: a.conversationId,
+    });
+    expect(result.status).toBe("movido");
   });
 
   test("contato que pediu para não receber: a automação não dá o aceite", async () => {
