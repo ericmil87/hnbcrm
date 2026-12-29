@@ -23,6 +23,7 @@
  *    original também (`text.normalize("NFC")`).
  *
  * DECISÕES (falso alarme é o risco principal; na dúvida, silêncio):
+ *  - dia/mês que não existe (31/02, 31/04, 29/02 fora de ano bissexto) só avisa, e não entra em `lines`;
  *  - uma data gera no máximo UM achado: dia da semana errado > fim de intervalo
  *    antes do início > passada > sem ano;
  *  - intervalo ("24/12 a 02/01") se resolve pela ponta FINAL: o fim é a próxima
@@ -47,7 +48,13 @@ import { safeTimezone } from "./promptDateTime";
 import { addLocalDays, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf, weekdayOf } from "./schedTime";
 
 export type DateCheckLocale = "pt-BR" | "es" | "en";
-export type DateFindingType = "weekday_mismatch" | "inverted_range" | "past_date" | "missing_year" | "relative_word";
+export type DateFindingType =
+  | "weekday_mismatch"
+  | "inverted_range"
+  | "past_date"
+  | "missing_year"
+  | "relative_word"
+  | "impossible_date";
 export type DateFindingSeverity = "devolver" | "avisar";
 
 export type DateFinding = {
@@ -59,7 +66,7 @@ export type DateFinding = {
   key: string;
   /** Frase pronta em português, sem instrução ao modelo (serve de aviso no cartão). */
   message: string;
-  /** Data a que o achado se refere (a escrita, ou a resolvida quando falta o ano). `null` em `relative_word`. */
+  /** Data a que o achado se refere (a escrita, ou a resolvida quando falta o ano). `null` em `relative_word` e `impossible_date`. */
   date: LocalDate | null;
   /** Correção proposta; `label` em DD/MM/AAAA. */
   suggestion: { date: LocalDate; label: string } | null;
@@ -287,6 +294,8 @@ type Mention = {
   yearOffset: number | null;
   before: WeekdayRef | null;
   after: WeekdayRef | null;
+  /** Dia e mês plausíveis que o calendário não tem (31/02, 29/02/2027). */
+  impossible: boolean;
 };
 
 function weekdayRef(name: string, start: number): WeekdayRef {
@@ -373,8 +382,9 @@ function scan(text: string, folded: string, ends: number[], today: LocalDate, lo
       if (day <= 12 && month <= 12 && day !== month) return;
       if (month > 12) [day, month] = [month, day];
     }
-    if (!isValidLocalDate(isoOf(year ?? 2000, month, day))) return; // 2000 é bissexto: 29/02 sem ano vale
-    out.push({ start, end, day, month, year, needsCue: !spoken && (opts.needsCue ?? false), yearOffset: spoken ? (spoken[0].includes("deste") ? 0 : 1) : null, before, after });
+    if (month < 1 || month > 12 || day < 1 || day > 31) return; // "45/13" não é data
+    const impossible = !isValidLocalDate(isoOf(year ?? 2000, month, day)); // 2000 é bissexto: 29/02 sem ano vale
+    out.push({ start, end, day, month, year, needsCue: !spoken && (opts.needsCue ?? false), yearOffset: spoken ? (spoken[0].includes("deste") ? 0 : 1) : null, before, after, impossible });
   };
   const contextBefore = (at: number) => folded.slice(Math.max(0, at - CONTEXT_CHARS), at);
 
@@ -656,6 +666,18 @@ function dateFinding(text: string, folded: string, ends: number[], dates: Resolv
   return null;
 }
 
+function impossibleFinding(excerpt: string, m: Mention): DateFinding {
+  return {
+    type: "impossible_date",
+    severity: "avisar",
+    excerpt,
+    key: `impossible_date|${m.year ?? ""}-${pad2(m.month)}-${pad2(m.day)}`,
+    message: `"${excerpt}" não existe no calendário.`,
+    date: null,
+    suggestion: null,
+  };
+}
+
 const RELATIVE = new RegExp(`(?<![a-z0-9-])(?:depois\\s{1,3}de\\s{1,3}amanha|anteontem|hoje|amanha|ontem)(?![a-z0-9-])`, "g");
 const RELATIVE_OFFSET: Record<string, number> = { hoje: 0, amanha: 1, ontem: -1, anteontem: -2 };
 
@@ -717,7 +739,9 @@ function checkOn(text: string, today: LocalDate, locale: DateCheckLocale): Dated
     .replace(/[*_]/g, " ");
   const ends = sentenceEnds(folded);
 
-  const dates = resolveYears(folded, dropRecurring(folded, ends, scan(source, folded, ends, today, locale)), today);
+  const mentions = scan(source, folded, ends, today, locale);
+  const existing = mentions.filter((m) => !m.impossible);
+  const dates = resolveYears(folded, dropRecurring(folded, ends, existing), today);
   const weekdays = pairWeekdays(dates);
 
   const found: { at: number; finding: DateFinding }[] = [];
@@ -725,6 +749,9 @@ function checkOn(text: string, today: LocalDate, locale: DateCheckLocale): Dated
     const finding = dateFinding(source, folded, ends, dates, i, weekdays[i], today);
     if (finding) found.push({ at: m.start, finding });
   });
+  for (const m of mentions) {
+    if (m.impossible) found.push({ at: m.start, finding: impossibleFinding(source.slice(m.start, m.end), m) });
+  }
   if (locale === "pt-BR") found.push(...relativeFindings(source, folded, ends, dates, today));
   found.sort((a, b) => a.at - b.at);
 
