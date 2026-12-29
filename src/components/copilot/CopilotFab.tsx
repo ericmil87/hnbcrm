@@ -234,7 +234,9 @@ export function CopilotFab({ onOpen, hidden = false, organizationId }: CopilotFa
           ? t`Abrir Copiloto`
           : count === 1
             ? t`Abrir Copiloto: ${count} proposta para confirmar`
-            : t`Abrir Copiloto: ${count} propostas para confirmar`
+            : count > MAX_BADGE
+              ? t`Abrir Copiloto: mais de ${MAX_BADGE} propostas esperando`
+              : t`Abrir Copiloto: ${count} propostas para confirmar`
       }
       aria-description={t`Arraste para reposicionar`}
       title={t`Copiloto — arraste para reposicionar`}

@@ -4749,6 +4749,10 @@ msgstr "Open Copilot: {count} proposal to confirm"
 msgid "Abrir Copiloto: {count} propostas para confirmar"
 msgstr "Open Copilot: {count} proposals to confirm"
 
+#: src/components/copilot/CopilotFab.tsx
+msgid "Abrir Copiloto: mais de {MAX_BADGE} propostas esperando"
+msgstr "Open Copilot: more than {MAX_BADGE} proposals waiting"
+
 #: src/components/settings/billing/BillingCards.tsx
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Abrir fatura"
