@@ -4022,7 +4022,6 @@ msgid "4 horas"
 msgstr "4 hours"
 
 #: src/pages/DevelopersPage.tsx
-#: src/pages/DevelopersPage.tsx
 msgid "4 tools"
 msgstr "4 tools"
 

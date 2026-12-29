@@ -22,7 +22,7 @@ import {
   type DashboardLayer,
   type DashboardPeriod,
 } from "@/lib/dashboardV2";
-import { formatDayMonth, formatRelative } from "@/lib/format";
+import { formatDayKeyMonth, formatRelative } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
@@ -138,8 +138,8 @@ function periodLabel(period: DashboardPeriod): string {
 function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
   const runs = layerRuns(items);
   const firstPeriod = runs.findIndex((r) => r.period);
-  const from = formatDayMonth(period.from);
-  const to = formatDayMonth(period.to);
+  const from = formatDayKeyMonth(period.from);
+  const to = formatDayKeyMonth(period.to);
   const { now: readAt } = useCardData();
   const page = useMemo((): ReportsPageValue => {
     const choice = periodChoiceOf(period, localDayHour(readAt, timeZone).day);

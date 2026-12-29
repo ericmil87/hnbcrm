@@ -198,7 +198,7 @@ export function formatDuration(seconds: number | null | undefined): string {
 }
 
 /** Chave de dia "2026-09-28" → "28/09". */
-export function formatDayMonth(date: string): string {
+export function formatDayKeyMonth(date: string): string {
   const [, m, d] = date.split("-");
   return `${d}/${m}`;
 }

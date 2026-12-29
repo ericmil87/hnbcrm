@@ -9,7 +9,7 @@ import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
 import { useReportsPage } from "@/components/reports/reportsContext";
 import { isMonthToDate } from "@/lib/dashboardV2";
-import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
+import { EMPTY, formatCount, formatDayKeyMonth } from "@/lib/format";
 import { periodDays } from "@/lib/reportPeriod";
 import { periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
 import { api } from "../../../../../convex/_generated/api";
@@ -184,7 +184,7 @@ interface TileProps {
 }
 
 function Tile({ label, value, fallback, before, since, team }: TileProps) {
-  const day = since ? formatDayMonth(since) : "";
+  const day = since ? formatDayKeyMonth(since) : "";
   return (
     <div className="min-w-0">
       <StatNumber label={label} value={value ?? EMPTY} comparison={before !== null && value !== null ? t`antes: ${before}` : undefined} />

@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { BarList, CHART_COLORS, ColumnBars, StackedBar, TimeBandHistogram } from "@/components/ui/charts";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
-import { EMPTY, formatCount, formatDayMonth, formatMoneyShort } from "@/lib/format";
+import { EMPTY, formatCount, formatDayKeyMonth, formatMoneyShort } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
 import { memberListPath } from "@/lib/teamLinks";
 import {
@@ -434,7 +434,7 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
               <ColumnBars
                 ariaLabel={t`Por semana`}
                 formatValue={formatCount}
-                items={weeks.map((w) => ({ key: w.fromDay, label: formatDayMonth(w.fromDay), value: weekReceived(w, result.measuredSince) }))}
+                items={weeks.map((w) => ({ key: w.fromDay, label: formatDayKeyMonth(w.fromDay), value: weekReceived(w, result.measuredSince) }))}
               />
             </div>
           )}
