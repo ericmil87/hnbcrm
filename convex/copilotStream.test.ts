@@ -399,6 +399,26 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(r.events.at(-1)!.type).toBe("done");
   });
 
+  test.each([
+    ["duas tarefas", ["createTask", "createTask"], "em partes menores"],
+    ["tarefa completa e texto longo cortado", ["createTask", "updateAttendantKnowledge"], "acrescentar só um trecho por vez"],
+    ["tarefa completa e persona cortada", ["createTask", "updateAttendantPersona"], "Peça um texto mais curto"],
+  ])("rodada cortada com mais de uma ação (%s): diz que nenhuma foi feita", async (_name, names, advice) => {
+    const last = names.length - 1;
+    const r = await turn([
+      lengthFrames(
+        names.map((name, index) => ({
+          tool_calls: [{ index, id: `call_${index}`, function: { name, arguments: index === last ? '{"title":"Ligar para a Ma' : '{"title":"Ligar para a Luz"}' } }],
+        }))
+      ),
+    ]);
+    const { content } = r.messages.at(-1)!;
+    expect(content).toContain("nenhuma das ações desta resposta foi feita");
+    expect(content).toContain(advice);
+    expect(content).not.toMatch(/continuar|última ação/i);
+    expect(r.tasks).toEqual([]);
+  });
+
   test("espaços e quebras no início e no fim não são gravados", async () => {
     const r = await turn([textFrames("   \n  Olá, Marta! \n")]);
     expect(r.messages.at(-1)).toMatchObject({ content: "Olá, Marta!", status: "done" });
