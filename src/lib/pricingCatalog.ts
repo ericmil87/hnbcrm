@@ -44,11 +44,11 @@ export type PlanDisplay = {
   groupsMode: "included" | "addon" | "none";
   groupsAddonMax: number | null;
   hasCentral: boolean;
-  /** Módulos de equipe (setores, tradução, API) incluídos. */
+  /** Módulos de equipe (setores, tradução) incluídos. API e webhooks vêm em todos os planos. */
   hasTeamModules: boolean;
 };
 
-const TEAM_MODULES: readonly GatedModule[] = ["departments", "translation", "api"];
+const TEAM_MODULES: readonly GatedModule[] = ["departments", "translation"];
 
 export function planDisplay(plan: PlanKey, cycle: BillingCycle): PlanDisplay {
   const def = PLANS[plan];

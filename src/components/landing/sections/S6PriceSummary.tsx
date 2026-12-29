@@ -23,7 +23,7 @@ const AUDIENCE: Record<PlanDisplay["key"], string> = defineCopy(() => ({
 
 const LAST_LINE: Record<PlanDisplay["key"], string> = defineCopy(() => ({
   essencial: t`Usuários ilimitados`,
-  profissional: t`Grupos, departamentos, tradução e API`,
+  profissional: t`Grupos, departamentos e tradução`,
   escala: t`Suporte prioritário`,
   empresa: t`Gerente de conta`,
 }));
@@ -103,8 +103,8 @@ export function S6PriceSummary() {
         <div className="mt-6 space-y-2 border-t border-border pt-4 text-sm text-text-secondary">
           <p>
             <Trans>
-              Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em todos os planos. Passou da franquia? A
-              IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher.
+              Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda, API e webhooks vêm em todos os planos. Passou da
+              franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher.
             </Trans>
           </p>
           <p className="flex items-center gap-2 font-medium text-text-primary">

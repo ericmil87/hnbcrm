@@ -27,7 +27,6 @@ export function valueToInput(value: CalculatorValue, cycle: BillingCycle): Prici
       groups: value.groups,
       departments: value.teamModules,
       translation: value.teamModules,
-      api: value.teamModules,
     },
     cycle,
   };

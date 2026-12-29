@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.104.0] - 2026-12-29
 
 ### A IA retoma quando quem assumiu deixa o cliente sem resposta
 
@@ -13,6 +13,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Na dúvida, a conversa fica com quem assumiu.** Ela não volta quando: o cliente pediu para falar com uma pessoa e ainda não foi respondido; há repasse esperando uma pessoa; o mesmo lead tem outra conversa sendo atendida por alguém; há uma mensagem agendada para sair (a volta fica para depois dela); o Atendente não está em "responder sozinha"; o limite de gastos ou de conversas do mês foi atingido ou o plano está inativo; a janela de 24 h (WhatsApp oficial, Instagram, Messenger) estaria fechada; há suspeita de robô; a conversa está arquivada ou o lead fechado ou arquivado; o contato pediu para não falar com a IA ou não é cliente; a pausa foi feita por agente; a mensagem sem resposta é uma que nunca iria para a IA (por exemplo, enviada por uma integração com chave de agente). Também não volta se, na hora de responder, a última mensagem do cliente já tiver mais que o prazo escolhido somado a 12 horas.
 - **Transferir a conversa** para outra pessoa recomeça o prazo para ela.
 - **Na tela.** Em Configurações, no painel de conversa do Atendente IA, o cartão "Conversa assumida sem resposta" tem o seletor "Se quem assumiu não responder o cliente". Quando há uma volta marcada, a conversa mostra abaixo do cabeçalho e no menu da IA "Volta para a IA às HH:MM se ninguém responder" (com a data quando não é hoje), e o ícone da IA na lista diz o mesmo. A linha some quando o horário passa.
+
+### API, webhooks e MCP fazem parte do Essencial
+
+A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.
 
 ## [0.103.0] - 2026-12-29
 
