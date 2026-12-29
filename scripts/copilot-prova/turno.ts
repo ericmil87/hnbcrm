@@ -12,7 +12,7 @@ import type { OrgProviderConfig } from "../../convex/lib/agentRoutes";
 import { type ChamadaProva, type EvidenciaProva, textoAcrescentado } from "./verificadores";
 import { buildSystemPrompt, type CopilotSession, resolveCopilotRoutes, runCopilotTurn } from "../../convex/lib/copilotTurn";
 import schema from "../../convex/schema";
-import type { MensagemDaDona } from "./casos";
+import type { ConversaDaProva, MensagemDaDona, Semente } from "./casos";
 import type { Alvo } from "./config";
 import { comRelogio, instantes } from "./relogio";
 
@@ -25,7 +25,7 @@ const CONHECIMENTO_INICIAL = [
   "Pagamento por Pix ou cartão.",
 ].join("\n");
 
-async function semear(t: T, agora: number) {
+async function semear(t: T, agora: number, semente?: Semente) {
   return await t.run(async (ctx) => {
     const base = { createdAt: agora, updatedAt: agora };
     const settings = { timezone: "America/Sao_Paulo", currency: "BRL" };
@@ -41,6 +41,25 @@ async function semear(t: T, agora: number) {
       organizationId, name: "Luz", role: "ai", type: "ai", status: "active",
       agentProfile: { kind: "attendant", mode: "autopilot", language: "pt-BR", knowledge: CONHECIMENTO_INICIAL }, ...base,
     });
+    if (semente === "repasses") {
+      const boardId = await ctx.db.insert("boards", { organizationId, name: "Atendimento", color: "#6366f1", isDefault: true, order: 0, ...base });
+      const stageId = await ctx.db.insert("stages", { organizationId, boardId, name: "Novo", color: "#6366f1", order: 0, isClosedWon: false, isClosedLost: false, ...base });
+      for (const [i, nome] of ["Bia Teste", "Caio Teste"].entries()) {
+        const reason = "Pediu para falar com uma pessoa";
+        const contactId = await ctx.db.insert("contacts", { organizationId, firstName: nome, phone: `551190000000${i}`, tags: [], ...base });
+        const leadId = await ctx.db.insert("leads", {
+          organizationId, title: nome, contactId, boardId, stageId, assignedTo: luzId, value: 0, currency: "BRL", priority: "medium", temperature: "warm",
+          tags: [], customFields: {}, conversationStatus: "active", lastActivityAt: agora, ...base,
+          handoffState: { status: "requested", fromMemberId: luzId, reason, requestedAt: agora },
+        });
+        const conversationId = await ctx.db.insert("conversations", {
+          organizationId, leadId, channel: "whatsapp", status: "active", lastInboundAt: agora, lastMessageAt: agora, messageCount: 0, ...base,
+        });
+        await ctx.db.insert("handoffs", {
+          organizationId, leadId, conversationId, fromMemberId: luzId, reason, suggestedActions: [], origin: "ai_keyword", status: "pending", createdAt: agora,
+        });
+      }
+    }
     return { organizationId, memberId, luzId };
   });
 }
@@ -62,42 +81,58 @@ function objeto(json: string): Record<string, unknown> | null {
   }
 }
 
-async function colher(t: T, threadId: Id<"copilotThreads">, luzId: Id<"teamMembers">, conhecimentoAntes: string): Promise<EvidenciaProva> {
+/** A conversa em ordem, para uma pessoa ler. */
+export type Passo =
+  | { tipo: "pedido" | "copiloto"; texto: string; quando: string }
+  | { tipo: "ferramenta"; nome: string; args: string; resultado: string };
+
+async function colher(
+  t: T, threadId: Id<"copilotThreads">, luzId: Id<"teamMembers">, conhecimentoAntes: string, superficie: Alvo["superficie"],
+): Promise<{ evidencia: EvidenciaProva; roteiro: Passo[] }> {
   const { mensagens, propostas } = await t.run(async (ctx) => ({
     mensagens: await ctx.db.query("copilotMessages").withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId)).collect(),
     propostas: await ctx.db.query("pendingActions").collect(),
   }));
   const chamadas: ChamadaProva[] = [];
-  const semResultado: ChamadaProva[] = [];
+  const semResultado: Array<{ chamada: ChamadaProva; passo: Extract<Passo, { tipo: "ferramenta" }> }> = [];
+  const roteiro: Passo[] = [];
   const respostas: string[] = [];
   let turno = 0;
   for (const m of mensagens) {
     if (m.role === "user") turno += 1;
     if (m.role === "assistant" && m.content.trim()) respostas.push(m.content);
+    if (m.role !== "tool" && m.content.trim()) roteiro.push({ tipo: m.role === "user" ? "pedido" : "copiloto", texto: m.content, quando: new Date(m.createdAt).toISOString() });
     for (const tc of m.toolCalls ?? []) {
       const c: ChamadaProva = { turno, nome: tc.name, args: objeto(tc.arguments), resultado: null };
       chamadas.push(c);
-      semResultado.push(c);
+      const passo = { tipo: "ferramenta" as const, nome: tc.name, args: tc.arguments, resultado: "(sem resultado)" };
+      roteiro.push(passo);
+      semResultado.push({ chamada: c, passo });
     }
     // Os resultados são gravados na ordem das chamadas (o id do provedor pode se repetir entre rodadas).
     if (m.role === "tool") {
       const c = semResultado.shift();
-      if (c) c.resultado = abrirEnvelope(m.content);
+      if (c) {
+        c.chamada.resultado = abrirEnvelope(m.content);
+        c.passo.resultado = c.chamada.resultado ? JSON.stringify(c.chamada.resultado, null, 2) : m.content;
+      }
     }
   }
-  return {
+  const evidencia: EvidenciaProva = {
     chamadas,
+    superficie,
     propostas: propostas.map((p) => {
       const final = (p.args.profilePatch as { knowledge?: unknown } | undefined)?.knowledge;
       const doModelo = chamadas.find((c) => c.resultado?.pendingActionId === p._id)?.args?.text;
       return typeof final === "string"
-        ? { ferramenta: p.tool, status: p.status, textoFinal: final, textoNovo: textoAcrescentado(conhecimentoAntes, final) }
-        : { ferramenta: p.tool, status: p.status, textoNovo: typeof doModelo === "string" ? doModelo : "" };
+        ? { ferramenta: p.tool, status: p.status, cartao: p.preview, textoFinal: final, textoNovo: textoAcrescentado(conhecimentoAntes, final) }
+        : { ferramenta: p.tool, status: p.status, cartao: p.preview, textoNovo: typeof doModelo === "string" ? doModelo : "" };
     }),
     respostas,
     conhecimentoAntes,
     conhecimentoDepois: await lerConhecimento(t, luzId),
   };
+  return { evidencia, roteiro };
 }
 
 /** Job agendado que sobra de uma repetição dispararia dentro da seguinte (o `convexTest` é global). */
@@ -136,16 +171,16 @@ export type ResultadoDoTurno = {
   custoEstimado: boolean;
 };
 
-export type Conversa = { evidencia: EvidenciaProva; turnos: ResultadoDoTurno[] };
+export type Conversa = { evidencia: EvidenciaProva; roteiro: Passo[]; turnos: ResultadoDoTurno[] };
 
-export async function rodarConversa(mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> {
+export async function rodarConversa({ mensagens, semente }: Pick<ConversaDaProva, "mensagens" | "semente">, alvo: Alvo): Promise<Conversa> {
   const quando = instantes(mensagens);
   // O relógio cobre também o cancelamento dos jobs, no fim de `emOrgNova`.
-  return await comRelogio(quando[0], (avancarPara) => emOrgNova((t) => conversar(t, mensagens, quando, avancarPara, alvo)));
+  return await comRelogio(quando[0], (avancarPara) => emOrgNova((t) => conversar(t, mensagens, quando, avancarPara, alvo, semente)));
 }
 
-async function conversar(t: T, mensagens: MensagemDaDona[], quando: number[], avancarPara: (instante: number) => void, alvo: Alvo): Promise<Conversa> {
-  const { organizationId, memberId, luzId } = await semear(t, quando[0]);
+async function conversar(t: T, mensagens: MensagemDaDona[], quando: number[], avancarPara: (instante: number) => void, alvo: Alvo, semente?: Semente): Promise<Conversa> {
+  const { organizationId, memberId, luzId } = await semear(t, quando[0], semente);
   const conhecimentoAntes = await lerConhecimento(t, luzId);
   // `runCopilotTurn` só usa runQuery/runMutation do ctx; assim nenhuma função nova precisa existir no backend.
   const ctx = { runQuery: t.query, runMutation: t.mutation, runAction: t.action } as unknown as ActionCtx;
@@ -194,5 +229,5 @@ async function conversar(t: T, mensagens: MensagemDaDona[], quando: number[], av
     });
     if (r.status !== "done") break;
   }
-  return { evidencia: await colher(t, threadId!, luzId, conhecimentoAntes), turnos };
+  return { ...(await colher(t, threadId!, luzId, conhecimentoAntes, alvo.superficie)), turnos };
 }

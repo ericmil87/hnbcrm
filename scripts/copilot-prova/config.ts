@@ -3,7 +3,7 @@
  * do vitest, para que rodar o arquivo de prova por fora do CLI não pule trava nenhuma.
  */
 import path from "node:path";
-import { DEFAULT_MODELS, MODEL_EQUIVALENCE, isRetiredModel, modelPrice } from "../../convex/lib/llm/registry.ts";
+import { DEFAULT_MODELS, MODEL_EQUIVALENCE, type ModelPrice, isRetiredModel, modelPrice } from "../../convex/lib/llm/registry.ts";
 import { agruparConversas, CASOS, casosProntos, type Caso } from "./casos.ts";
 
 export const VAR_CHAVE = "OPENROUTER_API_KEY";
@@ -15,7 +15,9 @@ export const TETO_SEM_CONFIRMACAO_USD = 50;
 export const VAR_CONFIG = "COPILOT_PROVA_CONFIG";
 
 export type Superficie = "painel" | "telegram";
-export type Alvo = { rotulo: string; superficie: Superficie; modelo: string };
+/** `provedor` = quem hospeda o modelo dentro do OpenRouter (nome ou slug); sem ele, o OpenRouter escolhe a cada chamada. */
+export type Alvo = { rotulo: string; superficie: Superficie; modelo: string; provedor?: string };
+export type Preco = Pick<ModelPrice, "inPerM" | "outPerM">;
 
 export type ConfigProva = {
   casos: string[];
@@ -27,6 +29,12 @@ export type ConfigProva = {
   /** Pasta absoluta do resultado. */
   saida: string;
   dryRun: boolean;
+  /** Uma repetição, para uma pessoa ler os textos antes da rodada cheia. */
+  piloto: boolean;
+  /** Define a ordem das conversas em cada repetição; a mesma semente dá a mesma ordem. */
+  semente: number;
+  /** Preço informado pelo operador (US$ por 1M de tokens); vence a tabela do registry. */
+  precos: Record<string, Preco>;
   /** Teste do encanamento: `http://127.0.0.1:<porta>`. Usa chave falsa. */
   servidorFalso?: string;
 };
@@ -38,19 +46,40 @@ const MODELO_PADRAO: Record<Superficie, string> = {
   telegram: DEFAULT_MODELS.telegramCopilot,
 };
 
-export function lerAlvo(bruto: string): Alvo {
-  const [superficie, ...resto] = bruto.trim().split(":");
-  if (superficie !== "painel" && superficie !== "telegram") {
-    throw new ErroDeUso(`Modelo inválido: "${bruto}". Use painel, telegram, painel:<modelo> ou telegram:<modelo>.`);
-  }
-  const modelo = resto.join(":") || MODELO_PADRAO[superficie];
-  if (isRetiredModel(modelo) || !MODEL_EQUIVALENCE[modelo]?.openrouter || !modelPrice(modelo)) {
-    throw new ErroDeUso(`O modelo "${modelo}" não tem rota no OpenRouter e preço em convex/lib/llm/registry.ts (ou foi aposentado).`);
-  }
-  return { superficie, modelo, rotulo: `${superficie}:${modelo}` };
+/** Preço do modelo, ou `null` se não há um conhecido (o preço conservador do registry é chute, não serve de teto). */
+export function precoDe(cfg: Pick<ConfigProva, "precos">, modelo: string): Preco | null {
+  const daTabela = modelPrice(modelo);
+  return cfg.precos[modelo] ?? (daTabela && !daTabela.estimated ? daTabela : null);
 }
 
-const FLAGS_COM_VALOR = ["--max-usd", "--casos", "--modelos", "--runs", "--custo-turno-usd", "--saida", "--servidor-falso"];
+function lerPrecos(bruto: string): Record<string, Preco> {
+  return Object.fromEntries(unicos(bruto).map((item) => {
+    const m = /^(.+)=([\d.]+)\/([\d.]+)$/.exec(item);
+    if (!m) throw new ErroDeUso(`--preco inválido: "${item}". Use <modelo>=<entrada>/<saída>, em US$ por 1M de tokens.`);
+    return [m[1], { inPerM: positivo("--preco (entrada)", m[2]), outPerM: positivo("--preco (saída)", m[3]) }];
+  }));
+}
+
+export function lerAlvo(bruto: string, precos: Record<string, Preco> = {}): Alvo {
+  const [semProvedor, provedorBruto] = bruto.trim().split(/@(.*)/s);
+  const provedor = provedorBruto?.trim();
+  if (provedor === "") throw new ErroDeUso(`Falta o nome do provedor depois de "@" em "${bruto}".`);
+  const [superficie, ...resto] = semProvedor.trim().split(":");
+  if (superficie !== "painel" && superficie !== "telegram") {
+    throw new ErroDeUso(`Modelo inválido: "${bruto}". Use painel, telegram, painel:<modelo> ou painel:<modelo>@<provedor>.`);
+  }
+  const modelo = resto.join(":") || MODELO_PADRAO[superficie];
+  // Id com barra é o do próprio OpenRouter (ex.: para fixar a versão por trás de um apelido); vai como está.
+  if (isRetiredModel(modelo) || (!MODEL_EQUIVALENCE[modelo]?.openrouter && !modelo.includes("/"))) {
+    throw new ErroDeUso(`O modelo "${modelo}" não tem rota no OpenRouter em convex/lib/llm/registry.ts (ou foi aposentado). Para outro, use o id completo do OpenRouter (autor/modelo).`);
+  }
+  if (!precoDe({ precos }, modelo)) {
+    throw new ErroDeUso(`Não há preço conhecido para "${modelo}": sem ele o teto de gasto não protege. Informe --preco "${modelo}=<entrada>/<saída>" (US$ por 1M de tokens, da página do modelo no OpenRouter).`);
+  }
+  return { superficie, modelo, rotulo: `${superficie}:${modelo}${provedor ? `@${provedor}` : ""}`, ...(provedor ? { provedor } : {}) };
+}
+
+const FLAGS_COM_VALOR = ["--max-usd", "--casos", "--modelos", "--runs", "--custo-turno-usd", "--saida", "--servidor-falso", "--preco", "--semente"];
 
 function positivo(nome: string, bruto: string): number {
   const n = Number(bruto);
@@ -58,14 +87,19 @@ function positivo(nome: string, bruto: string): number {
   return n;
 }
 
+/** Com 5, uma queda de 2 pontos acontece por acaso em 11% das comparações; menos que 10 não decide nada sobre as instruções. */
+export const RUNS_PADRAO = 10;
+
 /** `raiz` = raiz do repositório; `carimbo` = nome da pasta padrão. */
 export function lerArgumentos(argv: string[], raiz: string, carimbo: string): ConfigProva {
   const v = new Map<string, string>();
   let dryRun = false;
   let tetoAlto = false;
+  let piloto = false;
   for (let i = 0; i < argv.length; i++) {
     const [nome, colado] = argv[i].split(/=(.*)/s);
     if (nome === "--dry-run") { dryRun = true; continue; }
+    if (nome === "--piloto") { piloto = true; continue; }
     if (nome === "--confirmo-teto-alto") { tetoAlto = true; continue; }
     if (!FLAGS_COM_VALOR.includes(nome)) throw new ErroDeUso(`Parâmetro desconhecido: ${nome}`);
     const valor = colado ?? argv[++i];
@@ -78,7 +112,8 @@ export function lerArgumentos(argv: string[], raiz: string, carimbo: string): Co
   if (maxUsd > TETO_SEM_CONFIRMACAO_USD && !tetoAlto) {
     throw new ErroDeUso(`--max-usd ${maxUsd} passa de US$ ${TETO_SEM_CONFIRMACAO_USD}. Se é isso mesmo, acrescente --confirmo-teto-alto.`);
   }
-  const runs = positivo("--runs", v.get("--runs") ?? "5");
+  const runs = positivo("--runs", v.get("--runs") ?? (piloto ? "1" : String(RUNS_PADRAO)));
+  if (piloto && runs !== 1) throw new ErroDeUso("O piloto roda cada caso uma vez: tire --runs ou use --runs 1.");
   if (!Number.isInteger(runs) || runs > 50) throw new ErroDeUso("--runs precisa ser um inteiro de 1 a 50.");
 
   const prontos = casosProntos().map((c) => c.id);
@@ -87,7 +122,10 @@ export function lerArgumentos(argv: string[], raiz: string, carimbo: string): Co
     if (!CASOS.some((c) => c.id === id)) throw new ErroDeUso(`Caso desconhecido: ${id}`);
     if (!prontos.includes(id)) throw new ErroDeUso(`O caso ${id} ainda está pendente (sem semente nem verificador). Prontos: ${prontos.join(", ")}.`);
   }
-  const alvos = unicos(v.get("--modelos") ?? "painel,telegram").map(lerAlvo);
+  const precos = lerPrecos(v.get("--preco") ?? "");
+  const alvos = unicos(v.get("--modelos") ?? "painel,telegram").map((a) => lerAlvo(a, precos));
+  const semente = positivo("--semente", v.get("--semente") ?? "1");
+  if (!Number.isInteger(semente)) throw new ErroDeUso("--semente precisa ser um número inteiro.");
   if (casos.length === 0 || alvos.length === 0) throw new ErroDeUso("Escolha ao menos um caso e um modelo.");
 
   const saida = path.resolve(raiz, v.get("--saida") ?? path.join("temp", "copilot-prova", carimbo));
@@ -102,7 +140,7 @@ export function lerArgumentos(argv: string[], raiz: string, carimbo: string): Co
   }
   const custo = v.get("--custo-turno-usd");
   return {
-    casos, alvos, runs, dryRun, saida, maxUsd,
+    casos, alvos, runs, dryRun, piloto, semente, precos, saida, maxUsd,
     ...(custo !== undefined ? { custoTurnoUsd: positivo("--custo-turno-usd", custo) } : {}),
     ...(servidorFalso !== undefined ? { servidorFalso } : {}),
   };
@@ -118,9 +156,9 @@ const unicos = (lista: string) => [...new Set(lista.split(",").map((s) => s.trim
  */
 export const TURNO_ESTIMADO = { entrada: 65_000, saida: 1_600 };
 
-export function custoMedioPorTurno(cfg: Pick<ConfigProva, "custoTurnoUsd">, modelo: string): number {
+export function custoMedioPorTurno(cfg: Pick<ConfigProva, "custoTurnoUsd" | "precos">, modelo: string): number {
   if (cfg.custoTurnoUsd !== undefined) return cfg.custoTurnoUsd;
-  const p = modelPrice(modelo)!;
+  const p = precoDe(cfg, modelo)!;
   return (TURNO_ESTIMADO.entrada * p.inPerM + TURNO_ESTIMADO.saida * p.outPerM) / 1_000_000;
 }
 
@@ -140,6 +178,10 @@ type Ambiente = Record<string, string | undefined>;
 export function motivoParaRecusar(cfg: ConfigProva, env: Ambiente): string | null {
   if (env.CI && env.CI !== "false" && env.CI !== "0") return "A prova com modelo real não roda no CI (variável CI presente).";
   if (cfg.dryRun) return null;
+  const soltos = cfg.alvos.filter((a) => !a.provedor);
+  if (soltos.length > 0 && !cfg.piloto && !cfg.servidorFalso) {
+    return `Fixe o provedor de ${soltos.map((a) => a.rotulo).join(" e ")} (ex.: --modelos "${soltos[0].rotulo}@<provedor>"). Sem isso cada chamada pode cair num provedor diferente e a rodada não serve para comparar. O piloto (--piloto) mostra quem respondeu.`;
+  }
   const { usd } = estimar(cfg);
   if (usd > cfg.maxUsd) {
     return `A estimativa (US$ ${usd.toFixed(2)}) passa do teto (US$ ${cfg.maxUsd.toFixed(2)}). Reduza casos, modelos ou --runs, ou aumente --max-usd.`;

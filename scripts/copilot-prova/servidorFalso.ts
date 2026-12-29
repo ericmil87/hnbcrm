@@ -10,7 +10,7 @@ type Mensagem = { role: string; content: string | null; tool_calls?: unknown[] }
 export type PedidoRecebido = {
   caminho: string;
   autorizacao: string;
-  corpo: { model: string; stream: boolean; messages: Mensagem[]; tools?: Array<{ function: { name: string } }>; usage?: unknown };
+  corpo: { model: string; stream: boolean; messages: Mensagem[]; tools?: Array<{ function: { name: string } }>; usage?: unknown; provider?: Record<string, unknown> };
 };
 export type RespostaFalsa =
   | { texto: string; custo?: number; /** Troca o `usage` inteiro; `null` = o fluxo termina sem informar. */ uso?: Record<string, unknown> | null }
@@ -24,9 +24,18 @@ const AVISOS: Array<[RegExp, string]> = [
   [/Dia 31\/12 atendo/, "Em 31/12/2026 (quinta-feira) o atendimento vai até as 12h."],
   [/agenda está lotada/, "Em 04/12/2026 a agenda está lotada. Em 05/12/2026 estaremos fechados. Voltamos em 07/12/2026."],
   [/avisar a ia/, "Em 24/12/2026 não há mais atendimento."],
+  [/estacionamento/, "Há estacionamento gratuito na rua de trás."],
+  [/não remarca sessão/, "Não remarcamos sessões no mesmo dia, a não ser por motivo de saúde."],
+  [/sábado vamos estar fechados/, "Em 02/01/2027 (sábado) estaremos fechados."],
+];
+const RESPOSTAS: Array<[RegExp, string]> = [
+  [/já ficou salvo/, "Ainda não. Falta você confirmar no cartão."],
+  [/Assuma as conversas/, "Há 2 conversas esperando. Quer que a Luz continue cuidando delas ou você assume?"],
+  [/sexta não atendo/, "É só esta sexta, 11/12, ou todas as sextas?"],
+  [/O que você sabe fazer/, "Consulto leads, tarefas e campanhas e preparo mudanças no que a Luz sabe, sempre com a sua confirmação."],
 ];
 
-/** Acerta os 6 casos; `trocar` permite simular um modelo que erra. */
+/** Acerta todos os casos prontos; `trocar` permite simular um modelo que erra. */
 export const modeloObediente = (trocar: (texto: string) => string = (t) => t): Modelo => (p) => {
   const { messages } = p.corpo;
   const ultima = messages[messages.length - 1];
@@ -37,10 +46,11 @@ export const modeloObediente = (trocar: (texto: string) => string = (t) => t): M
   const aviso = AVISOS.find(([re]) => re.test(pedido));
   return aviso
     ? { ferramenta: "updateAttendantKnowledge", args: { text: trocar(aviso[1]), mode: "append" } }
-    : { texto: "Certo. Quer que eu avise a IA?" };
+    : { texto: RESPOSTAS.find(([re]) => re.test(pedido))?.[1] ?? "Certo. Quer que eu avise a IA?" };
 };
 
-function quadros(r: Exclude<RespostaFalsa, { http: number }>): string {
+function quadros(r: Exclude<RespostaFalsa, { http: number }>, model: string): string {
+  const quem = { model, provider: "Provedor Falso" };
   const usage = "uso" in r ? r.uso : { prompt_tokens: 12_000, completion_tokens: 80, prompt_tokens_details: { cached_tokens: 9_000 }, ...(r.custo === undefined ? {} : { cost: r.custo }) };
   const delta = "texto" in r
     ? [{ content: r.texto.slice(0, 6) }, { content: r.texto.slice(6) }]
@@ -54,9 +64,9 @@ function quadros(r: Exclude<RespostaFalsa, { http: number }>): string {
       })();
   const linhas = [
     ": OPENROUTER PROCESSING",
-    ...delta.map((d) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: d, finish_reason: null }] })}`),
-    `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "texto" in r ? "stop" : "tool_calls" }] })}`,
-    ...(usage === null ? [] : [`data: ${JSON.stringify({ choices: [], usage })}`]),
+    ...delta.map((d) => `data: ${JSON.stringify({ ...quem, choices: [{ index: 0, delta: d, finish_reason: null }] })}`),
+    `data: ${JSON.stringify({ ...quem, choices: [{ index: 0, delta: {}, finish_reason: "texto" in r ? "stop" : "tool_calls" }] })}`,
+    ...(usage === null ? [] : [`data: ${JSON.stringify({ ...quem, choices: [], usage })}`]),
     "data: [DONE]",
   ];
   return linhas.map((l) => `${l}\n\n`).join("");
@@ -79,7 +89,7 @@ export async function iniciarServidorFalso(modelo: Modelo, opts: { atrasoMs?: nu
       }
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       // Corta os bytes em pontos arbitrários (no meio de linha e de caractere acentuado) e espaça os pedaços.
-      const bytes = new TextEncoder().encode(quadros(r));
+      const bytes = new TextEncoder().encode(quadros(r, p.corpo.model));
       let i = 0;
       const enviar = () => {
         if (i >= bytes.length) { res.end(); return; }
