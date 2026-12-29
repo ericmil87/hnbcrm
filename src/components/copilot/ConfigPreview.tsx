@@ -1,12 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { splitMessageCard } from "../../../convex/lib/pendingPreview";
 import {
   COLLAPSED_LINES,
   DATE_SECTION_HEADINGS,
+  DATE_WARNING_HEADING,
   estimateVisualLines,
   previewKindOf,
   splitDateSection,
@@ -56,6 +57,8 @@ export function ConfigPreview({
     kind === "config" ? splitDateSection(header) : { main: header, dates: null };
   const { rest, warnings } = splitWarnings(main);
   const attention = [...warnings, ...(dates === null ? [] : dates.split("\n"))];
+  // A list of dates with nothing wrong is information: no warning icon.
+  const alerts = warnings.length > 0 || attention.includes(DATE_WARNING_HEADING);
 
   return (
     <div className={cn("text-sm leading-5 whitespace-pre-wrap break-words", className)}>
@@ -85,13 +88,16 @@ export function ConfigPreview({
         // Outside the fold: confirming counts as accepting these warnings.
         <div
           data-testid="preview-attention"
-          className="mt-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-text-primary"
+          className="mt-2 flex items-start gap-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-text-primary"
         >
-          {attention.map((line, i) => (
-            <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
-              {line}
-            </div>
-          ))}
+          {alerts && <AlertTriangle size={16} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden="true" />}
+          <div className="min-w-0 flex-1">
+            {attention.map((line, i) => (
+              <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
+                {line}
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {body !== null && (

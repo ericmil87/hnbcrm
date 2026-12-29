@@ -49,6 +49,8 @@ export function splitWarnings(text: string): { rest: string; warnings: string[] 
  */
 // eslint-disable-next-line lingui/no-unlocalized-strings -- matched against the server text, never shown from here
 export const DATE_SECTION_HEADINGS: readonly string[] = ["Datas no texto:", "Atenção:"];
+/** The heading that brings problems, not just the list of dates. */
+export const DATE_WARNING_HEADING = DATE_SECTION_HEADINGS[1];
 
 export function splitDateSection(preview: string): { main: string; dates: string | null } {
   const at = DATE_SECTION_HEADINGS.map((h) => preview.indexOf(`\n\n${h}\n`))
