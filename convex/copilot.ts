@@ -103,17 +103,23 @@ import {
 
 const MAX_THREADS_PER_MEMBER = 50;
 const HISTORY_LIMIT = 200;
+/**
+ * O turno usa as últimas `HISTORY_MESSAGE_CAP`. A mensagem a mais só diz a `toChatHistory` que existe conversa antes da
+ * janela: sem ela, o corte não andaria até um pedido da pessoa e a janela poderia abrir num resultado de ferramenta.
+ */
+const RUN_HISTORY_LIMIT = HISTORY_MESSAGE_CAP + 1;
 
-/** As `HISTORY_LIMIT` mensagens MAIS RECENTES da thread, em ordem cronológica. */
+/** As `limit` mensagens MAIS RECENTES da thread, em ordem cronológica. */
 async function recentThreadMessages(
   ctx: QueryCtx,
-  threadId: Id<"copilotThreads">
+  threadId: Id<"copilotThreads">,
+  limit: number
 ): Promise<Doc<"copilotMessages">[]> {
   const newestFirst = await ctx.db
     .query("copilotMessages")
     .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId))
     .order("desc")
-    .take(HISTORY_LIMIT);
+    .take(limit);
   return newestFirst.reverse();
 }
 
@@ -221,7 +227,7 @@ export const getThreadMessages = query({
     const member = await requireAuth(ctx, thread.organizationId);
     if (thread.memberId !== member._id) return null;
 
-    const messages = await recentThreadMessages(ctx, args.threadId);
+    const messages = await recentThreadMessages(ctx, args.threadId, HISTORY_LIMIT);
     // O resultado das ferramentas é a parte mais pesada da conversa e a tela não o mostra: não sai do servidor.
     return messages.filter((m) => m.role !== "tool").map((m) => ({
       _id: m._id,
@@ -386,7 +392,7 @@ export const internalGetThreadForRun = internalQuery({
   handler: async (ctx, args) => {
     const thread = await ctx.db.get(args.threadId);
     if (!thread || thread.memberId !== args.memberId) return null;
-    const messages = await recentThreadMessages(ctx, args.threadId);
+    const messages = await recentThreadMessages(ctx, args.threadId, RUN_HISTORY_LIMIT);
     return { thread, messages, proposals: await proposalStates(ctx, thread, messages) };
   },
 });
