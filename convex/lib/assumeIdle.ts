@@ -10,6 +10,9 @@
  * da equipe não mexe no despertar: o job relê tudo (`planAssumeIdle`) e rearma ou encerra. O job
  * (`humanHold.internalAssumeIdleWake`) devolve pela porta de "Devolver à IA" (`attendant.returnToAiCore`).
  *
+ * NA DÚVIDA A CONVERSA FICA COM A PESSOA: `planAssumeIdle` só devolve um instante quando tudo mostra que a IA vai
+ * mesmo responder aquela mensagem. Teto de gastos e franquia são conferidos só no despertar (`humanHold`).
+ *
  * INVARIANTE: opção desligada = nenhuma escrita.
  */
 import { internal } from "../_generated/api";
@@ -17,19 +20,28 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { orgAiActive } from "./agentSecurity";
 import { isWithinSchedule, nextOpening } from "./agentSchedule";
+import { aiWindowClosed } from "./aiWindow";
 import { resolveConversationChannelConfig, transportOf } from "./channelResolve";
 import { effectiveRelation, isOffBusiness } from "./contactRelation";
-import { isAiPaused, pickAttendantFor } from "./conversationAiMode";
+import { isAiPaused, isHumanReplyHeld, isPauseOwnedByReply, pickAttendantFor } from "./conversationAiMode";
 import { getRuntime, upsertRuntime, type ConversationRuntime } from "./conversationRuntime";
 import { answersCustomer, cameAfter, HOLD_RESUME_MAX_AGE_MS } from "./humanHold";
+import { matchesHandoffKeyword } from "./handoffKeywords";
 import { getLeadRef } from "./leadRef";
+import { isLeadInPlay, PERSON_HOLD_CONVERSATIONS_CAP } from "./personHold";
 
 /** Valores de "volta depois de assumir" (minutos). Ausente = nunca. */
 export const ASSUME_IDLE_MINUTES = [60, 240, 720, 1440] as const;
 
 /** Mensagens recentes olhadas para achar quem espera resposta. */
 const WAITING_SCAN = 100;
-const OFFICIAL_WINDOW_MS = 24 * 60 * 60_000;
+/** Folga depois de uma mensagem agendada pendente: a volta é reavaliada com ela já entregue. */
+const AFTER_SCHEDULED_MS = 5 * 60_000;
+/** Teto de agendadas pendentes lidas por conversa; cheio = fica com a pessoa. */
+const PENDING_SCHEDULED_CAP = 50;
+/** Itens da fila olhados por status para achar o rastro de uma mensagem. */
+const QUEUE_SCAN = 100;
+const QUEUE_STATUSES = ["skipped", "pending", "processing", "done", "failed"] as const;
 
 export function isAllowedAssumeIdle(value: number): boolean {
   return (ASSUME_IDLE_MINUTES as readonly number[]).includes(value);
@@ -51,15 +63,15 @@ export function isPausedByPerson(
 }
 
 /**
- * Quem espera resposta: a primeira (onde a contagem começa) e a última mensagem do cliente sem resposta, só as
- * posteriores a `since`. `null` = ninguém esperando.
+ * Quem espera resposta: a primeira (onde a contagem começa), a última e todas as mensagens do cliente sem resposta,
+ * só as posteriores a `since`. `null` = ninguém esperando.
  */
 async function unansweredMessages(
   ctx: MutationCtx,
   conversation: Doc<"conversations">,
   since: number,
   now: number
-): Promise<{ first: Doc<"messages">; last: Doc<"messages"> } | null> {
+): Promise<{ first: Doc<"messages">; last: Doc<"messages">; all: Doc<"messages">[] } | null> {
   const recent = await ctx.db
     .query("messages")
     .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gt("createdAt", since))
@@ -79,7 +91,46 @@ async function unansweredMessages(
       !replies.some((reply) => cameAfter(reply, m))
   );
   // `recent` é do mais novo para o mais antigo.
-  return waiting.length > 0 ? { first: waiting[waiting.length - 1], last: waiting[0] } : null;
+  return waiting.length > 0 ? { first: waiting[waiting.length - 1], last: waiting[0], all: waiting } : null;
+}
+
+/**
+ * A mensagem passou pelo enqueue reativo da IA? Sem item na fila ela nunca iria ao atendente (entrada REST de chave
+ * agente, `skipAiEnqueue`, "sim" que confirmou presença). Itens com `origin` (coach, follow-up) não provam nada.
+ */
+async function wentThroughAiQueue(
+  ctx: MutationCtx,
+  conversationId: Id<"conversations">,
+  messageId: Id<"messages">
+): Promise<boolean> {
+  for (const status of QUEUE_STATUSES) {
+    const rows = await ctx.db
+      .query("aiReplyQueue")
+      .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status))
+      .order("desc")
+      .take(QUEUE_SCAN);
+    if (rows.some((item) => item.origin === undefined && item.triggerMessageId === messageId)) return true;
+  }
+  return false;
+}
+
+/**
+ * Alguém ainda atende o lead em OUTRA conversa 1 a 1 (pausa indefinida que `personHold` reconhece, ou espera viva por
+ * resposta humana)? Devolver passaria o lead para a IA por baixo dessa pessoa.
+ */
+async function attendedElsewhere(ctx: MutationCtx, conversation: Doc<"conversations">, now: number): Promise<boolean> {
+  const siblings = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", conversation.leadId!))
+    .take(PERSON_HOLD_CONVERSATIONS_CAP);
+  if (siblings.length === PERSON_HOLD_CONVERSATIONS_CAP) return true;
+  return siblings.some(
+    (c) =>
+      c._id !== conversation._id &&
+      c.kind !== "group" &&
+      c.archivedAt === undefined &&
+      ((isAiPaused(c.aiPausedUntil) && !isPauseOwnedByReply(c)) || isHumanReplyHeld(c, now))
+  );
 }
 
 /**
@@ -102,7 +153,7 @@ export async function planAssumeIdle(
   if (!option || !orgAiActive(org) || org!.settings.aiConfig?.attendantEnabled === false) return null;
 
   const lead = await getLeadRef(ctx.db, conversation.leadId);
-  if (!lead || lead.closedAt !== undefined) return null;
+  if (!lead || !isLeadInPlay(lead)) return null;
   // Repasse esperando uma pessoa: pediram gente, não devolve. (`returnToAiCore` cancelaria o pendente.)
   if (lead.handoffState && lead.handoffState.status !== "completed") return null;
   const handoffs = await ctx.db
@@ -122,13 +173,26 @@ export async function planAssumeIdle(
     .withIndex("by_organization_and_type", (q) => q.eq("organizationId", conversation.organizationId).eq("type", "ai"))
     .collect();
   const agent = pickAttendantFor(aiMembers, conversation, lead);
-  if (!agent || agent.agentProfile?.kind !== "attendant" || agent.agentProfile.mode === "classify") return null;
+  // Só com o atendente respondendo sozinho: em "sugerir" ou "só classificar" o cliente seguiria sem resposta.
+  if (!agent || agent.agentProfile?.kind !== "attendant" || agent.agentProfile.mode !== "autopilot") return null;
+  if (await attendedElsewhere(ctx, conversation, now)) return null;
 
   const waiting = await unansweredMessages(ctx, conversation, option.since, now);
   if (!waiting) return null;
+  // Pediu uma pessoa e ainda espera: devolver reabriria o repasse, em laço a cada aceite.
+  const { handoffKeywords } = agent.agentProfile;
+  if (waiting.all.some((m) => matchesHandoffKeyword(m.content, handoffKeywords))) return null;
+  if (!(await wentThroughAiQueue(ctx, conversation._id, waiting.last._id))) return null;
 
   const wait = option.minutes * 60_000;
   let at = Math.max(Math.max(waiting.first.createdAt, takeoverAt ?? 0) + wait, now);
+  // Resposta já agendada: espera ela sair (ou ser cancelada) para o cliente não receber as duas.
+  const scheduledSends = await ctx.db
+    .query("scheduledMessages")
+    .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversation._id).eq("status", "pending"))
+    .take(PENDING_SCHEDULED_CAP);
+  if (scheduledSends.length === PENDING_SCHEDULED_CAP) return null;
+  for (const row of scheduledSends) at = Math.max(at, Math.max(row.scheduledAt, now) + AFTER_SCHEDULED_MS);
   const schedule = agent.agentProfile.schedule;
   if (!isWithinSchedule(schedule, at)) {
     const opening = nextOpening(schedule, at);
@@ -137,9 +201,9 @@ export async function planAssumeIdle(
   }
   // Regra das 12 h da retomada, contada a partir do vencimento (senão 12 h e 24 h nunca responderiam).
   if (at - waiting.last.createdAt > wait + HOLD_RESUME_MAX_AGE_MS) return null;
-  // API oficial do WhatsApp: fora da janela de 24 h a IA não envia, então não promete.
+  // Janela de atendimento do canal (API oficial, Instagram, Messenger): fechada no vencimento, não promete.
   const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
-  if (transportOf(channelConfig) === "meta" && at >= (conversation.lastInboundAt ?? 0) + OFFICIAL_WINDOW_MS) return null;
+  if (aiWindowClosed(transportOf(channelConfig), conversation, at)) return null;
 
   return { at, lastInbound: waiting.last, minutes: option.minutes };
 }

@@ -89,12 +89,13 @@ import {
 } from "./lib/conversationRuntime";
 import { armHumanHoldWake } from "./lib/humanHold";
 import { armAssumeIdle } from "./lib/assumeIdle";
+import { aiWindowClosed, SERVICE_WINDOW_MS } from "./lib/aiWindow";
+export { aiWindowClosed };
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
 import { toWhatsAppText } from "./lib/whatsappText";
 import { toPlainChatText } from "./lib/chatText";
-import { META_AI_WINDOW_MARGIN_MS, metaConversationWindow } from "./lib/metaSend";
 import { modulesOf } from "./lib/orgModules";
 import {
   describeLeakedModelMarkup,
@@ -257,7 +258,6 @@ export const MEDIA_SCAN_LIMIT = 30;
 const LEASE_MS = 3 * 60 * 1000; // lease do lock de conversa (rede de segurança)
 const MAX_ATTEMPTS = 4;
 const BACKOFF_MS = [5_000, 30_000, 120_000];
-const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const HISTORY_FOR_LLM = 30;
 const DEFAULT_MAX_REPLIES_PER_CONVERSATION = 20;
 const DEFAULT_MAX_REPLIES_PER_HOUR = 10;
@@ -411,31 +411,6 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
     return { ok: false, reason: "outro_app_controla" };
   }
   return { ok: true };
-}
-
-/**
- * Janela de atendimento FECHADA para a IA (condição 11 da elegibilidade e a
- * medida da degradação do follow-up — um lugar só, para as duas nunca
- * divergirem). Instagram/Messenger usam a janela da Meta (`lib/metaSend.ts`:
- * 24 h da última inbound ou 7 dias do anúncio) MENOS 15 min de margem: a IA não
- * começa um turno que o dispatcher recusaria no fim da geração.
- */
-export function aiWindowClosed(
-  transport: ChannelTransport | null,
-  conversation: { channel?: string; lastInboundAt?: number; windowOpenedByAdAt?: number },
-  now: number
-): boolean {
-  // Conversa do Instagram/Messenger cujo config não resolve mais (sumiu entre
-  // o claim e o commit): FECHADA. Nunca cai na régua do WhatsApp.
-  if (transport === null && (conversation.channel === "instagram" || conversation.channel === "messenger")) {
-    return true;
-  }
-  if (transport === "bridge") return false;
-  if (transport === "instagram" || transport === "messenger") {
-    const w = metaConversationWindow(transport, conversation, now);
-    return !w.open || w.closesAt === undefined || w.closesAt - META_AI_WINDOW_MARGIN_MS <= now;
-  }
-  return !conversation.lastInboundAt || conversation.lastInboundAt + SERVICE_WINDOW_MS <= now;
 }
 
 /**

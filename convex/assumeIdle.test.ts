@@ -351,6 +351,12 @@ describe("o que fica com a equipe", () => {
     ["lead fechado", async (s) => {
       await t.run(async (ctx) => ctx.db.patch(s.leadId, { closedAt: Date.now(), closedType: "won" }));
     }],
+    ["lead arquivado", async (s) => {
+      await t.run(async (ctx) => ctx.db.patch(s.leadId, { archivedAt: Date.now() }));
+    }],
+    ["atendente em 'sugerir'", async (s) => {
+      await t.run(async (ctx) => ctx.db.patch(s.agentId, { agentProfile: { kind: "attendant", mode: "suggest" } }));
+    }],
     ["opt-out de IA", async (s) => {
       await t.run(async (ctx) => ctx.db.patch(s.contactId, { aiOptOut: true }));
     }],
@@ -449,5 +455,300 @@ describe("configuração e visões", () => {
     const s = await seed({ idle: null });
     await t.run(async (ctx) => ctx.db.patch(s.humanId, { role: "agent", permissions: resolvePermissions("agent") }));
     await expect(set(s, 60)).rejects.toThrow();
+  });
+});
+
+// ── Na dúvida a conversa fica com a pessoa ──
+
+const addHuman = (s: Seed, name: string, patch: Record<string, unknown> = {}) =>
+  t.run(async (ctx) => {
+    const now = Date.now();
+    const userId = await ctx.db.insert("users", { email: `${name.toLowerCase()}${++seeded}@exemplo.test` });
+    const memberId = await ctx.db.insert("teamMembers", {
+      organizationId: s.organizationId, userId, name, role: "admin", type: "human", status: "active",
+      createdAt: now, updatedAt: now, ...patch,
+    });
+    return { userId, memberId };
+  });
+
+const noWake = async (s: Seed) => {
+  expect(await wakes()).toEqual([]);
+  expect((await conversationOf(s)).aiAutoReturnAt).toBeUndefined();
+};
+
+/** Inbound pela porta de entrada de verdade (webchat: canal que a chave de agente ainda pode usar). */
+async function receive(s: Seed, extra: Record<string, unknown>) {
+  await t.run(async (ctx) => ctx.db.patch(s.conversationId, { channel: "webchat", channelConfigId: undefined }));
+  return await t.mutation(internal.conversations.internalReceiveMessage, {
+    organizationId: s.organizationId, leadId: s.leadId, channel: "webchat", content: "Quanto custa?", ...extra,
+  });
+}
+
+describe("pediu uma pessoa e ainda espera", () => {
+  test("aceitar o repasse sem escrever não devolve (senão abriria outro, em laço)", async () => {
+    const s = await seed();
+    await fromClient(s, "Quero falar com um atendente");
+    const handoff = await t.run(async (ctx) => (await ctx.db.query("handoffs").collect())[0]);
+    expect(handoff.status).toBe("pending");
+    vi.setSystemTime(NOW + 5 * MIN);
+    await asUser(s).mutation(api.handoffs.acceptHandoff, { handoffId: handoff._id });
+    await noWake(s);
+    vi.setSystemTime(NOW + 10 * MIN);
+    await fromClient(s, "Oi?");
+    await noWake(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.humanId);
+  });
+});
+
+describe("mensagem que nunca iria à IA não é cliente esperando", () => {
+  test.each([
+    ["REST de chave agente", async (s: Seed) => ({ viaApiReceive: true, actorMemberId: s.agentId })],
+    ["skipAiEnqueue", async () => ({ skipAiEnqueue: true })],
+  ])("%s", async (_name, extra) => {
+    const s = await seed();
+    await receive(s, await extra(s));
+    await assume(s);
+    await noWake(s);
+  });
+
+  test("sem rastro na fila (ex.: 'sim' que só confirmou presença), mesmo depois de uma pergunta com rastro", async () => {
+    const { s } = await assumedWithWaitingClient();
+    vi.setSystemTime(NOW + 2 * MIN);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "inbound",
+        senderType: "contact", content: "sim", contentType: "text", isInternal: false, createdAt: Date.now(),
+      });
+    });
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+});
+
+describe("outra conversa do mesmo lead", () => {
+  const sibling = (s: Seed, patch: Record<string, unknown>) =>
+    t.run(async (ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: s.leadId, channel: "webchat", status: "active",
+        messageCount: 0, createdAt: Date.now(), updatedAt: Date.now(), ...patch,
+      })
+    );
+  const held = async (s: Seed) => {
+    const { personHoldOnLead } = await import("./lib/personHold");
+    return await t.run(async (ctx) => (await personHoldOnLead(ctx, (await ctx.db.get(s.leadId))!))?.kind ?? null);
+  };
+
+  test.each([
+    ["assumida", { aiPausedUntil: FOREVER }],
+    ["em espera por resposta", { aiPausedUntil: NOW + 5 * HOUR, aiPauseInfo: { source: "human_reply", via: "app", at: NOW } }],
+  ])("%s: o lead não sai de quem a atende", async (_name, patch) => {
+    const { s } = await assumedWithWaitingClient();
+    await sibling(s, patch);
+    await fire(s);
+    await expectStillWithPerson(s);
+    expect(await held(s)).toBe("held");
+  });
+
+  test("arquivada não conta, e depois da volta o lead deixa de estar com uma pessoa", async () => {
+    const { s } = await assumedWithWaitingClient();
+    await sibling(s, { aiPausedUntil: FOREVER, archivedAt: NOW });
+    expect(await held(s)).toBe("held");
+    await fire(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.agentId);
+    expect(await held(s)).toBeNull();
+  });
+});
+
+describe("teto de gastos e franquia do mês", () => {
+  const usage = (s: Seed, patch: Record<string, unknown>) =>
+    t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, {
+        settings: { ...org.settings, aiConfig: { ...org.settings.aiConfig!, ...patch } },
+      });
+      await ctx.db.insert("aiUsageMonthly", {
+        organizationId: s.organizationId, month: "2026-12", costUsdMicros: 100_000_000,
+        byKind: {}, promptTokens: 0, completionTokens: 0, runs: 1, conversations: 1, updatedAt: Date.now(),
+      });
+    });
+
+  test.each([
+    ["teto em R$ em 'block'", { spendCap: { mode: "block", monthlyBrl: 10 } }],
+    ["limite mensal de conversas", { monthlyConversationBudget: 1 }],
+  ])("%s: não devolve nem abre repasse", async (_name, patch) => {
+    const { s } = await assumedWithWaitingClient();
+    await usage(s, patch);
+    await fire(s);
+    await expectStillWithPerson(s);
+    expect(await t.run(async (ctx) => ctx.db.query("handoffs").collect())).toEqual([]);
+    expect((await conversationOf(s)).aiAutoReturnAt).toBeUndefined();
+  });
+});
+
+describe("transferência", () => {
+  test("recomeça a contar para quem recebeu, e os dois são avisados", async () => {
+    const { s } = await assumedWithWaitingClient();
+    const other = await addHuman(s, "Bia");
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { departments: true } } });
+    });
+    vi.setSystemTime(NOW + 55 * MIN);
+    await asUser(s).mutation(api.conversationRouting.transferConversation, {
+      conversationId: s.conversationId, toMemberId: other.memberId,
+    });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 115 * MIN);
+    await fire(s);
+    await expectStillWithPerson(s);
+    await fire(s);
+    expect((await notices()).map((n) => n.memberId).sort()).toEqual([s.humanId, other.memberId].sort());
+  });
+});
+
+describe("membro restrito (carteira)", () => {
+  test("o aviso chega mesmo perdendo o acesso à conversa com a volta", async () => {
+    const { s } = await assumedWithWaitingClient();
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { memberScope: true } } });
+      await ctx.db.patch(s.humanId, { role: "agent" });
+    });
+    await fire(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.agentId);
+    const list = await asUser(s).query(api.notifications.list, {
+      organizationId: s.organizationId, paginationOpts: { numItems: 20, cursor: null },
+    });
+    const notice = list.page.find((n: any) => n.type === "conversation_returned_to_ai");
+    expect(notice).toBeDefined();
+    expect(notice!.conversationId).toBeUndefined();
+  });
+});
+
+describe("resposta agendada", () => {
+  const schedule = (s: Seed, at: number) =>
+    asUser(s).mutation(api.scheduledMessages.schedule, { conversationId: s.conversationId, content: "Mando às 14h.", scheduledAt: at });
+
+  test("pendente: a volta espera por ela; cancelada, volta no despertar seguinte", async () => {
+    const { s } = await assumedWithWaitingClient();
+    const id = await schedule(s, NOW + 2 * HOUR);
+    await fire(s);
+    await expectStillWithPerson(s);
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 2 * HOUR + 5 * MIN);
+    await asUser(s).mutation(api.scheduledMessages.cancel, { scheduledMessageId: id });
+    await fire(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.agentId);
+  });
+
+  test("entregue: apaga o 'volta às' e conta como resposta", async () => {
+    const { s } = await assumedWithWaitingClient();
+    const id = await schedule(s, NOW + 30 * MIN);
+    vi.setSystemTime(NOW + 30 * MIN);
+    await t.mutation(internal.scheduledMessages.deliver, { scheduledMessageId: id });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBeUndefined();
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+});
+
+describe("Instagram", () => {
+  const instagram = (idle: number) => async () => {
+    const s = await seed({ idle });
+    await t.run(async (ctx) => {
+      const connectionId = await ctx.db.insert("metaConnections", {
+        organizationId: s.organizationId, authMethod: "facebook_login", tokenKind: "page", tokenEncrypted: "fake-ciphertext",
+        tokenLast4: "oken", pageId: "page-idle", pageName: "Página", igAccountId: "ig-idle", scopes: [], authState: "ok",
+        connectedByMemberId: s.humanId, createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      await ctx.db.patch(s.configId, { channel: "instagram", provider: undefined, metaConnectionId: connectionId });
+      await ctx.db.patch(s.conversationId, { channel: "instagram" });
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { metaMessaging: true } } });
+    });
+    await assume(s);
+    vi.setSystemTime(NOW + MIN);
+    await fromClient(s);
+    return s;
+  };
+
+  test("dentro da janela promete; no vencimento com a janela fechada, não", async () => {
+    expect((await conversationOf(await instagram(60)())).aiAutoReturnAt).toBe(NOW + 61 * MIN);
+    expect((await conversationOf(await instagram(1440)())).aiAutoReturnAt).toBeUndefined();
+  });
+});
+
+describe("o que conta como resposta, e repetições", () => {
+  test("resposta pelo celular zera", async () => {
+    const { s } = await assumedWithWaitingClient();
+    vi.setSystemTime(NOW + 10 * MIN);
+    await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+      organizationId: s.organizationId, leadId: s.leadId, channelConfigId: s.configId,
+      content: "Custa 100 reais.", externalId: "dev-idle-1", sentAt: Date.now(),
+    });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBeUndefined();
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+
+  test("template zera", async () => {
+    const { s } = await assumedWithWaitingClient({ provider: "meta" });
+    vi.setSystemTime(NOW + 10 * MIN);
+    await t.mutation(internal.conversations.internalSendTemplate, {
+      conversationId: s.conversationId, teamMemberId: s.humanId, templateName: "retorno", languageCode: "pt_BR",
+    });
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+
+  test("nota interna não conta: volta no mesmo prazo", async () => {
+    const { s, due } = await assumedWithWaitingClient();
+    vi.setSystemTime(NOW + 10 * MIN);
+    await asUser(s).mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "Ver preço.", isInternal: true });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(due);
+    await fire(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.agentId);
+  });
+
+  test("o job rodando duas vezes com o mesmo wakeAt devolve uma vez só", async () => {
+    const { s } = await assumedWithWaitingClient();
+    const before = (await requeued()).length;
+    const wakeAt = (await runtimeOf(s))!.assumeIdle!.wakeAt!;
+    vi.setSystemTime(wakeAt);
+    for (let i = 0; i < 2; i++) {
+      await t.mutation(internal.humanHold.internalAssumeIdleWake, { conversationId: s.conversationId, wakeAt });
+    }
+    expect(await notices()).toHaveLength(1);
+    expect(await returnAudits()).toHaveLength(1);
+    expect((await requeued()).length).toBe(before + 1);
+  });
+
+  test("prazo trocado com o despertar armado: vale o novo", async () => {
+    const { s } = await assumedWithWaitingClient();
+    await asUser(s).mutation(api.aiSettings.setHumanHold, { organizationId: s.organizationId, assumeIdleMinutes: 240 });
+    await fire(s);
+    await expectStillWithPerson(s);
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 241 * MIN);
+  });
+
+  test("espera ao responder e volta depois de assumir na mesma conversa: a espera não arma a volta", async () => {
+    const s = await seed();
+    await asUser(s).mutation(api.aiSettings.setHumanHold, { organizationId: s.organizationId, replyHoldMinutes: 30 });
+    await reply(s);
+    vi.setSystemTime(NOW + MIN);
+    await fromClient(s);
+    await noWake(s);
+    expect(await scheduled("humanHold:internalWake")).toHaveLength(1);
+    await assume(s);
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 61 * MIN);
+    await fire(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.agentId);
+    expect((await conversationOf(s)).aiPausedUntil).toBeUndefined();
+  });
+
+  test("conversa de grupo nunca arma", async () => {
+    const s = await seed();
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { kind: "group", aiPausedUntil: FOREVER }));
+    const { armAssumeIdle } = await import("./lib/assumeIdle");
+    await t.run(async (ctx) => armAssumeIdle(ctx, s.conversationId, { takeoverBy: s.humanId }));
+    await noWake(s);
   });
 });

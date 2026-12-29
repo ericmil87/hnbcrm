@@ -7,6 +7,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
+import { attendantBudgetGate } from "./aiSpend";
 import { countAiReplies, evaluateEligibility, findAttendantForConversation, lastInboundIsStandby, returnToAiCore } from "./attendant";
 import { setAiPausedCore } from "./conversations";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
@@ -19,7 +20,7 @@ import { clearRuntimeField, getRuntime, upsertRuntime } from "./lib/conversation
 import { resolveEntitlements } from "./lib/entitlements";
 import { answersCustomer, cameAfter, HOLD_RESUME_MAX_AGE_MS, scheduleHumanHoldWake } from "./lib/humanHold";
 import { getLeadRef } from "./lib/leadRef";
-import { assertConversationAccess } from "./lib/memberScopeDb";
+import { assertConversationAccess, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
 import { notificationCopy } from "./lib/notificationCopy";
 import { createNotification } from "./lib/notify";
 
@@ -259,25 +260,36 @@ export const internalAssumeIdleWake = internalMutation({
       at: now,
     });
     if (blocked) return await stop();
+    // Teto de gastos em R$ e franquia do mês, pela regra do claim: se o turno viraria rascunho ou seria pulado, a
+    // conversa fica com a pessoa.
+    const budget = await attendantBudgetGate(ctx, { item: {}, org, agent, lead, conversation, now, dryRun: true });
+    if (budget.skipReason || budget.forceSuggest) return await stop();
 
     const owner = lead.assignedTo ? await ctx.db.get(lead.assignedTo) : null;
     const previousOwnerId = owner?.type === "human" ? owner._id : runtime.assumeIdle.takeoverBy;
-    // Antes de devolver: depois o lead é da IA e a carteira de um membro restrito já não o alcança.
-    if (previousOwnerId) {
-      const contact = lead.contactId ? await ctx.db.get(lead.contactId) : null;
-      const contactName = [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || lead.title;
-      const hours = plan.minutes / 60;
+    // Quem perde o atendimento: o dono do lead e o responsável pela conversa (transferência), uma vez cada.
+    const recipients = new Set([previousOwnerId, conversation.assignedTo].filter((id) => id !== undefined));
+    const contact = lead.contactId ? await ctx.db.get(lead.contactId) : null;
+    const contactName = [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || lead.title;
+    const hours = plan.minutes / 60;
+
+    await returnToAiCore(ctx, { conversation, member: null, source: "assume_idle" });
+    // Depois de devolver: a visibilidade do aviso é relida na entrega e na lista do sino. O membro restrito que só
+    // via a conversa pelo lead a perde agora, então o aviso dele vai SEM o ponteiro (senão sumiria).
+    for (const memberId of recipients) {
+      const member = await ctx.db.get(memberId);
+      if (!member) continue;
+      const scope = await loadMemberScope(ctx, member, org);
+      const sees = await canSeeConversationId(ctx, scope, conversation._id);
       await createNotification(ctx, {
         organizationId: conversation.organizationId,
-        memberId: previousOwnerId,
+        memberId,
         type: "conversation_returned_to_ai",
         copyFor: (locale) => notificationCopy({ type: "conversation_returned_to_ai", contactName, hours }, { locale }),
-        conversationId: conversation._id,
+        ...(sees ? { conversationId: conversation._id } : {}),
         channel: conversation.channel,
       });
     }
-
-    await returnToAiCore(ctx, { conversation, member: null, source: "assume_idle" });
     await clearRuntimeField(ctx, conversation._id, "assumeIdle");
     await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: plan.lastInbound._id });
     return null;
