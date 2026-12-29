@@ -27,5 +27,8 @@ describe.each(Object.entries(THEMES))("contraste do cartão no tema %s", (_theme
     expect(contrastRatio(token(block, "text-secondary"), card)).toBeGreaterThanOrEqual(4.5);
     // Unchanged diff lines (`text-text-secondary/85`).
     expect(contrastRatio(composite(token(block, "text-secondary"), card, 0.85), card)).toBeGreaterThanOrEqual(4.5);
+    // Removed and added diff lines.
+    expect(contrastRatio(token(block, "danger-hover"), card)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(token(block, "semantic-success"), card)).toBeGreaterThanOrEqual(4.5);
   });
 });

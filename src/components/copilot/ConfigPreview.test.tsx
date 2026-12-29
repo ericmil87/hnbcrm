@@ -14,7 +14,7 @@ describe("ConfigPreview: cartão de configuração", () => {
 
   it("colore linhas de diff por prefixo", () => {
     render(<ConfigPreview tool={CONFIG} preview={"- velho\n+ novo"} />);
-    expect(screen.getByText("- velho")).toHaveClass("text-semantic-error");
+    expect(screen.getByText("- velho")).toHaveClass("text-danger-hover");
     expect(screen.getByText("+ novo")).toHaveClass("text-semantic-success");
   });
 

@@ -27,7 +27,8 @@ function classify(line: string): LineKind {
 
 const KIND_CLASS: Record<LineKind, string> = {
   label: "font-semibold text-text-primary",
-  remove: "text-semantic-error",
+  // Not semantic-error: under 4.5:1 on the card in Escuro.
+  remove: "text-danger-hover",
   add: "text-semantic-success",
   context: "text-text-secondary/85",
   plain: "text-text-secondary",
