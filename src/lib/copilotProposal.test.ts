@@ -4,7 +4,6 @@ import schedOpsSource from "../../convex/lib/schedCopilotOps.ts?raw";
 import {
   CONFLICT_CANCEL_PREFIX,
   PROPOSAL_ACTS,
-  goneReason,
   keepsResult,
   proposalActOf,
   proposalTitle,
@@ -35,16 +34,6 @@ describe("proposalActOf", () => {
     expect(proposalActOf("resolveAgendaConflict", `${CONFLICT_CANCEL_PREFIX}Marta.`)).toMatchObject({ confirm: "Cancelar horário", danger: true });
     expect(proposalActOf("resolveAgendaConflict", "Resolver o conflito de Marta remarcando.")).toMatchObject({ confirm: "Resolver", danger: false });
   });
-});
-
-describe("goneReason", () => {
-  const at = 1_000_000;
-  it("antes da validade: resolvida em outro lugar, nada a dizer", () => expect(goneReason(at, at - 10_000)).toBeNull());
-  it("na validade: venceu", () => {
-    expect(goneReason(at, at)).toBe("expired");
-    expect(goneReason(at, at + 5_000)).toBe("expired");
-  });
-  it("muito depois (aparelho dormindo): não dá para afirmar que venceu", () => expect(goneReason(at, at + 600_000)).toBe("closed"));
 });
 
 describe("keepsResult", () => {

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, X } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
+import { AlertTriangle, Ban, CheckCircle2, ClipboardCheck, Clock, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/format";
@@ -9,41 +10,68 @@ import { ConfigPreview } from "./ConfigPreview";
 import { noticeText, type Proposal, type ProposalNoticeData, type useProposals } from "./useProposals";
 
 /** Open proposals and, in the place of the ones that left, what happened to them. */
-export function ProposalCards({ proposals }: { proposals: ReturnType<typeof useProposals> }) {
-  const { pending, notices, busy, announcement, confirm, cancel, dismiss } = proposals;
-  const open = new Set<string>(pending.map((p) => p._id));
+export function ProposalCards({
+  proposals,
+  onFocusLost,
+}: {
+  proposals: ReturnType<typeof useProposals>;
+  /** The item that had the focus left, and there is no other to take it. */
+  onFocusLost: () => void;
+}) {
+  const { open, notices, busyOf, confirm, cancel, dismiss } = proposals;
   const items = [
-    ...pending.map((proposal) => ({ createdAt: proposal.createdAt, proposal, notice: null })),
-    // The result can arrive a moment before the card leaves the list.
-    ...notices.filter((n) => !open.has(n.id)).map((notice) => ({ createdAt: notice.createdAt, proposal: null, notice })),
+    ...open.map((proposal) => ({ id: proposal._id, createdAt: proposal.createdAt, proposal, notice: null })),
+    ...notices.map((notice) => ({ id: notice.id, createdAt: notice.createdAt, proposal: null, notice })),
   ].sort((a, b) => a.createdAt - b.createdAt);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Item last used: a disabled or removed button drops the focus to the body. */
+  const lastUsed = useRef<string | null>(null);
+  const previous = useRef<{ id: string; isCard: boolean }[]>([]);
+  useLayoutEffect(() => {
+    const before = previous.current;
+    const now = items.map((item) => ({ id: item.id as string, isCard: item.proposal !== null }));
+    previous.current = now;
+    const at = before.findIndex((item) => item.id === lastUsed.current);
+    if (at === -1) return;
+    const same = now.find((item) => item.id === lastUsed.current);
+    if (same && same.isCard === before[at].isCard) return;
+    const target = same ?? before.slice(at + 1).find((item) => now.some((n) => n.id === item.id));
+    lastUsed.current = target?.id ?? null;
+    // The person already moved on (typing, another control): leave the focus alone.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const element = target && listRef.current?.querySelector<HTMLElement>(`[data-proposal-id="${target.id}"]`);
+    if (element) element.focus();
+    else onFocusLost();
+  });
+
+  if (items.length === 0) return null;
   return (
-    <>
-      {/* Always mounted: a live region that arrives with its text is not announced. */}
-      <div role="status" aria-live="polite" className="sr-only">
-        <span key={announcement.seq}>{announcement.text}</span>
-      </div>
-      {items.length > 0 && (
-        <div className="space-y-2">
-          {items.map(({ proposal, notice }) =>
-            proposal ? (
+    <div ref={listRef} className="space-y-2">
+      {items.map(({ id, proposal, notice }) => {
+        const markUsed = () => {
+          lastUsed.current = id;
+        };
+        return (
+          <div key={id} onFocusCapture={markUsed} onClickCapture={markUsed}>
+            {proposal ? (
               <ProposalCard
-                key={`card:${proposal._id}`}
                 proposal={proposal}
-                busy={busy[proposal._id]}
+                busy={busyOf(id)}
                 onConfirm={() => void confirm(proposal)}
                 onCancel={() => void cancel(proposal)}
               />
             ) : notice ? (
-              <ProposalNotice key={`notice:${notice.id}`} notice={notice} onDismiss={() => dismiss(notice.id)} />
-            ) : null
-          )}
-        </div>
-      )}
-    </>
+              <ProposalNotice notice={notice} onDismiss={() => dismiss(id)} />
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
   );
 }
+
+const FOCUSABLE_CLASS = "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 function ProposalCard({
   proposal,
@@ -62,9 +90,12 @@ function ProposalCard({
     <div
       role="group"
       aria-label={proposalTitle(proposal.preview)}
+      tabIndex={-1}
+      data-proposal-id={proposal._id}
       data-copilot-card=""
       className={cn(
         "rounded-xl border p-4",
+        FOCUSABLE_CLASS,
         act.danger ? "border-semantic-error/40 bg-semantic-error/5" : "border-brand-500/40 bg-brand-500/5"
       )}
     >
@@ -105,7 +136,14 @@ function ProposalCard({
   );
 }
 
-const NOTICE_ICON = { result: CheckCircle2, refused: AlertTriangle, expired: Clock, closed: Clock } as const;
+const NOTICE_ICON = {
+  result: CheckCircle2,
+  executed: CheckCircle2,
+  refused: AlertTriangle,
+  canceled: Ban,
+  expired: Clock,
+  unknown: Clock,
+} as const;
 
 function ProposalNotice({ notice, onDismiss }: { notice: ProposalNoticeData; onDismiss: () => void }) {
   const Icon = NOTICE_ICON[notice.kind];
@@ -113,10 +151,13 @@ function ProposalNotice({ notice, onDismiss }: { notice: ProposalNoticeData; onD
     <div
       role="group"
       aria-label={notice.title}
+      tabIndex={-1}
+      data-proposal-id={notice.id}
       data-testid="proposal-notice"
       data-kind={notice.kind}
       className={cn(
         "flex items-start gap-2 rounded-xl border py-2 pl-4 pr-2",
+        FOCUSABLE_CLASS,
         notice.kind === "result" ? "border-semantic-success/40 bg-semantic-success/5" : "border-border bg-surface-overlay"
       )}
     >
