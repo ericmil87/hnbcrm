@@ -44,7 +44,7 @@ import { leadOutsideAutoEvent } from "./lib/copilotReach";
 import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
-import { orgDateCheckLocale, reviewDatedText, type DateReviewingTool } from "./lib/copilotDateReview";
+import { orgDateCheckLocale, reviewDatedText, type DateReview, type DateReviewingTool } from "./lib/copilotDateReview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
@@ -1499,6 +1499,17 @@ export const internalRunCopilotWriteTool = internalMutation({
   },
 });
 
+/**
+ * Pode haver data no texto? Folgado de propósito: na dúvida, `true`, e a conferência decide. Toda data que
+ * `datedTextCheck.ts` reconhece tem algarismo ou uma destas palavras; reconhecimento novo lá exige rever esta lista.
+ */
+const DATE_HINT = new RegExp(
+  "\\d|hoje|ontem|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|" +
+    "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
+);
+export const mayMentionDate = (text: string): boolean =>
+  DATE_HINT.test(text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+
 type WriteToolCtx = {
   organizationId: Id<"organizations">;
   member: Doc<"teamMembers">;
@@ -1521,7 +1532,9 @@ async function runWriteTool(
   const { organizationId, member, memberScope } = scope;
 
   // Texto lido em outros dias: confere as datas antes de gravar (`lib/copilotDateReview.ts`).
-  const reviewDates = async (tool: DateReviewingTool, text: string) => {
+  const reviewDates = async (tool: DateReviewingTool, text: string): Promise<DateReview> => {
+    // Sem data não há o que conferir: poupa a leitura da organização e dos Atendentes (o idioma da conferência).
+    if (!mayMentionDate(text)) return { bounce: null, section: "", warnings: [] };
     const org = await ctx.db.get(organizationId);
     return await reviewDatedText(ctx, {
       tool,
