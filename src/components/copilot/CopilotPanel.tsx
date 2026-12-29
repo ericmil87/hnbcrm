@@ -2,8 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 import { setComposerDirty } from "@/lib/pwa/composerDirty";
-import { useQuery, useMutation } from "convex/react";
-import { toast } from "sonner";
+import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { useCopilotStream, toolLabel } from "@/hooks/useCopilotStream";
@@ -11,13 +10,10 @@ import { SlideOver } from "@/components/ui/SlideOver";
 import { Markdown, CopyButton } from "@/components/ui/Markdown";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { ConfigPreview } from "./ConfigPreview";
-import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
+import { ProposalCards } from "./ProposalCards";
+import { useProposals } from "./useProposals";
+import { Sparkles, Plus, Send } from "lucide-react";
 import { track } from "@/lib/analytics";
-import { mutationErrorMessage } from "@/lib/errors";
-import { tServer } from "@/i18n/serverText";
-import { ConvexError } from "convex/values";
 
 // Sent to the copilot as the user's own question, so it goes in the user's language.
 const suggestions = () => [
@@ -45,6 +41,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
     startNewThread,
     discardThread,
   } = useCopilotStream(organizationId);
+  const proposals = useProposals(organizationId, active);
 
   // Painel FECHADO não assina o histórico: a query reativa seria reexecutada a
   // cada mensagem do thread mesmo sem ninguém olhando. Ao reabrir, o último
@@ -160,8 +157,8 @@ export function CopilotPanel(props: CopilotPanelProps) {
           </>
         )}
 
-        {/* Confirmações destrutivas pendentes (two-phase): só executam aqui */}
-        <PendingActionsCard organizationId={organizationId} />
+        {/* Propostas abertas (two-phase): só executam aqui */}
+        <ProposalCards proposals={proposals} />
       </div>
 
       {/* Composer */}
@@ -207,66 +204,6 @@ export function CopilotPanel(props: CopilotPanelProps) {
     >
       {content}
     </SlideOver>
-  );
-}
-
-function PendingActionsCard({ organizationId }: { organizationId: Id<"organizations"> }) {
-  const pending = useQuery(api.copilot.listPendingActions, { organizationId });
-  const confirm = useMutation(api.copilot.confirmPendingAction);
-  const cancel = useMutation(api.copilot.cancelPendingAction);
-
-  if (!pending || pending.length === 0) return null;
-
-  const handleConfirm = (pendingActionId: Id<"pendingActions">) =>
-    toast.promise(
-      confirm({ pendingActionId, acceptsExpired: true }).then((outcome) => {
-        // Vencida volta como resultado (a gravação no servidor precisa valer); para a pessoa é uma recusa.
-        if (!outcome.ok) throw new ConvexError(outcome.message);
-        return outcome.message;
-      }),
-      {
-        loading: t`Executando...`,
-        // The server says what really happened (e.g. "nothing was changed").
-        success: (message) => tServer(message) || t`Ação executada`,
-        error: (e) => mutationErrorMessage(e, t`Não foi possível executar a ação.`),
-      }
-    );
-  const handleCancel = (pendingActionId: Id<"pendingActions">) =>
-    cancel({ pendingActionId }).catch((e: unknown) =>
-      toast.error(mutationErrorMessage(e, t`Não foi possível cancelar a ação.`))
-    );
-
-  return (
-    <div className="space-y-2">
-      {pending.map((action) => (
-        <div
-          key={action._id}
-          data-copilot-card=""
-          className="rounded-xl border border-semantic-error/40 bg-semantic-error/5 p-4"
-        >
-          <div className="flex items-start gap-2 mb-3">
-            <AlertTriangle size={18} className="text-semantic-error shrink-0 mt-0.5" />
-            <ConfigPreview tool={action.tool} preview={action.preview} className="min-w-0 flex-1" />
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="danger"
-              onClick={() => handleConfirm(action._id)}
-              className="flex-1"
-            >
-              <Trans>Confirmar</Trans>
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => void handleCancel(action._id)}
-              className="flex-1"
-            >
-              <Trans>Cancelar</Trans>
-            </Button>
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 

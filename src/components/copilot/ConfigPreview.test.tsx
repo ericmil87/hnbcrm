@@ -69,6 +69,17 @@ describe("ConfigPreview: mensagem e texto simples", () => {
     expect(screen.getByText("Enviar para Bia (whatsapp)")).toHaveClass("font-semibold");
   });
 
+  it("só a primeira linha do cabeçalho fica em negrito", () => {
+    render(
+      <ConfigPreview tool="moveLeadsBatch" preview={"Mover 2 leads para «Ganho»\nFecha 2 leads como ganhos.\nMotivo: x\n\n1. Marta\n2. Luz"} />
+    );
+    expect(screen.getByText("Mover 2 leads para «Ganho»")).toHaveClass("font-semibold");
+    const details = screen.getByText(/Fecha 2 leads como ganhos/);
+    expect(details).toHaveTextContent("Motivo: x");
+    expect(details.closest(".font-semibold")).toBeNull();
+    expect(details).toHaveClass("text-text-secondary");
+  });
+
   it("sem linha em branco não há bloco de corpo", () => {
     render(<ConfigPreview tool="instructAttendant" preview={"Instruir a IA\n- resumo"} />);
     expect(screen.queryByTestId("preview-body")).not.toBeInTheDocument();
@@ -96,7 +107,7 @@ describe("ConfigPreview: recolher", () => {
 
   it("texto de 40 linhas começa recolhido, expande e recolhe sem tirar linhas do DOM", () => {
     const { container } = render(<ConfigPreview tool={CONFIG} preview={lines(40)} />);
-    const toggle = screen.getByRole("button", { name: "Ver tudo (mais 25 linhas)" });
+    const toggle = screen.getByRole("button", { name: "Ver tudo (40 linhas)" });
     const region = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(region).toHaveClass("overflow-hidden");
@@ -165,7 +176,7 @@ describe("ConfigPreview: recolher", () => {
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(320);
     render(<ConfigPreview tool={CONFIG} preview={lines(16)} />);
-    expect(screen.getByRole("button", { name: "Ver tudo (mais 1 linha)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver tudo (16 linhas)" })).toBeInTheDocument();
   });
 });
 
@@ -178,7 +189,7 @@ describe("ConfigPreview: conferência de datas", () => {
         preview={`Conhecimento\n${diff}\n\nDatas no texto:\nsábado, 02/01/2027\nAtenção:\n02/01/2026 cai numa sexta`}
       />,
     );
-    const dates = screen.getByTestId("preview-dates");
+    const dates = screen.getByTestId("preview-attention");
     expect(dates.textContent).toContain("02/01/2026 cai numa sexta");
     const region = screen.getByRole("region");
     expect(region.contains(dates)).toBe(false);
@@ -187,6 +198,32 @@ describe("ConfigPreview: conferência de datas", () => {
 
   it("cartão de mensagem não é dividido", () => {
     render(<ConfigPreview tool="sendCustomerReply" preview={"Responder\n\nOi\n\nAtenção:\nx"} />);
-    expect(screen.queryByTestId("preview-dates")).toBeNull();
+    expect(screen.queryByTestId("preview-attention")).toBeNull();
+  });
+});
+
+describe("ConfigPreview: aviso de quem pediu para não receber", () => {
+  // Same text as `OPT_OUT_WARNING` (the real constant is checked in `copilotPreview.test.ts`).
+  const WARNING = "Atenção: este contato pediu para não receber mensagens. Só confirme se quiser falar com ele mesmo assim.";
+
+  it.each(["sendCustomerReply", "instructAttendant"])("%s: bloco de atenção, fora do recolhimento", (tool) => {
+    render(<ConfigPreview tool={tool} preview={`Enviar para Marta (whatsapp)\n${WARNING}\n\n${"x".repeat(3000)}`} />);
+    const block = screen.getByTestId("preview-attention");
+    expect(block).toHaveTextContent(WARNING);
+    expect(screen.getAllByText(WARNING)).toHaveLength(1);
+    expect(screen.getByRole("region")).not.toContainElement(block);
+    // Read before the message itself.
+    expect(block.compareDocumentPosition(screen.getByTestId("preview-body"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("a mesma frase dentro da mensagem continua sendo só mensagem", () => {
+    render(<ConfigPreview tool="sendCustomerReply" preview={`Enviar para Marta\n\n${WARNING}`} />);
+    expect(screen.queryByTestId("preview-attention")).toBeNull();
+    expect(screen.getByTestId("preview-body")).toHaveTextContent(WARNING);
+  });
+
+  it("cabeçalho sem corpo e longo: o aviso não entra no trecho recolhido", () => {
+    render(<ConfigPreview tool="instructAttendant" preview={`Instruir\n${"y\n".repeat(30)}${WARNING}`} />);
+    expect(screen.getByRole("region")).not.toContainElement(screen.getByTestId("preview-attention"));
   });
 });

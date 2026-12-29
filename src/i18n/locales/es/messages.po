@@ -4728,6 +4728,14 @@ msgstr "Abrir conversación del grupo"
 msgid "Abrir Copiloto"
 msgstr "Abrir Copiloto"
 
+#: src/components/copilot/CopilotFab.tsx
+msgid "Abrir Copiloto: {count} proposta para confirmar"
+msgstr "Abrir Copiloto: {count} propuesta por confirmar"
+
+#: src/components/copilot/CopilotFab.tsx
+msgid "Abrir Copiloto: {count} propostas para confirmar"
+msgstr "Abrir Copiloto: {count} propuestas por confirmar"
+
 #: src/components/settings/billing/BillingCards.tsx
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Abrir fatura"
@@ -4875,7 +4883,7 @@ msgstr "Acción a ejecutar"
 msgid "Ação condicional"
 msgstr "Acción condicional"
 
-#: src/components/copilot/CopilotPanel.tsx
+#: src/components/copilot/useProposals.ts
 msgid "Ação executada"
 msgstr "Acción ejecutada"
 
@@ -6487,6 +6495,7 @@ msgstr "Aprobado por '{nome}'"
 #: src/lib/agendaHumanConfirm.ts
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/appointmentActions.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Aprovar"
 msgstr "Aprobar"
@@ -6944,6 +6953,7 @@ msgstr "Tomando…"
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
 #: src/components/notifications/NotificationPanel.tsx
+#: src/lib/copilotProposal.ts
 msgid "Assumir"
 msgstr "Tomar"
 
@@ -7304,6 +7314,7 @@ msgstr "Activando número..."
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/notifications/PushLifecycle.tsx
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Ativar"
 msgstr "Activar"
@@ -9061,7 +9072,6 @@ msgstr "Cancelando…"
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/ContactsPage.tsx
-#: src/components/copilot/CopilotPanel.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
@@ -9140,6 +9150,7 @@ msgstr "Cancelando…"
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/ui/ConfirmDialog.tsx
 #: src/lib/agendaExceptionsCopy.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
 #: src/lib/privateContactsUi.ts
@@ -9164,6 +9175,7 @@ msgid "Cancelar assinatura"
 msgstr "Cancelar suscripción"
 
 #: src/components/campaigns/CampaignDetail.tsx
+#: src/lib/copilotProposal.ts
 msgid "Cancelar campanha"
 msgstr "Cancelar campaña"
 
@@ -9187,6 +9199,7 @@ msgstr "Cancelar grabación"
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/bookingCopy.ts
 #: src/lib/bookingCopy.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Cancelar horário"
 msgstr "Cancelar horario"
@@ -11240,7 +11253,6 @@ msgstr "Confirmando el pago. El panel se actualiza solo."
 
 #: src/components/CloseReasonModal.tsx
 #: src/components/ContactsPage.tsx
-#: src/components/copilot/CopilotPanel.tsx
 #: src/components/funnel/FunnelDialogs.tsx
 #: src/components/Inbox.tsx
 #: src/components/inbox/InboxListColumn.tsx
@@ -11250,6 +11262,7 @@ msgstr "Confirmando el pago. El panel se actualiza solo."
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/bookingCopy.ts
 #: src/lib/bookingCopy.ts
+#: src/lib/copilotProposal.ts
 msgid "Confirmar"
 msgstr "Confirmar"
 
@@ -13867,6 +13880,7 @@ msgstr "Deshaciendo…"
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/DataSection.tsx
 #: src/lib/agendaViewsCopy.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Desfazer"
 msgstr "Deshacer"
@@ -14617,6 +14631,7 @@ msgid "Dispensar"
 msgstr "Descartar"
 
 #: src/components/billing/BillingBanner.tsx
+#: src/components/copilot/ProposalCards.tsx
 msgid "Dispensar aviso"
 msgstr "Descartar aviso"
 
@@ -15967,6 +15982,11 @@ msgstr "Enviando... {progress}%"
 msgid "Enviar"
 msgstr "Enviar"
 
+#: src/lib/copilotProposal.ts
+msgctxt "enviar mensagem ao cliente"
+msgid "Enviar"
+msgstr "Enviar"
+
 #: src/components/inbox/Composer.tsx
 msgid "Enviar {itemsName}"
 msgstr "Enviar {itemsName}"
@@ -16920,9 +16940,17 @@ msgstr "Esta Política de Privacidad describe cómo HNBCRM trata datos personale
 msgid "Esta Política pode ser atualizada periodicamente. Alterações relevantes serão comunicadas por meios razoáveis, e a data de vigência no topo desta página será atualizada."
 msgstr "Esta Política puede actualizarse periódicamente. Los cambios relevantes se comunicarán por medios razonables y la fecha de vigencia en la parte superior de esta página se actualizará."
 
+#: src/components/copilot/useProposals.ts
+msgid "Esta proposta não está mais aberta: venceu ou já foi resolvida em outro lugar."
+msgstr "Esta propuesta ya no está abierta: venció o ya se resolvió en otro lugar."
+
 #: src/lib/bookingCopy.ts
 msgid "Esta proposta não vale mais. Recuse a proposta e marque de novo."
 msgstr "Esta propuesta ya no es válida. Rechaza la propuesta y agenda de nuevo."
+
+#: src/components/copilot/useProposals.ts
+msgid "Esta proposta venceu. Peça de novo se ainda precisar."
+msgstr "Esta propuesta venció. Vuelve a pedirla si todavía la necesitas."
 
 #: src/lib/voiceTest.ts
 msgid "Esta resposta iria em texto"
@@ -17873,6 +17901,7 @@ msgstr "Eliminando…"
 #: src/components/TasksPage.tsx
 #: src/lib/auditUtils.ts
 #: src/lib/catalogBulk.ts
+#: src/lib/copilotProposal.ts
 msgid "Excluir"
 msgstr "Eliminar"
 
@@ -18123,10 +18152,6 @@ msgstr "Ejecutado"
 #: src/lib/followUp.ts
 msgid "Executado pela IA"
 msgstr "Ejecutado por la IA"
-
-#: src/components/copilot/CopilotPanel.tsx
-msgid "Executando..."
-msgstr "Ejecutando..."
 
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Executando…"
@@ -18874,6 +18899,10 @@ msgstr "Cerrar toda la agenda"
 #: src/components/catalog/CatalogProductsTab.tsx
 msgid "Fechar a lista de erros"
 msgstr "Cerrar la lista de errores"
+
+#: src/lib/copilotProposal.ts
+msgid "Fechar agenda"
+msgstr "Cerrar agenda"
 
 #: src/components/inbox/TranslationBanner.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx
@@ -20014,6 +20043,10 @@ msgstr "Generar clave de integración"
 msgid "Gerar código"
 msgstr "Generar código"
 
+#: src/lib/copilotProposal.ts
+msgid "Gerar de novo"
+msgstr "Generar de nuevo"
+
 #: src/lib/checkoutForm.ts
 msgid "Gerar fatura"
 msgstr "Generar factura"
@@ -20185,6 +20218,10 @@ msgstr "Grabando… {elapsedLabel}"
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Gravando… {tempo}"
 msgstr "Grabando… {tempo}"
+
+#: src/lib/copilotProposal.ts
+msgid "Gravar"
+msgstr "Guardar"
 
 #: src/components/catalog/profile/ProfileAiReviewModal.tsx
 msgid "Gravar {acceptedCount} perfis"
@@ -22018,6 +22055,10 @@ msgstr "Instrucciones extra para esta sala (opcional, hasta 2000 caracteres)"
 #: src/components/forms/builder/StepManager.tsx
 msgid "Instruções ou contexto exibidos ao usuário nesta etapa"
 msgstr "Instrucciones o contexto que ve el usuario en esta etapa"
+
+#: src/lib/copilotProposal.ts
+msgid "Instruir"
+msgstr "Dar instrucción"
 
 #: src/components/inbox/AiDraftCard.tsx
 #: src/components/landing/sections/S4Data.tsx
@@ -24214,6 +24255,7 @@ msgstr "Reservados solo con el nombre. Vincúlalos al contacto para que la IA no
 
 #: src/components/agenda/views/QuickBookSheet.tsx
 #: src/lib/agendaHumanConfirm.ts
+#: src/lib/copilotProposal.ts
 msgid "Marcar"
 msgstr "Agendar"
 
@@ -25425,6 +25467,7 @@ msgstr "Mueve un lead a otra etapa del pipeline."
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/lib/auditUtils.ts
+#: src/lib/copilotProposal.ts
 msgid "Mover"
 msgstr "Mover"
 
@@ -25807,6 +25850,10 @@ msgstr "Sin responsable"
 #: src/components/agenda/detail/CustomerNoticeLine.tsx
 msgid "Não avisar desta vez"
 msgstr "No avisar esta vez"
+
+#: src/lib/copilotProposal.ts
+msgid "Não cancelar"
+msgstr "No cancelar"
 
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Não chegou? Confira o spam ou reenvie."
@@ -26356,7 +26403,7 @@ msgstr "No se pudieron buscar los horarios."
 msgid "Não foi possível calcular o que muda."
 msgstr "No se pudo calcular qué cambia."
 
-#: src/components/copilot/CopilotPanel.tsx
+#: src/components/copilot/useProposals.ts
 msgid "Não foi possível cancelar a ação."
 msgstr "No se pudo cancelar la acción."
 
@@ -26924,7 +26971,7 @@ msgstr "No se pudieron eliminar los leads."
 msgid "Não foi possível excluir."
 msgstr "No se pudo eliminar."
 
-#: src/components/copilot/CopilotPanel.tsx
+#: src/components/copilot/useProposals.ts
 msgid "Não foi possível executar a ação."
 msgstr "No se pudo ejecutar la acción."
 
@@ -29412,6 +29459,10 @@ msgstr "Nueva organización"
 #: src/lib/apiRegistry.ts
 msgid "Nova prioridade"
 msgstr "Nueva prioridad"
+
+#: src/components/copilot/useProposals.ts
+msgid "Nova proposta para confirmar: {title}"
+msgstr "Nueva propuesta por confirmar: {title}"
 
 #: src/components/groups/posts/GroupPostsTab.tsx
 #: src/components/groups/posts/GroupPostsTab.tsx
@@ -34613,6 +34664,10 @@ msgstr "Propuesta"
 msgid "Proposta aprovada"
 msgstr "Propuesta aprobada"
 
+#: src/components/copilot/useProposals.ts
+msgid "Proposta cancelada"
+msgstr "Propuesta cancelada"
+
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/bookingCopy.ts
 msgid "Proposta recusada"
@@ -34843,6 +34898,7 @@ msgstr "Publicando..."
 
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
+#: src/lib/copilotProposal.ts
 msgid "Publicar"
 msgstr "Publicar"
 
@@ -35827,6 +35883,10 @@ msgstr "Reabrir '{nome}' por un período"
 msgid "Reabrir a agenda"
 msgstr "Reabrir la agenda"
 
+#: src/lib/copilotProposal.ts
+msgid "Reabrir agenda"
+msgstr "Reabrir agenda"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Reabrir neste dia"
 msgstr "Reabrir este día"
@@ -36130,6 +36190,7 @@ msgstr "rechazo del pedido"
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/appointmentActions.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Recusar"
 msgstr "Rechazar"
@@ -36379,6 +36440,7 @@ msgstr "Reprogramado para {quando}"
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/bookingCopy.ts
 #: src/lib/bookingCopy.ts
+#: src/lib/copilotProposal.ts
 #: src/lib/vocab.ts
 msgid "Remarcar"
 msgstr "Reprogramar"
@@ -36731,6 +36793,7 @@ msgstr "Resuelve un conflicto abierto (recurso, reprogramar, cancelar, manual)"
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/bookingCopy.ts
+#: src/lib/copilotProposal.ts
 msgid "Resolver"
 msgstr "Resolver"
 
@@ -42930,6 +42993,10 @@ msgstr "Vale desde el {day}; hasta entonces sigues en el plan actual."
 msgid "Vale a partir de {quando}, sem devolução."
 msgstr "Rige a partir de {quando}, sin reembolso."
 
+#: src/components/copilot/ProposalCards.tsx
+msgid "Vale até {time}"
+msgstr "Vale hasta las {time}"
+
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "Vale junto com o horário de atendimento: o mais restritivo dos dois decide. Em branco = padrão ({FOLLOW_UP_DEFAULT_QUIET_START_HOUR}h a {FOLLOW_UP_DEFAULT_QUIET_END_HOUR}h)."
 msgstr "Rige junto con el horario de atención: el más restrictivo de los dos decide. En blanco = predeterminado ({FOLLOW_UP_DEFAULT_QUIET_START_HOUR}h a {FOLLOW_UP_DEFAULT_QUIET_END_HOUR}h)."
@@ -43723,12 +43790,8 @@ msgid "Ver tudo"
 msgstr "Ver todo"
 
 #: src/components/copilot/ConfigPreview.tsx
-msgid "Ver tudo (mais {hidden} linha)"
-msgstr "Ver todo ({hidden} línea más)"
-
-#: src/components/copilot/ConfigPreview.tsx
-msgid "Ver tudo (mais {hidden} linhas)"
-msgstr "Ver todo ({hidden} líneas más)"
+msgid "Ver tudo ({total} linhas)"
+msgstr "Ver todo ({total} líneas)"
 
 #: src/lib/billingBanner.ts
 #: src/lib/billingBanner.ts

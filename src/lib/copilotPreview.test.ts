@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { COPILOT_WRITE_TOOLS } from "../../convex/lib/agentTools";
 import { isConfigCopilotWriteTool } from "../../convex/lib/copilotConfigTools";
-import { MESSAGE_CARD_TOOLS } from "../../convex/lib/pendingPreview";
+import { OPT_OUT_WARNING } from "../../convex/lib/copilotAttendantTools";
+import { buildConfigPreview } from "../../convex/lib/copilotConfigPreview";
+import { messageCard, splitMessageCard } from "../../convex/lib/pendingPreview";
 import {
   CONFIG_TOOLS,
-  MESSAGE_TOOLS,
   estimateVisualLines,
   previewKindOf,
   splitDateSection,
-  splitMessagePreview,
+  splitWarnings,
 } from "./copilotPreview";
 
 describe("previewKindOf", () => {
@@ -37,26 +38,28 @@ describe("previewKindOf", () => {
 });
 
 describe("listas iguais às do backend", () => {
-  it("mensagem: MESSAGE_CARD_TOOLS", () => {
-    expect([...MESSAGE_TOOLS].sort()).toEqual([...MESSAGE_CARD_TOOLS].sort());
-  });
-
   it("configuração: as ferramentas de escrita de copilotConfigTools", () => {
     const backend = COPILOT_WRITE_TOOLS.map((tool) => tool.name).filter(isConfigCopilotWriteTool);
     expect([...CONFIG_TOOLS].sort()).toEqual(backend.sort());
   });
 });
 
-describe("splitMessagePreview", () => {
-  it("separa no primeiro par de quebras e mantém o corpo literal", () => {
-    expect(splitMessagePreview("Enviar para Bia\nAviso\n\nOi!\n\n- roupa leve")).toEqual({
-      header: "Enviar para Bia\nAviso",
-      body: "Oi!\n\n- roupa leve",
-    });
+describe("splitWarnings", () => {
+  it("separa o aviso real do servidor de quem pediu para não receber", () => {
+    const { header } = splitMessageCard(messageCard(["Enviar para Marta (whatsapp)", OPT_OUT_WARNING], "Oi!").preview);
+    expect(splitWarnings(header)).toEqual({ rest: "Enviar para Marta (whatsapp)", warnings: [OPT_OUT_WARNING] });
   });
 
-  it("sem linha em branco, tudo é cabeçalho", () => {
-    expect(splitMessagePreview("Instruir a IA\nresumo")).toEqual({ header: "Instruir a IA\nresumo", body: null });
+  it("separa o aviso de risco dos cartões de configuração", () => {
+    const { rest, warnings } = splitWarnings(buildConfigPreview("setAttendantMode", { mode: "suggest" }, { mode: "autopilot" }));
+    expect(warnings).toHaveLength(1);
+    expect(rest).toContain("Depois: ");
+    expect(rest).not.toContain("Atenção");
+  });
+
+  it("linha de diff com a mesma frase não é aviso", () => {
+    const text = `Persona\n+ ${OPT_OUT_WARNING}\n  ${OPT_OUT_WARNING}`;
+    expect(splitWarnings(text)).toEqual({ rest: text, warnings: [] });
   });
 });
 
