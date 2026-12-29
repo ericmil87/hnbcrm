@@ -674,7 +674,7 @@ describe("fechamento em lote e catálogo do MCP", () => {
         organizationId: s.organizationId, leadIds: [s.a.leadId], stageId: s.lostStageId, closedReason: " achou caro ", lossReasonKey,
       });
     await expect(bulk("caro")).rejects.toThrow(/Motivo de perda desconhecido/);
-    expect(await bulk("price")).toEqual({ moved: 1 });
+    expect(await bulk("price")).toMatchObject({ moved: 1, skipped: 0 });
     expect((await moveTrail(s.a.leadId)).lead).toMatchObject({ closedType: "lost", closedReason: "achou caro", lossReasonKey: "price" });
   });
 
