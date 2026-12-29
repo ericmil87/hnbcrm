@@ -35,6 +35,7 @@ Detail: `STYLE_GUIDE.md`, `src/CLAUDE.md`, `docs/architecture/frontend.md`. Area
 - Overlays: `Popover`, `Menu`, `Tooltip` (`wrapperClassName` for block triggers), `Modal` (portal; no own z-index hacks), `SlideOver` (stacked panels: render the child as DOM sibling AFTER the parent), `ConfirmDialog` (`danger | default`) for any destructive confirmation.
 - A `Popover` with an editable field passes `sheet={isMobile}`: anchored, iOS scrolls on focus and the anchor leaves the screen.
 - Fields in sheets/panels stay above the iOS keyboard only through the primitives (`useKeyboardViewportBox`): never an own `fixed inset-0`/`bottom-0` layer with a field; `autoFocus` stays synchronous on tap. Scroll lock only via the counter in `src/lib/scrollLock.ts`, never `document.body.style.overflow`.
+- Charts: use the primitives in `ui/charts/` (no chart library, token colors, `role="img"` with a summary label); dashboard/report cards use `components/cards/` (`CardFrame`, `registry.ts`, ids from `convex/lib/widgetCatalog.ts`).
 - `title=` only on truncated text, never on a control; hint for controls goes in `Tooltip`. Guard `src/lib/a11yGuard.test.ts` (TS AST; `layout/ ui/ inbox/ funnel/ settings/`): fails on `title=` on controls and on a `<button>`/`<Button>` whose only content is a lucide icon without `aria-label`; allowlist pointwise with reason, max 15.
 - `useMediaQuery` replaces manual `window.innerWidth`; touch behavior is decided by `(pointer: coarse)` (`coarse:`), not width.
 

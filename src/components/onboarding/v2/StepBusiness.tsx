@@ -128,7 +128,7 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    tabIndex={selected || (!draft.segment && i === 0) ? 0 : -1}
+                    tabIndex={selected || (i === 0 && !SEGMENT_TEMPLATES.some((s) => s.key === draft.segment)) ? 0 : -1}
                     onClick={() => set("segment", t.key)}
                     className={cn(
                       "flex min-h-11 flex-col items-center justify-center gap-1.5 rounded-card border p-3 text-center text-sm transition-colors",

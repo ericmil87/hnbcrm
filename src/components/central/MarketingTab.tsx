@@ -1,3 +1,5 @@
+import { LOST_REASON_LABELS } from "@/lib/lostReasonLabels";
+import { isLostReasonKey } from "../../../convex/lib/lostReasons";
 import { Megaphone, Wallet, TrendingUp, UserPlus, Info } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { KpiCard, SectionCard, type CentralDashboard } from "./CentralKpi";
@@ -175,7 +177,7 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
           <BarList
             items={data.lostReasons.map((r) => ({
               key: r.reason,
-              label: r.reason,
+              label: isLostReasonKey(r.lossReasonKey) ? LOST_REASON_LABELS[r.lossReasonKey] : r.reason,
               value: r.count,
               hint: t.lost > 0 ? formatPct(r.count / t.lost) : undefined,
               barColor: "var(--text-muted)",

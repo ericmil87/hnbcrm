@@ -287,7 +287,8 @@ const OPENAPI_BASE = `{
                   "leadId": { "type": "string", "description": "ID do lead" },
                   "stageId": { "type": "string", "description": "ID do estágio de destino" },
                   "closedReason": { "type": "string", "maxLength": 200, "description": "Motivo do fechamento (recomendado em perda). Saneado: URL, telefone e documentos são removidos." },
-                  "finalValue": { "type": "number", "minimum": 0, "description": "Valor final ao fechar (sobrescreve o valor do lead)" }
+                  "finalValue": { "type": "number", "minimum": 0, "description": "Valor final ao fechar (sobrescreve o valor do lead)" },
+                  "lossReasonKey": { "type": "string", "enum": ["price", "no_response", "chose_competitor", "timing", "not_qualified", "financing_denied", "no_matching_option", "insurance_not_accepted", "no_available_slot", "no_vacancy", "plans_changed", "shipping", "out_of_stock", "payment_method", "schedule_mismatch", "missing_feature", "out_of_area", "other"], "description": "Chave do motivo de perda (opcional; só grava em etapa de perda). Omitido ou null = sem chave; qualquer outro valor fora da lista = 400." }
                 }
               }
             }
@@ -3616,6 +3617,7 @@ const OPENAPI_BASE = `{
           "closedType": { "type": "string", "enum": ["won", "lost"], "description": "Tipo de fechamento" },
           "closedOwnerId": { "type": "string", "description": "De quem é o fechamento: ID do membro, shared (número compartilhado) ou none (sem responsável). Fixado ao fechar, não muda se o lead for reatribuído; ausente = lead aberto ou fechamento não registrado" },
           "assignedAt": { "type": "number", "description": "Timestamp (ms) de quando o lead foi atribuído à pessoa atual; ausente = sem pessoa ou atribuição não registrada" },
+          "importedAt": { "type": "number", "description": "Timestamp (ms) da importação que criou o lead; ausente = não veio de importação (ou de uma anterior a este campo)" },
           "pendingAssignmentId": { "type": "string", "description": "Presente só enquanto a equipe ainda não respondeu ao cliente depois da atribuição (ID interno do registro)" },
           "lastCustomerMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem do cliente; ausente = nunca escreveu" },
           "lastHumanMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem de uma pessoa da equipe (app, API, celular)" },

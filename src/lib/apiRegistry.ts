@@ -4,6 +4,7 @@
 // Only imported by the UI (src/pages + src/components/developers), always through Vite, so the Lingui
 // macros are expanded. Human-readable text (titles, descriptions) sits inside macros; ids, paths,
 // methods, parameter names, enum values, `category` keys and response examples stay as data.
+import { LOST_REASON_KEYS } from "../../convex/lib/lostReasons";
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 
@@ -183,6 +184,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     params: [
       { name: "leadId", type: "string", required: true, location: "body", description: t`ID do lead` },
       { name: "stageId", type: "string", required: true, location: "body", description: t`ID da nova etapa` },
+      { name: "lossReasonKey", type: "string", required: false, location: "body", description: t`Chave do motivo de perda (só em etapa de perda)`, enumValues: [...LOST_REASON_KEYS] },
     ],
     responseExample: { success: true },
   },

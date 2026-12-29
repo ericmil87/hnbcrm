@@ -768,6 +768,8 @@ export const moveLeadToStage = mutation({
     stageId: v.id("stages"),
     closedReason: v.optional(v.string()),
     finalValue: v.optional(v.number()),
+    /** Chave do catálogo `lib/lostReasons`; só grava em etapa de perda. */
+    lossReasonKey: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -797,6 +799,7 @@ export const moveLeadToStage = mutation({
       actor: actorFromMember(userMember),
       closedReason: args.closedReason?.trim() || undefined,
       finalValue: args.finalValue,
+      lossReasonKey: args.lossReasonKey,
     });
 
     return null;
@@ -1747,6 +1750,7 @@ export const internalMoveLeadToStage = internalMutation({
     teamMemberId: v.id("teamMembers"),
     closedReason: v.optional(v.string()),
     finalValue: v.optional(v.number()),
+    lossReasonKey: v.optional(v.string()),
     /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
     actorPermissions: v.optional(permissionsValidator),
     /** REST: `actsAs` da chave. Agente não fecha o lead que está com uma pessoa (`lib/restAgentOwnership.ts`). */
@@ -1780,6 +1784,7 @@ export const internalMoveLeadToStage = internalMutation({
       actor: { type: "api", memberId: teamMember._id },
       closedReason: sanitizeCloseReason(args.closedReason) || undefined,
       finalValue: args.finalValue,
+      lossReasonKey: args.lossReasonKey,
       metadata: { via: "api" },
     });
 

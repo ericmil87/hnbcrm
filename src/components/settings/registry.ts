@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   UserRound,
   Wand2,
+  BookA,
   Building2,
   CalendarOff,
   CalendarRange,
@@ -69,6 +70,11 @@ export interface SettingsPanelDef {
     /** A plataforma liberou o catálogo (`getModuleReleases`); só é lido com o módulo desligado. */
     catalogReleased?: boolean;
   }) => boolean;
+  /**
+   * Painel atrás de um interruptor: enquanto `false` ele NÃO EXISTE (sem item, sem busca e, num link
+   * `?secao=`, o mesmo tratamento de um id desconhecido, sem aviso de permissão).
+   */
+  feature?: (ctx: { reportsEnabled?: boolean }) => boolean;
   /** Painel renderizado; lazy para não carregar o que não foi aberto. */
   Component?: LazyExoticComponent<ComponentType<SettingsPanelProps>>;
   /** Alternativa a `Component`: o painel é um atalho para outra rota. */
@@ -84,6 +90,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; label: string
   { id: "dados", label: t`Dados` },
   { id: "avancado", label: t`Avançado` },
 ]);
+
+export const VOCABULARY_PANEL_ID = "vocabulary";
 
 /** Painel aberto por padrão no desktop quando `?secao=` falta ou é desconhecido. */
 export const DEFAULT_SETTINGS_PANEL_ID = "general";
@@ -111,6 +119,18 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     keywords: ["organização", "empresa", "nome", "fuso", "moeda", "país", "telefone", "ddi"],
     permission: view,
     Component: lazy(() => import("./OrgProfilePanel").then((m) => ({ default: m.OrgProfilePanel }))),
+  },
+  {
+    // Só com os relatórios novos ligados na conta (`reports.getAccess().enabled`): são eles que usam as palavras.
+    id: VOCABULARY_PANEL_ID,
+    group: "conta",
+    label: t`Palavras do seu negócio`,
+    description: t`Como a sua equipe chama a venda, o contato e quem atende`,
+    icon: BookA,
+    keywords: [t`vocabulário`, t`palavras`, t`venda`, t`reserva`, t`corretor`, t`vendedor`, t`paciente`],
+    permission: manage("settings"),
+    feature: ({ reportsEnabled }) => !!reportsEnabled,
+    Component: lazy(() => import("./vocabulary/VocabularyPanel").then((m) => ({ default: m.VocabularyPanel }))),
   },
   {
     id: "appearance",

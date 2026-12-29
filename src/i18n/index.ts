@@ -57,6 +57,31 @@ export async function activateLocale(locale: UiLocale): Promise<void> {
   if (typeof document !== "undefined") document.documentElement.lang = LOCALE_HTML_LANG[locale];
 }
 
+/** Messages of one language, without activating it (Portuguese is the source text: no file). */
+export async function loadCatalogMessages(locale: UiLocale): Promise<Record<string, string>> {
+  if (locale === SOURCE_UI_LOCALE) return {};
+  const load = CATALOGS[`./locales/${locale}/messages.po`];
+  if (!load) throw new Error(`i18n: catálogo ausente para ${locale}`);
+  return (await load()).messages;
+}
+
+/**
+ * Runs `read` with another language active and restores the current one before returning: for a preview
+ * that shows the SAME texts in several languages (they cannot diverge from the real screen). `read`
+ * must be synchronous, so nothing else ever sees the temporary language.
+ */
+export function readInLocale<T>(locale: UiLocale, messages: Record<string, string>, read: () => T): T {
+  const previous = i18n.locale;
+  if (previous === locale) return read();
+  i18n.load(locale, messages);
+  i18n.activate(locale);
+  try {
+    return read();
+  } finally {
+    i18n.activate(previous);
+  }
+}
+
 function readDeviceLocale(): string | null {
   try {
     return localStorage.getItem(LOCALE_STORAGE_KEY);

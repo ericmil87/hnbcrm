@@ -121,6 +121,8 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "metricsDaily", index: "by_organization_and_metric_and_day_and_dim" },
   // Equipe, Relatórios e Painel: contadores por pessoa (derivados; a escrita é só de `lib/memberMetrics.ts`).
   { table: "metricsMemberDaily", index: "by_organization_and_day_and_member" },
+  // Equipe, Relatórios e Painel: layouts e páginas próprias, da conta e das pessoas.
+  { table: "dashboardLayouts", index: "by_organization" },
   { table: "leadAssignments", index: "by_organization" },
   { table: "aiReplyQueue", index: "by_organization_and_status" },
   { table: "aiFollowUps", index: "by_organization_and_status" },

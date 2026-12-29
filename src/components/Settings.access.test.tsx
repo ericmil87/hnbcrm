@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   catalogOn: false,
   /** `getModuleReleases`; `undefined` = loading. */
   released: false as boolean | undefined,
+  /** `reports.getAccess` falha (backend sem a função). */
+  reportsError: false,
   listeners: new Set<() => void>(),
 }));
 vi.mock("convex/react", () => ({
@@ -21,6 +23,8 @@ vi.mock("convex/react", () => ({
     if (name === "catalogSettings:getSettings") return {};
     return [];
   },
+  useQueries: (queries: Record<string, unknown>) =>
+    "access" in queries && state.reportsError ? { access: new Error("Could not find public function") } : {},
   // Like the real client: the subscribers render the new value before the mutation resolves.
   useMutation: () => async () => {
     state.catalogOn = false;
@@ -95,6 +99,16 @@ describe("Settings sem settings:view", () => {
     state.canView = false;
     renderAt("/app/configuracoes");
     expect(screen.getByText(/Você não tem permissão/)).toBeInTheDocument();
+  });
+});
+
+describe("Settings com reports.getAccess em erro", () => {
+  it("a tela fica de pé, sem o painel de vocabulário", () => {
+    Object.assign(state, { canView: true, canManage: true, catalogOn: false, released: false, reportsError: true });
+    renderAt("/app/configuracoes?secao=general");
+    expect(screen.getByText("Aparência")).toBeInTheDocument();
+    expect(screen.queryByText("Palavras do seu negócio")).not.toBeInTheDocument();
+    state.reportsError = false;
   });
 });
 

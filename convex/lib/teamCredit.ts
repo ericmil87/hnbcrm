@@ -11,8 +11,11 @@
  * toda (admin e gerente) e, se sobrar exatamente um, é ele; senão "shared". Um número costuma ter dois admins e
  * um atendente como donos: o crédito é do atendente. Ver docs/architecture/dashboard.md.
  */
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { isMembershipRevoked } from "./auth";
+import { seesWholeOrg } from "./memberScope";
+import { hasPermission, resolvePermissions } from "./permissions";
 
 /** Pessoa, "shared" (número compartilhado) ou "none" (sem responsável). */
 export type TeamCredit = Id<"teamMembers"> | "shared" | "none";
@@ -42,4 +45,38 @@ export function creditedMember(
   if (assignee && assignee.type === "human") return assignee._id;
   if (!lead.channelConfigId) return "none";
   return effectiveChannelOwner(channelOwners.get(lead.channelConfigId), members);
+}
+
+// ── Acesso aos relatórios da equipe ─────────────────────────────────────────
+
+/** "team" = equipe e qualquer ficha; "self" = só a própria ficha; "none" = nada. */
+export type TeamReportAccess = "team" | "self" | "none";
+export type ReportViewer = Pick<Doc<"teamMembers">, "type" | "role" | "status" | "removedAt" | "permissions">;
+
+export const MEMBER_REPORT_FORBIDDEN = "Você só pode ver a sua própria ficha.";
+
+/**
+ * Quem vê o quê em Equipe e Relatórios (tela, REST e Copiloto). `reports:view` sozinho NÃO dá "team":
+ * atendente e IA têm esse nível por padrão. A carteira (`memberScope`) não muda o resultado.
+ */
+export function teamReportAccess(member: ReportViewer): TeamReportAccess {
+  if (isMembershipRevoked(member)) return "none";
+  // IA: só com `reports:full` GRAVADO no membro (o padrão de um papel nunca abre para ela).
+  if (member.type === "ai") return member.permissions?.reports === "full" ? "team" : "none";
+  const canReport = hasPermission(resolvePermissions(member.role, member.permissions), "reports", "view");
+  return seesWholeOrg(member) && canReport ? "team" : "self";
+}
+
+/**
+ * Lança (nunca devolve vazio) quando `access` não permite a ficha de `targetMemberId`. NÃO confere a conta do
+ * alvo: com "team", quem chama ainda precisa verificar que ele é da mesma organização.
+ */
+export function assertCanSeeMember(
+  access: TeamReportAccess,
+  viewer: Pick<Doc<"teamMembers">, "_id">,
+  targetMemberId: Id<"teamMembers">
+): void {
+  if (access === "team") return;
+  if (access === "self" && viewer._id === targetMemberId) return;
+  throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
 }

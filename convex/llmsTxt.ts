@@ -181,6 +181,7 @@ The core sales entity tracked through a pipeline.
 | closedType | enum | won, lost |
 | closedReason | string | Reason given when closing (required by the UI and by the AI attendant for lost) |
 | stageEnteredAt | number | When the lead entered its current stage (set on creation and on every stage change) |
+| importedAt | number? | Set when the lead was created by an import; absent otherwise (or for imports older than this field) |
 
 ### Contact
 A person or company associated with leads.
@@ -699,7 +700,7 @@ Delete a lead. An agent key cannot delete a lead a person is serving (took over 
 #### POST /api/v1/leads/move-stage
 Move lead to a different pipeline stage (the stage must belong to the lead's board). Moving into a won/lost stage closes the lead (\`closedAt\`/\`closedType\`) and fires \`lead.won\`/\`lead.lost\` once; moving back to an open stage reopens it (close fields cleared). Recorded with actorType \`api\`. An agent key cannot move to a won/lost stage a lead a person is serving or with a handoff waiting for a person (**409** \`human_owns_conversation\`); moves between open stages are unaffected.
 
-**Body:** leadId (required), stageId (required), closedReason (optional — recommended for lost; sanitized, max 200 chars), finalValue (optional number — overwrites the lead value when closing)
+**Body:** leadId (required), stageId (required), closedReason (optional — recommended for lost; sanitized, max 200 chars), finalValue (optional number — overwrites the lead value when closing), lossReasonKey (optional, stored only on lost stages; one of price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other — omitted or null means no key; any other value outside the list = 400). A new closedReason without lossReasonKey clears the stored key
 
 **Response:** \`{ success: true }\`
 
