@@ -13,6 +13,7 @@ import { HumanHoldBar } from "@/components/inbox/HumanHoldBar";
 import { useResumeAiNow } from "@/components/inbox/useResumeAiNow";
 import { useExpiryRerender } from "@/hooks/useExpiryRerender";
 import { humanHoldOf } from "@/lib/humanHoldUi";
+import { autoReturnAtOf } from "@/lib/assumeIdleUi";
 import { ManualTakeoverControl } from "@/components/inbox/ManualTakeoverControl";
 import {
   heldInOtherConversation,
@@ -531,12 +532,12 @@ export function ConversationHeader({
       triggerRef={menuTriggerRef}
     />
   );
-  // Espera por resposta da equipe: só onde os controles da IA valem (a pausa não afeta "Só classificar").
-  const hold =
-    showAiControls && !isGroup && !aiClassify && !offBusinessRelation(contactRelation)
-      ? humanHoldOf(conversation, Date.now())
-      : null;
+  // Espera por resposta da equipe e volta agendada: só onde os controles da IA valem (a pausa não afeta "Só classificar").
+  const pauseLinesApply = showAiControls && !isGroup && !aiClassify && !offBusinessRelation(contactRelation);
+  const hold = pauseLinesApply ? humanHoldOf(conversation, Date.now()) : null;
+  const autoReturnAt = pauseLinesApply ? autoReturnAtOf(conversation, Date.now()) : null;
   useExpiryRerender(hold?.until ?? null);
+  useExpiryRerender(autoReturnAt);
   const { resumeNow, resuming } = useResumeAiNow(conversationId, conversation.aiMode as string | undefined);
   const aiPaused = aiPausedNow;
   const aiProcessing = aiConvState?.status === "pending" || aiConvState?.status === "processing";
@@ -702,6 +703,7 @@ export function ConversationHeader({
                 hold={hold}
                 resuming={resuming}
                 onResumeNow={() => void resumeNow()}
+                autoReturnAt={autoReturnAt}
               />
             )}
             {takeover && (
@@ -764,7 +766,13 @@ export function ConversationHeader({
         {...languageOptions}
       />
 
-      <HumanHoldBar hold={hold} canReply={canReply} resuming={resuming} onResume={() => void resumeNow()} />
+      <HumanHoldBar
+        hold={hold}
+        canReply={canReply}
+        resuming={resuming}
+        onResume={() => void resumeNow()}
+        autoReturnAt={autoReturnAt}
+      />
 
       {banners}
 

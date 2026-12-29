@@ -335,12 +335,14 @@ async function openBudgetHandoff(
 export async function attendantBudgetGate(
   ctx: MutationCtx,
   args: {
-    item: Doc<"aiReplyQueue">;
+    item: Pick<Doc<"aiReplyQueue">, "origin" | "requestedVia">;
     org: Doc<"organizations">;
     agent: Doc<"teamMembers">;
     lead: Doc<"leads"> | null;
     conversation: Doc<"conversations">;
     now: number;
+    /** Só consulta (volta à IA, `humanHold`): não grava atendimento nem abre repasse. */
+    dryRun?: boolean;
     /**
      * Turno de "Só classificar" (inbound): NUNCA abre repasse `ai_budget` (o humano já está na
      * conversa e nada seria respondido). Orçamento mensal estourado, teto de gastos em `block` ou
@@ -366,7 +368,7 @@ export async function attendantBudgetGate(
   }
   if (!served) {
     served = await conversationServedThisMonth(ctx, args.conversation._id, monthStart);
-    if (served && contactKey) {
+    if (served && contactKey && !args.dryRun) {
       await recordAttendance(ctx, {
         organizationId: args.org._id,
         month,
@@ -384,7 +386,7 @@ export async function attendantBudgetGate(
   if (budget !== undefined && budget > 0 && !served && totalAttendances(usage, meter) >= budget) {
     // Só o turno do CLIENTE chama gente: no coach/devolução o humano já está
     // ali, e o follow-up escala pela própria tarefa (`releaseFollowUpFromQueue`).
-    if (args.item.origin === undefined && args.lead && !args.classifyOnly) {
+    if (args.item.origin === undefined && args.lead && !args.classifyOnly && !args.dryRun) {
       await openBudgetHandoff(ctx, {
         lead: args.lead,
         agent: args.agent,

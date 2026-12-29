@@ -214,6 +214,7 @@ export const TOAST_TYPES: ReadonlySet<NotificationType> = new Set<NotificationTy
 const CONVERSATION_TYPES: ReadonlySet<NotificationType> = new Set<NotificationType>([
   "new_message",
   "conversation_transferred",
+  "conversation_returned_to_ai",
   "ai_draft_pending",
   "handoff_requested",
   "group_mention",
