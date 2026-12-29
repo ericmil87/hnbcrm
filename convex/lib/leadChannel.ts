@@ -86,6 +86,7 @@ async function stickyHeldLead(
   ctx: { db: QueryCtx["db"] },
   contactLeads: Doc<"leads">[],
   inboundChannel: InboundChannel | undefined,
+  now: number | undefined,
   onlyChannel?: PortfolioChannel,
 ): Promise<Doc<"leads"> | null> {
   if (contactLeads.length < 2) return null;
@@ -106,7 +107,7 @@ async function stickyHeldLead(
     const hold = onlyChannel
       ? await personHoldOnNumber(ctx, lead, onlyChannel._id, opts)
       : await personHoldOnLead(ctx, lead, opts);
-    if (!hold || !(await canRouteTo(ctx, hold, inboundChannel))) continue;
+    if (!hold || !(await canRouteTo(ctx, hold, inboundChannel, now))) continue;
     if (hold.kind === "held") return lead;
     pending ??= lead;
   }
@@ -118,11 +119,12 @@ async function canRouteTo(
   ctx: { db: QueryCtx["db"] },
   hold: PersonHold,
   inboundChannel: InboundChannel | undefined,
+  now: number | undefined,
 ): Promise<boolean> {
-  if (hold.kind === "handoff_pending") {
-    // Lido só quando há candidato com repasse: sem relógio no caminho comum.
+  // `now` ausente = prévia em query (sem relógio): o corte de idade não se aplica ali; quem decide é a mutation.
+  if (hold.kind === "handoff_pending" && now !== undefined) {
     const requestedAt = hold.lead.handoffState!.requestedAt;
-    if (Date.now() - requestedAt > STICKY_HANDOFF_MAX_AGE_MS) return false;
+    if (now - requestedAt > STICKY_HANDOFF_MAX_AGE_MS) return false;
   }
   if (inboundChannel) {
     // A mesma leitura de `getOrCreateConversation`: é ESTA a conversa que receberia a mensagem.
@@ -160,16 +162,17 @@ export async function resolveLeadForChannel(
   },
 ): Promise<LeadForChannel> {
   const { contactLeads, channel, inboundChannel } = args;
+  const now = Date.now();
   const shared = async (): Promise<LeadForChannel> => ({
     isolate: false,
-    leadId: (await stickyHeldLead(ctx, contactLeads, inboundChannel))?._id ?? contactLeads[0]?._id ?? null,
+    leadId: (await stickyHeldLead(ctx, contactLeads, inboundChannel, now))?._id ?? contactLeads[0]?._id ?? null,
   });
   if (!channel || !hasPortfolioSignal(channel, contactLeads)) return await shared();
   const org = args.org !== undefined ? args.org : await ctx.db.get(args.organizationId);
   if (!modulesOf(org).memberScope) return await shared();
 
   const picked =
-    (await stickyHeldLead(ctx, contactLeads, inboundChannel, channel)) ??
+    (await stickyHeldLead(ctx, contactLeads, inboundChannel, now, channel)) ??
     (await pickLeadForChannel(ctx, contactLeads, channel));
   if (picked && picked.channelConfigId === undefined) {
     await ctx.db.patch(picked._id, { channelConfigId: channel._id });
@@ -222,7 +225,8 @@ async function pickLeadForChannel(
 /**
  * Prévia SEM escrita (queries): o lead que `resolveLeadForChannel` vai usar. `channel` ausente
  * (cliente antigo sem o número na prévia) ou módulo desligado = o atendido por uma pessoa, senão o mais recente.
- * `null` = a mutation cria um lead novo.
+ * `null` = a mutation cria um lead novo. Query não lê relógio: o corte de 7 dias do repasse pendente não entra na
+ * prévia (com repasse mais velho que isso e um lead mais novo, a prévia mostra o lead do repasse e a mutation usa o novo).
  */
 export async function peekLeadForChannel(
   ctx: { db: QueryCtx["db"] },
@@ -232,10 +236,10 @@ export async function peekLeadForChannel(
   inboundChannel?: InboundChannel,
 ): Promise<Doc<"leads"> | null> {
   if (!channel || !moduleOn || !hasPortfolioSignal(channel, contactLeads)) {
-    return (await stickyHeldLead(ctx, contactLeads, inboundChannel)) ?? contactLeads[0] ?? null;
+    return (await stickyHeldLead(ctx, contactLeads, inboundChannel, undefined)) ?? contactLeads[0] ?? null;
   }
   return (
-    (await stickyHeldLead(ctx, contactLeads, inboundChannel, channel)) ??
+    (await stickyHeldLead(ctx, contactLeads, inboundChannel, undefined, channel)) ??
     (await pickLeadForChannel(ctx, contactLeads, channel))
   );
 }

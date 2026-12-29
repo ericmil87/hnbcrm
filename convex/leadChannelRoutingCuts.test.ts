@@ -66,12 +66,13 @@ async function addLead(t: T, s: Seed, o: { assigned?: boolean; pendingSince?: nu
 }
 
 /** O que a entrada do cliente neste canal escolhe (prévia e resolução têm de concordar). */
-async function inbound(t: T, s: Seed, channel: InboundChannel = "whatsapp") {
+/** `previewLead`: o que a prévia (query, sem relógio) mostra quando difere da escolha; padrão = igual à escolha. */
+async function inbound(t: T, s: Seed, channel: InboundChannel = "whatsapp", previewLead?: unknown) {
   return await t.run(async (ctx) => {
     const leads = await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", s.contactId)).order("desc").take(50);
     const peek = await peekLeadForChannel(ctx, leads, null, false, channel);
     const chosen = await ensureLeadForContact(ctx, { organizationId: s.organizationId, contactId: s.contactId, inboundChannel: channel });
-    expect(peek?._id).toBe(chosen);
+    expect(peek?._id).toBe(previewLead ?? chosen);
     return chosen;
   });
 }
@@ -131,7 +132,8 @@ describe("idade do repasse pendente", () => {
     const newest = await addLead(t, s, { conversations: [{}] });
     expect(await inbound(t, s)).toBe(older);
     vi.setSystemTime(NOW + 1);
-    expect(await inbound(t, s)).toBe(newest);
+    // A prévia é query e não lê relógio: segue mostrando o lead do repasse; quem decide é a mutation.
+    expect(await inbound(t, s, "whatsapp", older)).toBe(newest);
   });
 
   test("assumido não tem prazo, mesmo com um repasse antigo aberto", async () => {
