@@ -618,23 +618,22 @@ describe("modo automático do Telegram", () => {
 
   test("o teto de 5 vale, e a orientação não cita o cartão de lote", async () => {
     const s = await seed();
-    const leads = await addLeads(s, 6);
-    // No modo automático só o cliente do evento é alcançado: os 6 leads são da mesma pessoa, a da conversa em foco.
-    const focusConversationId = await t.run(async (ctx) => {
-      const base = { organizationId: s.organizationId, createdAt: Date.now(), updatedAt: Date.now() };
-      const contactId = await ctx.db.insert("contacts", { ...base, firstName: "Marina", tags: [] });
-      for (const id of leads) await ctx.db.patch(id, { contactId });
-      return await ctx.db.insert("conversations", { ...base, leadId: leads[0], channel: "whatsapp", status: "active", messageCount: 0 });
-    });
+    // No modo automático só o lead do evento é alcançado: as 6 mudanças são nele, indo e voltando de etapa.
+    const [lead] = await addLeads(s, 1);
+    const focusConversationId = await t.run((ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: lead, channel: "whatsapp", status: "active", messageCount: 0, createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
     const threadId = await threadOf(s, "marta");
     const turnStartedAt = Date.now();
     const agentRunId = await t.mutation(internal.agentRuns.internalStartRun, {
       organizationId: s.organizationId, memberId: s.marta.memberId, kind: "telegram_copilot", threadId, model: "fake",
     });
     const results: Out[] = [];
-    for (const id of leads) {
+    for (const stageName of ["Proposta", "Novo", "Proposta", "Novo", "Proposta", "Novo"]) {
       const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
-        name: "moveLead", argsJson: JSON.stringify(move(id).args), organizationId: s.organizationId, memberId: s.marta.memberId,
+        name: "moveLead", argsJson: JSON.stringify(move(lead, stageName).args), organizationId: s.organizationId, memberId: s.marta.memberId,
         threadId, turnStartedAt, agentRunId, via: "telegram_auto", assistantMode: "auto", focusConversationId,
       });
       // O laço do turno grava cada resultado antes da ferramenta seguinte.
@@ -645,6 +644,6 @@ describe("modo automático do Telegram", () => {
     }
     expect(statuses(results)).toEqual([MOVED, MOVED, MOVED, MOVED, MOVED, LIMIT]);
     expect(results[5].message).not.toContain("moveLeadsBatch");
-    expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(5);
+    expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(1);
   });
 });

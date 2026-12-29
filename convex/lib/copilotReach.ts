@@ -87,10 +87,12 @@ async function customersThisTurn(ctx: MutationCtx, scope: TurnScope): Promise<Se
 }
 
 /**
- * Resultado a devolver ao modelo quando este cliente passaria do teto, ou null para seguir. Sem `error`: não é falha, e
- * o modelo não deve contar como uma.
+ * Resultado a devolver ao modelo quando este cliente passaria do teto (ou, no modo automático, quando a conversa não é a do
+ * evento), ou null para seguir. Sem `error`: não é falha, e o modelo não deve contar como uma.
  */
-export async function customerReachLimit(ctx: MutationCtx, scope: TurnScope, conversation: Doc<"conversations">) {
+export async function customerReachLimit(ctx: MutationCtx, scope: TurnScope & AutoScope, conversation: Doc<"conversations">) {
+  const outside = outsideAutoConversation(scope, conversation);
+  if (outside) return outside;
   const customers = await customersThisTurn(ctx, scope);
   if (customers.size < MAX_CUSTOMERS_PER_TURN || customers.has(await customerOf(ctx.db, conversation))) return null;
   return {
@@ -128,24 +130,31 @@ export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope, tool: 
   };
 }
 
+type AutoScope = { via?: string; focusConversationId?: Id<"conversations"> };
+const outsideEvent = (hint: string) => ({
+  status: "fora_do_evento",
+  message: `No modo automático você só age no cliente deste evento. Nada foi feito. ${hint}`,
+});
+
 /**
- * Modo automático do Telegram: toda escrita que recebe `leadId` só age no cliente do evento (a conversa em foco, injetada
- * pelo servidor). O turno nasce da mensagem de um cliente, sem clique de ninguém: sem isto, o texto dele moveria leads de
- * outras pessoas. Sem `leadId` a ferramenta já usa o foco. Id inexistente ou de outra empresa responde igual.
+ * Modo automático do Telegram: toda escrita que recebe `leadId` só age no lead EXATO do evento (o da conversa em foco,
+ * injetada pelo servidor). O turno nasce da mensagem de um cliente, sem clique de ninguém: sem isto, o texto dele moveria
+ * leads de outras pessoas. Outro lead do mesmo contato também é recusado: o contato pode ser uma empresa, com um lead por
+ * pessoa. Sem `leadId` a ferramenta já usa o foco. Id inexistente, de outra tabela ou de outra empresa responde igual.
+ * As ferramentas que falam com o cliente ainda passam por `outsideAutoConversation`.
  */
-export async function leadOutsideAutoEvent(
-  ctx: MutationCtx,
-  scope: { via?: string; focusConversationId?: Id<"conversations"> },
-  leadIdRaw: unknown
-) {
+export async function leadOutsideAutoEvent(ctx: MutationCtx, scope: AutoScope, leadIdRaw: unknown) {
   if (scope.via !== "telegram_auto" || typeof leadIdRaw !== "string" || !leadIdRaw.trim()) return null;
   const leadId = ctx.db.normalizeId("leads", leadIdRaw.trim());
   const focus = scope.focusConversationId ? await ctx.db.get(scope.focusConversationId) : null;
-  if (leadId && focus && (await customerOf(ctx.db, focus)) === (await customerOfLead(ctx.db, leadId))) return null;
-  return {
-    status: "fora_do_evento",
-    message: "No modo automático você só age no cliente deste evento. Nada foi feito para outro cliente; se for o caso, sugira à pessoa.",
-  };
+  if (leadId && focus?.leadId === leadId) return null;
+  return outsideEvent("Se for o caso de mexer em outro lead, sugira à pessoa.");
+}
+
+/** O lead do evento pode ter outra conversa (outro canal ou número), e a ferramenta escolhe a mais recente do lead. */
+function outsideAutoConversation(scope: AutoScope, conversation: Doc<"conversations">) {
+  if (scope.via !== "telegram_auto" || conversation._id === scope.focusConversationId) return null;
+  return outsideEvent("O lead tem outra conversa mais recente que a do evento: chame de novo sem leadId para agir na conversa do evento.");
 }
 
 /** "184 pessoas no grupo" (o contador pode incluir o nosso número). Sala ainda sem a lista de participantes conta 0. */

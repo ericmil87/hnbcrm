@@ -661,12 +661,46 @@ describe("modo automático do Telegram", () => {
     expect(["ok", CARD, "movido", "criada"]).toContain(done.status);
   });
 
-  test("outro lead do mesmo contato é o cliente do evento; tarefa sem lead fica no lead do evento", async () => {
+  test.each(Object.keys(AUTO_CALLS))("%s: outro lead do mesmo contato é recusado, porque pode ser o pedido de outra pessoa", async (name) => {
+    const s = await seed();
+    await addLostStage(s);
+    const [joao] = await addClients(s, 1);
+    const ana = await addClient(s, 9, { contactId: joao.contactId, title: "Pedido Ana" });
+    const before = await state();
+    expect((await auto(s, joao, AUTO_CALLS[name](ana))).status).toBe("fora_do_evento");
+    expect(await state()).toEqual(before);
+  });
+
+  test("o lead do evento com outra conversa mais recente: a mensagem não sai pela outra; a etapa e a tarefa seguem", async () => {
     const s = await seed();
     await addLostStage(s);
     const [a] = await addClients(s, 1);
-    const again = await addClient(s, 9, { contactId: a.contactId });
-    expect((await auto(s, a, AUTO_CALLS.moveLead(again))).status).toBe("movido");
+    const other = await t.run((ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: a.leadId, channel: "instagram", status: "active", messageCount: 1,
+        lastMessageAt: Date.now() + 1000, createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+    const before = await state();
+    for (const call of [reply(a), instruct(a), regenerate(a)]) {
+      const refused = await auto(s, a, call);
+      expect(refused.status, call.name).toBe("fora_do_evento");
+      expect(refused.message, call.name).toContain("sem leadId");
+    }
+    expect(await state()).toEqual(before);
+
+    // Sem `leadId` a ação cai na conversa do evento.
+    expect((await auto(s, a, { name: "sendCustomerReply", args: { text: "Oi" } })).status).toBe(CARD);
+    const [card] = await pendings();
+    expect(card.args.conversationId).toBe(a.conversationId);
+    expect(card.args.conversationId).not.toBe(other);
+    expect((await auto(s, a, AUTO_CALLS.moveLead(a))).status).toBe("movido");
+    expect((await auto(s, a, AUTO_CALLS.createTask(a))).status).toBe("criada");
+  });
+
+  test("tarefa sem lead fica no lead do evento", async () => {
+    const s = await seed();
+    const [a] = await addClients(s, 1);
     const task = await auto(s, a, { name: "createTask", args: { title: "Ligar para o cliente" } });
     expect((await t.run((ctx) => ctx.db.get(task.taskId as Id<"tasks">)))!.leadId).toBe(a.leadId);
   });
