@@ -10,7 +10,9 @@
  * "Ver tudo". Never an e-mail address, in any mode.
  */
 import type { NotificationType } from "./notify";
-import { escapeHtml, expandableQuote, maskDigitRuns } from "./telegramFormat";
+import { escapeHtml, expandableQuote, maskDigitRuns, pendingPreviewHtml, splitMessage } from "./telegramFormat";
+import { oneLine, splitMessageCard } from "./pendingPreview";
+import { PENDING_CANCELED_MESSAGE, PENDING_EXPIRED_MESSAGE } from "./copilotRefusals";
 import { notificationTargetPath } from "./notificationTargets";
 import { BELL_ONLY_BODY_TYPES } from "./notificationCopy";
 
@@ -1027,6 +1029,41 @@ export function buildCountdownCard(
         : [[cb("🔁 Regenerar", "rg", conv), cb("✖ Cancelar envio", "vc", cancelId)]],
     focus: focusOf(ctx),
   };
+}
+
+/** The confirmation card of a Copilot proposal (sent through `splitMessage`: long ones take several messages). */
+export function proposalCardText(tool: string, preview: string): string {
+  return `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`;
+}
+
+type ProposalText = { tool: string; preview: string };
+const proposalTitle = (p: ProposalText) => escapeHtml(oneLine(splitMessageCard(p.preview).header.split("\n")[0]!, 200));
+
+/**
+ * Only the message with the buttons can be edited, so when the card took several
+ * messages the final state says which proposal it was and that the parts above went with it.
+ */
+export function withdrawnPartsNote(p: ProposalText): string {
+  const above = splitMessage(proposalCardText(p.tool, p.preview)).length - 1;
+  if (above === 0) return "";
+  const parts =
+    above === 1
+      ? "A mensagem logo acima fazia parte dela e também não vale mais."
+      : `As ${above} mensagens logo acima faziam parte dela e também não valem mais.`;
+  return `\nProposta: ${proposalTitle(p)}\n${parts}`;
+}
+
+/** What a tap on an already closed proposal answers: its real state, never the verb of the button. */
+export function closedProposalText(
+  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number },
+  now: number,
+  timezone: string,
+): string {
+  if (p.status === "executed") {
+    const when = p.executedAt !== undefined ? ` (${formatWhen(p.executedAt, now, timezone)})` : "";
+    return `✅ Essa proposta já foi confirmada${when}: ${proposalTitle(p)}`;
+  }
+  return `⚠️ ${p.status === "expired" ? PENDING_EXPIRED_MESSAGE : PENDING_CANCELED_MESSAGE}${withdrawnPartsNote(p)}`;
 }
 
 export type PromptKind = "instruct_ai" | "regenerate" | "reply_customer";

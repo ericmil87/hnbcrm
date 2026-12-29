@@ -31,7 +31,7 @@ import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
-import { escapeHtml, markdownToTelegramHtml, pendingPreviewHtml, splitMessage } from "./lib/telegramFormat";
+import { escapeHtml, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
 import {
   TELEGRAM_FILE_MAX_BYTES,
   downloadTelegramFile,
@@ -47,7 +47,7 @@ import { replyBlockedByOptOut } from "./lib/restSendGuard";
 import { MAX_IMAGE_BYTES } from "./vision";
 import { wrapUntrusted, wrapUntrustedJson } from "./lib/promptEnvelope";
 import { safeTimezone } from "./lib/promptDateTime";
-import { initials } from "./lib/telegramNotifications";
+import { initials, proposalCardText } from "./lib/telegramNotifications";
 import {
   AUTO_TURN_TRIGGERS,
   SUGGEST_TRIGGERS,
@@ -102,7 +102,7 @@ export const COPILOT_COPY = {
   photoFailed: (reason: string) => `⚠️ Não consegui ler a imagem: ${escapeHtml(reason)}`,
   photoTooBig: "📦 Essa imagem passa de 5 MB, o máximo que eu leio. Mande uma menor ou pelo CRM.",
   video: "Ainda não envio vídeos pelo Telegram. Mande pelo CRM ou pelo WhatsApp.",
-  pendingCard: (tool: string, preview: string) => `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`,
+  pendingCard: proposalCardText,
   morePending: (n: number) =>
     n === 1
       ? "➕ Há mais 1 proposta esperando sua confirmação. Abra o Copiloto no CRM para ver."

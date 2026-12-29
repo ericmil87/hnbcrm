@@ -20,6 +20,7 @@ import { autoModeDescription, autoTurnAllowsTool, autoWriteTools, effectiveAssis
 import { handleModeCommand } from "./lib/telegramActions";
 import { buildTourCard } from "./lib/telegramOnboarding";
 import { COPILOT_COPY } from "./telegramCopilot";
+import { splitMessage } from "./lib/telegramFormat";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -614,6 +615,76 @@ describe("confirmação pelo Telegram (pa:)", () => {
       expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("expired");
     }
     await drain();
+  });
+
+  describe("cartão antigo de proposta já encerrada", () => {
+    async function card(s: Seed, patch: Record<string, unknown> = {}) {
+      const id = await proposeReply(s);
+      await t.run(async (ctx) => {
+        await ctx.db.patch(id, patch);
+        await ctx.db.insert("telegramDeliveries", {
+          organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId: 540, kind: "copilot", sentAt: Date.now(),
+        });
+      });
+      tgCalls = [];
+      return id;
+    }
+    /** Só o cartão tocado muda, sem botões e sem resposta embaixo. */
+    function finalCard() {
+      expect(sends()).toEqual([]);
+      expect(edits()).toHaveLength(1);
+      expect(edits()[0].body.message_id).toBe(540);
+      expect(buttons(edits()[0])).toEqual([]);
+      return edits()[0].body.text as string;
+    }
+
+    test("confirmada no app, depois Cancelar no Telegram: diz que já foi confirmada, nunca 'Cancelado'", async () => {
+      const s = await seed();
+      const id = await card(s);
+      await t.withIdentity({ subject: `${s.adminUserId}|s1` }).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+      expect(await outbound()).toHaveLength(1);
+      for (const verb of ["pc", "pa"]) {
+        tgCalls = [];
+        await tapNow(540, `${verb}:${id}`);
+        expect(finalCard()).toMatch(/^✅ Essa proposta já foi confirmada \(\d{2}:\d{2}\): .*Maria Souza/);
+      }
+      expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("executed");
+      expect(await outbound()).toHaveLength(1);
+      await drain();
+    });
+
+    test.each(["pa", "pc"])("cancelada ou retirada: %s fecha o cartão e nada é executado", async (verb) => {
+      const s = await seed();
+      const id = await card(s, { status: "canceled" });
+      await tapNow(540, `${verb}:${id}`);
+      expect(finalCard()).toBe("⚠️ Essa proposta foi cancelada; nada foi alterado");
+      expect(await outbound()).toEqual([]);
+      await drain();
+    });
+
+    test.each([["pa", "confirmar"], ["pc", "cancelar"]])("proposta de outra pessoa (%s): recusa embaixo, sem mexer no cartão", async (verb, text) => {
+      const s = await seed();
+      const id = await card(s, { status: "executed", requestedBy: s.agentId });
+      await tapNow(540, `${verb}:${id}`);
+      expect(edits()).toEqual([]);
+      expect(sends().map((c) => c.body.text)).toEqual([`⚠️ Apenas quem solicitou pode ${text} esta ação`]);
+      await drain();
+    });
+
+    test("cartão em várias mensagens: o fim diz qual proposta era e quantas mensagens acima caíram com ela", async () => {
+      const s = await seed();
+      const preview = `Responder a <Marta>\n\n${"linha do texto\n".repeat(700)}`;
+      const parts = splitMessage(COPILOT_COPY.pendingCard("sendCustomerReply", preview)).length;
+      expect(parts).toBeGreaterThan(2);
+      const note = `\nProposta: Responder a &lt;Marta&gt;\nAs ${parts - 1} mensagens logo acima faziam parte dela e também não valem mais.`;
+      const id = await card(s, { preview });
+      await tapNow(540, `pc:${id}`);
+      expect(finalCard()).toBe(`✖ Cancelado.${note}`);
+      tgCalls = [];
+      await tapNow(540, `pa:${id}`);
+      expect(finalCard()).toBe(`⚠️ Essa proposta foi cancelada; nada foi alterado${note}`);
+      await drain();
+    });
   });
 
   test("dois acréscimos iguais ao conhecimento: o segundo cartão responde que já está no texto, sem duplicar", async () => {

@@ -34,7 +34,6 @@ import { loadCardContext, loadHistory, pendingDraftOf } from "./telegramContext"
 import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./telegramMedia";
 import { COPY } from "./telegramCore";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPendingActions";
-import { PENDING_EXPIRED_MESSAGE } from "./copilotRefusals";
 import { moveLeadToStageCore } from "./leadStageMove";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
@@ -74,6 +73,8 @@ import {
   relationRow,
   ignoreRow,
   callbackData,
+  closedProposalText,
+  withdrawnPartsNote,
   tomorrowAt,
   type CardContext,
   type CardKeyboard,
@@ -1280,6 +1281,11 @@ function resultFor(tap: Tap, text: string): ActionResult {
   return say(tap.chatId, text);
 }
 
+/** The card of a proposal that is already over (here, in the app, withdrawn or expired) shows how it ended, without buttons. */
+function closedResult(tap: Tap, actor: TelegramActor, pending: Doc<"pendingActions">, status: "executed" | "canceled" | "expired"): ActionResult {
+  return resultFor(tap, closedProposalText({ ...pending, status }, tap.now, safeTimezone(actor.org.settings.timezone)));
+}
+
 async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
   // RBAC of the action itself is re-checked inside the core (the proposal may be old).
   const auth = await authorizeTelegramActor(ctx, { chatId: tap.chatId, organizationId: tap.orgId, now: tap.now });
@@ -1287,11 +1293,12 @@ async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResul
   const { actor } = auth;
   const pending = await pendingOf(ctx, actor, tap.id);
   if (!pending) return notFound(tap.chatId);
+  if (pending.status !== "pending" && pending.requestedBy === actor.member._id) return closedResult(tap, actor, pending, pending.status);
   let message: string;
   try {
     const outcome = await confirmPendingActionCore(ctx, { pending, member: actor.member, now: tap.now, via: "telegram" });
     // Vencida: sem lançar, para a gravação de `expired` valer; é estado final, o cartão perde os botões.
-    if (!outcome.ok) return resultFor(tap, `⚠️ ${escapeHtml(outcome.message)}`);
+    if (!outcome.ok) return closedResult(tap, actor, pending, "expired");
     message = outcome.message;
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
@@ -1311,8 +1318,9 @@ async function onCancelPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
   }
-  if (pending.status === "expired") return resultFor(tap, `⚠️ ${PENDING_EXPIRED_MESSAGE}`);
-  return resultFor(tap, "✖ Cancelado.");
+  // `pending` was read before the core, which only cancels an open one.
+  if (pending.status !== "pending") return closedResult(tap, actor, pending, pending.status);
+  return resultFor(tap, `✖ Cancelado.${withdrawnPartsNote(pending)}`);
 }
 
 /** `/modo` (the commands dispatcher calls this) and the onboarding card. */
