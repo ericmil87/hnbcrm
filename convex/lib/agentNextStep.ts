@@ -22,6 +22,17 @@ export const AGENT_NEXT_STEP = {
     "The organization's agenda policy does not let an AI agent do this (see reason, when present). Do not retry or work around it: leave the exact request ready in an internal note and ask a human on the team, for example with crm_request_handoff (POST /api/v1/leads/handoff). Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).",
 } as const;
 
+/**
+ * Recusa `human_owns_conversation` com `humanReplied: true` (a equipe respondeu e a IA está esperando,
+ * `lib/humanHold.ts`). Texto próprio no corpo, fora de `AGENT_NEXT_STEP`: o code é o mesmo da conversa assumida.
+ */
+export const HUMAN_REPLY_HOLD_NEXT_STEP = {
+  timed:
+    "A person on the team answered this customer and the AI is waiting. Do not write to the customer and do not pause or resume the AI on this conversation: leave an internal note (isInternal: true) if there is something to add. After retryAfterSeconds (heldUntil), read the latest messages and GET /api/v1/conversations/ai-state again before writing; every new reply from the team restarts the wait.",
+  untilReturned:
+    "A person on the team answered this customer and the AI waits until a person hands the conversation back. Do not write to the customer, do not retry and do not pause or resume the AI on this conversation: leave an internal note (isInternal: true) with what you know and let the team decide.",
+} as const;
+
 /** Texto do `code`, ou undefined para código sem próximo passo. */
 export function agentNextStep(code: string): string | undefined {
   return Object.prototype.hasOwnProperty.call(AGENT_NEXT_STEP, code) ? AGENT_NEXT_STEP[code as keyof typeof AGENT_NEXT_STEP] : undefined;

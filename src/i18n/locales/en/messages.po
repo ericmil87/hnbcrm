@@ -1074,6 +1074,14 @@ msgstr "{first} to {last}"
 msgid "{first} e {last}"
 msgstr "{first} and {last}"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu"
+msgstr "{firstName} took over"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu esta conversa"
+msgstr "{firstName} took over this conversation"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -3081,6 +3089,10 @@ msgstr "1 left without a spot"
 msgid "1 foto"
 msgstr "1 photo"
 
+#: src/lib/replyHold.ts
+msgid "1 h"
+msgstr "1 h"
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "1 hora antes"
 msgstr "1 hour before"
@@ -3218,6 +3230,10 @@ msgstr "14 tools"
 msgid "14. Limitação de responsabilidade"
 msgstr "14. Limitation of liability"
 
+#: src/lib/replyHold.ts
+msgid "15 min"
+msgstr "15 min"
+
 #: src/pages/TermsPage.tsx
 msgid "15. Proteção de dados e suboperadores"
 msgstr "15. Data protection and subprocessors"
@@ -3255,6 +3271,10 @@ msgstr "First reply"
 #: src/components/tasks/ReminderSelect.tsx
 msgid "2 dias antes"
 msgstr "2 days before"
+
+#: src/lib/replyHold.ts
+msgid "2 h"
+msgstr "2 h"
 
 #: src/pages/DevelopersPage.tsx
 msgid "2 h depois"
@@ -3318,6 +3338,10 @@ msgstr "30 days"
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "30 dias de acompanhamento"
 msgstr "30 days of support"
+
+#: src/lib/replyHold.ts
+msgid "30 min (recomendado)"
+msgstr "30 min (recommended)"
 
 #: src/pages/DevelopersPage.tsx
 msgid "30 min depois"
@@ -4116,6 +4140,18 @@ msgstr "Will the AI talk nonsense?"
 #: src/lib/vocab.ts
 msgid "A IA vai marcar horários sem passar por você. Marcação dupla continua impossível, mas ela pode marcar algo que você não marcaria. Você pode voltar atrás quando quiser."
 msgstr "The AI will book times without checking with you. Double booking is still impossible, but it may book something you wouldn't. You can switch back anytime."
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder a mensagem pendente"
+msgstr "The AI will reply to the pending message"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder quando o atendimento abrir"
+msgstr "The AI will reply when service hours open"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai sugerir uma resposta para a mensagem pendente"
+msgstr "The AI will suggest a reply to the pending message"
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA vê o que está livre e responde ao cliente."
@@ -5571,6 +5607,10 @@ msgstr "AI agent created. Generate the API key in Settings when you're ready to 
 msgid "Agentes de IA"
 msgstr "AI agents"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Agentes de IA não enviam mensagens a este cliente, nem por aqui."
+msgstr "AI agents don't send messages to this customer, not even here."
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Agentes de IA operam via <0>chave de integração</0> para automações e integrações. Após criar, use a chave no header <1>X-API-Key</1> das requisições."
 msgstr "AI agents work through an <0>API key</0> for automations and integrations. After creating one, use the key in the <1>X-API-Key</1> header of your requests."
@@ -6909,6 +6949,9 @@ msgstr "Take over"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
 msgid "Assumir conversa"
 msgstr "Take over"
@@ -6993,6 +7036,10 @@ msgstr "up to 20 MB"
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 msgid "até 5 MB"
 msgstr "up to 5 MB"
+
+#: src/lib/replyHold.ts
+msgid "Até alguém devolver"
+msgstr "Until someone hands it back"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Até amanhã 8 h"
@@ -7121,13 +7168,13 @@ msgstr "Assistant can move leads in the pipeline"
 msgid "Atendente salvo"
 msgstr "Assistant saved"
 
-#: src/components/landing/sections/S6PriceSummary.tsx
-msgid "Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
-msgstr "AI assistant, Copilot, audio, image, follow-up, and help requests come with every plan. Over your limit? The AI only suggests, and your team sends. Overage is optional, with the cap you choose."
-
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
 msgstr "AI assistant, Copilot, audio, image, follow-up, help requests to the team, phone alerts"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda, API e webhooks vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
+msgstr "AI assistant, Copilot, audio, image, follow-up, help requests, API, and webhooks come with every plan. Over your limit? The AI only suggests, and your team sends. Overage is optional, with the cap you choose."
 
 #: src/lib/memberScopeUi.ts
 msgid "Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes."
@@ -7164,6 +7211,10 @@ msgstr "Service"
 #: src/lib/bookingCopy.ts
 msgid "Atendimento concluído por '{nome}'"
 msgstr "Appointment completed by '{nome}'"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Atendimento da conversa"
+msgstr "Conversation handling"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -11915,6 +11966,10 @@ msgstr "Chat unavailable"
 msgid "Conversa iniciada"
 msgstr "Conversation started"
 
+#: src/lib/manualTakeover.ts
+msgid "Conversa liberada para a IA"
+msgstr "Conversation released to AI"
+
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Conversa movida para {nomeDepto}"
 msgstr "Conversation moved to {nomeDepto}"
@@ -13420,8 +13475,8 @@ msgid "Departamentos e filas"
 msgstr "Departments and queues"
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
-msgid "Departamentos, tradução ou API"
-msgstr "Departments, translation, or API"
+msgid "Departamentos ou tradução"
+msgstr "Departments or translation"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "depende do público"
@@ -15287,6 +15342,14 @@ msgstr "in media in the period"
 msgid "Em montagem"
 msgstr "Being built"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa"
+msgstr "In another conversation"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa: o cliente já está com uma pessoa"
+msgstr "In another conversation: the customer is already with a person"
+
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
 msgstr "In a few steps, your CRM and your AI assistant will be ready."
@@ -15360,8 +15423,8 @@ msgid "em todos os planos: a equipe inteira entra, sem preço por pessoa"
 msgstr "on every plan: your whole team joins, with no per-person pricing"
 
 #: src/components/landing/pricing/pricingCopy.ts
-msgid "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular."
-msgstr "On every plan: AI assistant, Copilot, audio and image reading, AI-run follow-up, help requests to your team, and phone alerts."
+msgid "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe, avisos no celular, API, webhooks e MCP."
+msgstr "On every plan: AI assistant, Copilot, audio and image reading, AI-run follow-up, help requests to your team, phone alerts, API, webhooks, and MCP."
 
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
@@ -15511,6 +15574,10 @@ msgstr "Endpoint (https) that returns upcoming dates, prices, and availability. 
 #: src/pages/DevelopersPage.tsx
 msgid "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
 msgstr "endpoints documented in the playground (113 in total, full reference at /llms-full.txt)."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
+msgstr "While someone has taken over the conversation, AI agents don't send messages to the customer."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Enquanto estiver pausado, {escopo}"
@@ -15779,8 +15846,8 @@ msgid "Envia um template Meta aprovado numa conversa (reabre fora da janela de 2
 msgstr "Sends an approved Meta template in a conversation (reopens it outside the 24h window). Requires idempotencyKey; a number that opted out returns 409 until a human confirms (optOutAck)"
 
 #: src/lib/apiRegistry.ts
-msgid "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo '{ error, code }' (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato \"não é cliente\" = 409 non_customer, conversa assumida por uma pessoa = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false)."
-msgstr "Sends a message in an existing conversation. Accepts attachments (org file IDs) and reply/quote to another message. Refusals come with a body '{ error, code }' (customer messages only; internal notes go through): opt-out = 409 opt_out only if the customer hasn't written since the opt-out (the list applies to starting contact, not to replying to someone who wrote afterward; resend with optOutAck only after a person confirms); with an AI member key, a contact who \"is not a customer\" = 409 non_customer, a conversation taken over by a person = 409 human_owns_conversation, native AI assistant replying = 409 native_ai_active (assign the lead to yourself at /leads/assign), notOnWhatsappAck = 403 human_ack_required; official WhatsApp with the 24 h window closed = 409 window_closed (use the template); AI member send cap (per conversation and 30/min, 600/h per member, summing all keys) = 429 send_cap with Retry-After. Optional Idempotency-Key: repeating returns the same message (200, created: false)."
+msgid "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo '{ error, code }' (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato \"não é cliente\" = 409 non_customer, conversa assumida por uma pessoa (neste ou em outro lead do mesmo cliente) = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false)."
+msgstr "Sends a message in an existing conversation. Accepts attachments (org file IDs) and reply/quote to another message. Refusals come with a body '{ error, code }' (customer messages only; internal notes go through): opt-out = 409 opt_out only if the customer hasn't written since the opt-out (the list applies to starting contact, not to replying to someone who wrote afterward; resend with optOutAck only after a person confirms); with an AI member key, a contact who \"is not a customer\" = 409 non_customer, a conversation taken over by a person (in this or another lead of the same customer) = 409 human_owns_conversation, native AI assistant replying = 409 native_ai_active (assign the lead to yourself at /leads/assign), notOnWhatsappAck = 403 human_ack_required; official WhatsApp with the 24 h window closed = 409 window_closed (use the template); AI member send cap (per conversation and 30/min, 600/h per member, summing all keys) = 429 send_cap with Retry-After. Optional Idempotency-Key: repeating returns the same message (200, created: false)."
 
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/campaignUtils.ts
@@ -16659,6 +16726,34 @@ msgstr "Dark"
 msgid "Específico"
 msgstr "Specific"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Espera da IA atualizada"
+msgstr "AI wait updated"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
+msgstr "Wait ended, but the lead is with a person: the Attendant won't reply while that's the case"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a janela de resposta do canal fechou"
+msgstr "Hold ended. The AI won't reply because the channel's reply window has closed"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a mensagem é antiga"
+msgstr "Hold ended. The AI won't reply because the message is old"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque há um pedido de ajuda esperando alguém da equipe"
+msgstr "Hold ended. The AI won't reply because a request for help is waiting for someone on the team"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque o cliente pediu para não receber mensagens"
+msgstr "Hold ended. The AI won't reply because the customer asked not to receive messages"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder: {motivo}"
+msgstr "Hold ended. The AI won't reply: {motivo}"
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Waiting for AI consent:"
@@ -16965,6 +17060,14 @@ msgstr "This channel has 1 conversation. It stays visible in Conversations, but 
 #: src/components/support/SupportTicketDetail.tsx
 msgid "Este chamado foi encerrado e não recebe mais mensagens."
 msgstr "This ticket is closed and no longer accepts messages."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com {firstName} em outra conversa."
+msgstr "This customer is already with {firstName} in another conversation."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com você em outra conversa."
+msgstr "This customer is already with you in another conversation."
 
 #: src/lib/contactRelationUi.ts
 #: src/lib/contactRelationUi.ts
@@ -20279,12 +20382,12 @@ msgid "Grupos só existem no WhatsApp por QR code"
 msgstr "Groups only exist on WhatsApp via QR code"
 
 #: src/components/landing/sections/S6PriceSummary.tsx
-msgid "Grupos, departamentos, tradução e API"
-msgstr "Groups, departments, translation, and API"
+msgid "Grupos, departamentos e tradução"
+msgstr "Groups, departments, and translation"
 
 #: src/components/landing/pricing/pricingCopy.ts
-msgid "Grupos, setores, tradução e API"
-msgstr "Groups, departments, translation and API"
+msgid "Grupos, setores e tradução"
+msgstr "Groups, departments and translation"
 
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Guardando uma cópia…"
@@ -20883,6 +20986,10 @@ msgstr "AI in WhatsApp groups"
 msgid "IA em grupos desativada"
 msgstr "AI in groups turned off"
 
+#: src/lib/humanHoldUi.ts
+msgid "IA liberada nesta conversa"
+msgstr "AI released in this conversation"
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "IA ligada"
 msgstr "AI on"
@@ -20899,6 +21006,35 @@ msgstr "AI in the group"
 #: src/lib/contactRelationUi.ts
 msgid "IA pausada"
 msgstr "AI paused"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até {hora}"
+msgstr "AI paused · until {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até devolver"
+msgstr "AI paused · until handed back"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora}"
+msgstr "AI paused until {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque {nome} respondeu"
+msgstr "AI paused until {hora} because {nome} replied"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém da equipe respondeu"
+msgstr "AI paused until {hora} because someone on the team replied"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém respondeu pelo celular"
+msgstr "AI paused until {hora} because someone replied from the phone"
+
+#: src/lib/humanHoldUi.ts
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até alguém devolver"
+msgstr "AI paused until someone hands it back"
 
 #: src/lib/aiStateReasons.ts
 #: src/lib/contactRelationUi.ts
@@ -22858,6 +22994,10 @@ msgstr "Released"
 msgid "Liberado por você"
 msgstr "Approved by you"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Liberando…"
+msgstr "Releasing…"
+
 #: src/lib/adminModules.ts
 msgid "Liberar"
 msgstr "Release"
@@ -22877,6 +23017,10 @@ msgstr "Enable on WhatsApp via QR code"
 #: src/lib/adminModules.ts
 msgid "Liberar o catálogo"
 msgstr "Release the catalog"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Liberar para a IA"
+msgstr "Release to AI"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -24927,8 +25071,8 @@ msgid "Modo do atendente"
 msgstr "Assistant mode"
 
 #: src/lib/apiRegistry.ts
-msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA."
-msgstr "Assistant mode, pause, who owns the lead and conversation, handoff, and the AI's last run."
+msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe."
+msgstr "Assistant mode, pause, who owns the lead and conversation, handoff, and the AI's last run. pauseSource = human_reply while the AI is waiting after a team reply."
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
@@ -25832,6 +25976,10 @@ msgstr "Not sent from this number"
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Não envie mensagens para desconhecidos (é o motivo número 1 de banimento)."
 msgstr "Don't send messages to strangers (it's the number 1 reason for bans)."
+
+#: src/lib/replyHold.ts
+msgid "Não esperar (como hoje)"
+msgstr "Don't wait (as today)"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não está vazio"
@@ -26923,9 +27071,17 @@ msgstr "Couldn't read the CSV."
 msgid "Não foi possível ler o limite na Meta"
 msgstr "Couldn't read the limit from Meta"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Não foi possível liberar a conversa. Tente de novo."
+msgstr "Couldn't release the conversation. Try again."
+
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
 msgstr "Couldn't enable the AI on this number. Enable it in AI features."
+
+#: src/components/inbox/useResumeAiNow.ts
+msgid "Não foi possível liberar a IA. Tente de novo."
+msgstr "Couldn't release the AI. Try again."
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Não foi possível ligar a IA."
@@ -27254,6 +27410,10 @@ msgstr "Couldn't save the settings"
 #: src/components/settings/PrivateContactsCard.tsx
 msgid "Não foi possível salvar a escolha."
 msgstr "Couldn't save your choice."
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Não foi possível salvar a espera da IA."
+msgstr "Couldn't save the AI wait."
 
 #: src/components/groups/GroupMediaPolicyModal.tsx
 msgid "Não foi possível salvar a mídia do grupo."
@@ -31964,6 +32124,14 @@ msgstr "Oct"
 msgid "Outra"
 msgstr "Other"
 
+#: src/lib/manualTakeover.ts
+msgid "Outra conversa deste cliente continua assumida"
+msgstr "Another conversation with this customer is still taken over"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA."
+msgstr "Another conversation with this customer is also taken over. Releasing this one doesn't release the AI agents."
+
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Outra cor"
@@ -32677,8 +32845,8 @@ msgid "Pausa (min)"
 msgstr "Pause (min)"
 
 #: src/lib/apiRegistry.ts
-msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation."
-msgstr "Pauses (or resumes with paused=false) the AI assistant in this conversation. An agent can only resume a pause made by an agent; with a person in the conversation = 409 human_owns_conversation."
+msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied)."
+msgstr "Pauses (or resumes with paused=false) the AI assistant in this conversation. An agent can only resume a pause made by an agent; with a person in the conversation = 409 human_owns_conversation. While the AI is waiting after a team reply, an agent can neither pause nor resume (409 with humanReplied)."
 
 #: src/components/campaigns/campaignUtils.ts
 msgid "pausa de {batchPauseMin} min a cada {batchSize}"
@@ -34917,6 +35085,10 @@ msgstr "When the team declines a request"
 msgid "Quando a equipe remarca"
 msgstr "When the team reschedules"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando a equipe responde"
+msgstr "When the team replies"
+
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Quando a franquia acaba"
 msgstr "When your allowance runs out"
@@ -34965,6 +35137,10 @@ msgstr "When the rule applies"
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando alguém avisa que há algo errado em um item sob sua responsabilidade"
 msgstr "When someone reports that something is wrong with an item you are responsible for"
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando alguém da equipe responder o cliente, a IA espera"
+msgstr "When someone on the team replies to the customer, the AI waits"
 
 #: src/lib/agendaToday.ts
 msgid "Quando alguém marcar, os horários aparecem aqui."
@@ -37467,6 +37643,7 @@ msgstr "Saving..."
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
+#: src/components/settings/attendant/ReplyHoldCard.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -42761,6 +42938,10 @@ msgstr "Applies to {matching} {many}, such as: {examples}."
 msgid "Vale para 1 {one}: {examples}."
 msgstr "Applies to 1 {one}: {examples}."
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para a conta toda. A mudança é salva na hora."
+msgstr "Applies to the whole account. The change is saved right away."
+
 #: src/components/catalog/profile/SetTraitModal.tsx
 msgid "Vale para a seleção: {selected} {label}."
 msgstr "Applies to the selection: {selected} {label}."
@@ -42776,6 +42957,10 @@ msgstr "Applies to device alerts for everyone: they arrive without the message t
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 msgstr "Applies to device alerts. When off, the alert shows only the type, without the message text."
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para respostas pelo app e pelo WhatsApp do celular, só naquela conversa. Cada resposta da equipe reinicia a contagem. Se o cliente escrever e ninguém responder até o fim da espera, a IA responde dentro do horário de atendimento. Com \"Até alguém devolver\", ela não volta sozinha."
+msgstr "Applies to replies from the app and from WhatsApp on the phone, only in that conversation. Each team reply restarts the count. If the customer writes and nobody replies before the wait ends, the AI replies within service hours. With \"Until someone hands it back\", it doesn't come back on its own."
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
@@ -43746,9 +43931,17 @@ msgstr "You approved · sent"
 msgid "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
 msgstr "You fully assume the risk of bans, loss of access, loss of conversation data, and any damages arising from using this channel;"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu"
+msgstr "You took over"
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."
 msgstr "You took over the conversation. The AI paused."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu esta conversa"
+msgstr "You took over this conversation"
 
 #: src/lib/billingBanner.ts
 msgid "Você chegou a 100% da franquia do mês"
@@ -44237,6 +44430,11 @@ msgstr "Reverting…"
 #: src/pages/TermsPage.tsx
 msgid "Voltar"
 msgstr "Back"
+
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/HumanHoldBar.tsx
+msgid "Voltar agora"
+msgstr "Resume now"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Voltar ao cartão"

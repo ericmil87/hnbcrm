@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { AiStatusChip } from "@/components/inbox/AiStatusChip";
 import type { ConversationAiControls } from "@/components/inbox/useConversationAiControls";
+import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { formatFollowUpDueAt } from "@/lib/followUp";
@@ -18,8 +19,10 @@ import {
   type AiMenuItem,
   type ContactRelation,
 } from "@/lib/contactRelationUi";
+import { holdSentence, holdTriggerLabel, type HumanHold } from "@/lib/humanHoldUi";
 import { cn } from "@/lib/utils";
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 
 interface AiControlMenuProps {
@@ -37,6 +40,10 @@ interface AiControlMenuProps {
   relation?: ContactRelation;
   /** Ações compartilhadas com o menu ⋮ (`useConversationAiControls`). */
   controls: ConversationAiControls;
+  /** Live hold after a team reply (`humanHoldOf`); absent = the menu is the usual one. */
+  hold?: HumanHold | null;
+  resuming?: boolean;
+  onResumeNow?: () => void;
 }
 
 const rowClass =
@@ -58,6 +65,9 @@ export function AiControlMenu({
   canEditContact,
   relation,
   controls,
+  hold,
+  resuming,
+  onResumeNow,
 }: AiControlMenuProps) {
   const now = Date.now();
   const paused = aiPausedUntil !== undefined && aiPausedUntil > now;
@@ -80,7 +90,7 @@ export function AiControlMenu({
     !(paused && aiState?.reason === "ia_pausada");
   const state = { paused: paused && !classify, off, waiting, classify, relation };
   const quiet = aiQuiet(state);
-  const triggerLabel = aiTriggerLabel(state);
+  const triggerLabel = hold ? holdTriggerLabel(hold) : aiTriggerLabel(state);
   const [labelMain, labelType] = triggerLabel.split(" · ");
   const model = aiMenuModel({ ...state, hasPendingDraft, canReply, canEditContact });
 
@@ -148,8 +158,24 @@ export function AiControlMenu({
         <div className="flex flex-col">
           <div className="flex items-center gap-2 px-4 pb-2 pt-1 text-sm font-medium text-text-primary">
             <Sparkles size={16} aria-hidden className={quiet ? "text-text-muted" : "text-ai-400"} />
-            {aiStateLine(state)}
+            <span className="min-w-0">{hold ? holdSentence(hold) : aiStateLine(state)}</span>
           </div>
+          {hold?.canResume && canReply && onResumeNow && (
+            <div className="px-4 pb-2">
+              <Button
+                type="button"
+                variant="secondary"
+                className="min-h-11 w-full"
+                loading={resuming}
+                onClick={() => {
+                  setOpen(false);
+                  onResumeNow();
+                }}
+              >
+                <Trans>Voltar agora</Trans>
+              </Button>
+            </div>
+          )}
           {!offBusinessRelation(relation) && (
             <div className="px-4 pb-2 empty:hidden">
               <AiStatusChip state={aiState} paused={paused} />

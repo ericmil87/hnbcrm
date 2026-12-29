@@ -259,8 +259,8 @@ export function Inbox() {
       {/* Conversa aberta: cabeçalho, thread e composer */}
       <div
         className={cn(
-          "flex-1 flex flex-col bg-surface-base min-h-0",
-          centralEnabled && "min-w-0",
+          // `min-w-0`: sem ele a faixa de detalhes (sem quebra) alarga a coluna e empurra ⋮ e microfone para fora.
+          "flex-1 flex min-w-0 flex-col bg-surface-base min-h-0",
           !showMessages && "hidden md:flex"
         )}
       >
@@ -294,6 +294,7 @@ export function Inbox() {
                 }
                 channelAccounts={filters.channelAccounts}
                 accountById={filters.accountById}
+                aiStatusLoaded={aiStatus !== undefined}
                 aiActive={Boolean(aiStatus?.active)}
                 showAiControls={showAiControls}
                 hasPendingDraft={headerState.hasPendingDraft}

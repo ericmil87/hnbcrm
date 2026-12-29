@@ -52,7 +52,7 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     campaignSends: 500,
     overageBrlCents: 49,
     overageByoBrlCents: null,
-    modules: ["scheduling"],
+    modules: ["api", "scheduling"],
     groupsAddonMax: 3,
     maxExtraChannels: 2,
   },
