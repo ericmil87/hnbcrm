@@ -391,9 +391,10 @@ describe("CopilotPanel: cartões de proposta", () => {
       confirm.mockRejectedValue(new ConvexError("Conecte o canal antes"));
       open();
       const tapped = button("Confirmar");
-      press(tapped);
-      // Browsers drop the focus of a button that gets disabled; jsdom does not.
+      // Browsers drop the focus of a button that gets disabled; jsdom does not, so drop it by hand.
+      tapped.focus();
       tapped.blur();
+      fireEvent.click(tapped);
       await screen.findByTestId("proposal-refusal");
       expect(screen.getByRole("group", { name: "Fazer algo com Bia" })).toHaveFocus();
     });
@@ -444,6 +445,13 @@ describe("CopilotPanel: cartões de proposta", () => {
     const remove = within(screen.getByRole("group", { name: "Excluir permanentemente o lead Luz" })).getByRole("button", { name: "Excluir" });
     expect(send).toHaveClass("bg-brand-600");
     expect(remove).toHaveClass("bg-semantic-error");
+    // The difference does not depend on the hue: side stripe and filled icon.
+    const [plainCard, dangerCard] = [send, remove].map((b) => b.closest("[data-copilot-card]") as HTMLElement);
+    expect(dangerCard).toHaveClass("border-l-4", "border-l-semantic-error");
+    expect(within(dangerCard).getByTestId("danger-mark")).toHaveClass("bg-semantic-error");
+    expect(plainCard).not.toHaveClass("border-l-4");
+    expect(plainCard.className).not.toMatch(/(bg|border)-(brand|semantic)/);
+    expect(within(plainCard).queryByTestId("danger-mark")).toBeNull();
   });
 
   it("anuncia o cartão que chega, não os que já estavam lá", () => {

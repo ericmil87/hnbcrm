@@ -102,12 +102,21 @@ function ProposalCard({
       className={cn(
         "rounded-xl border p-4",
         FOCUSABLE_CLASS,
-        act.danger ? "border-semantic-error/40 bg-semantic-error/5" : "border-brand-500/40 bg-brand-500/5"
+        // Shape, not only hue: in Claro the brand color is reddish too, so the ordinary card has no tint.
+        act.danger
+          ? "border-l-4 border-semantic-error/40 border-l-semantic-error bg-semantic-error/5"
+          : "border-border-strong bg-surface-overlay"
       )}
     >
       <div className="flex items-start gap-2">
         {act.danger ? (
-          <AlertTriangle size={18} className="text-semantic-error shrink-0 mt-0.5" aria-hidden="true" />
+          <span
+            data-testid="danger-mark"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-semantic-error text-on-danger"
+            aria-hidden="true"
+          >
+            <AlertTriangle size={14} />
+          </span>
         ) : (
           <ClipboardCheck size={18} className="text-brand-400 shrink-0 mt-0.5" aria-hidden="true" />
         )}
