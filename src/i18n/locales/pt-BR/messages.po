@@ -4216,10 +4216,6 @@ msgstr "A cada 15 minutos a IA lê as mensagens novas e avisa quando alguém dem
 msgid "a cada lote"
 msgstr "a cada lote"
 
-#: src/components/landing/sections/S4Data.tsx
-msgid "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
-msgstr "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
-
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "A chave confirma envios e muda tipo de contato como você."
 msgstr "A chave confirma envios e muda tipo de contato como você."
@@ -4330,8 +4326,8 @@ msgstr "A conta está em só leitura: a equipe vê tudo, mas não envia nem cria
 
 #: src/components/dashboard/v2/data.ts
 #: src/components/dashboard/v2/data.ts
-msgid "A conta tem mais pessoas ou números do que o limite de leitura."
-msgstr "A conta tem mais pessoas ou números do que o limite de leitura."
+msgid "A conta tem mais pessoas ou números do que dá para contar de uma vez."
+msgstr "A conta tem mais pessoas ou números do que dá para contar de uma vez."
 
 #: src/components/teamReport/copy.ts
 msgid "A conta toda"
@@ -5600,6 +5596,7 @@ msgstr "Abrir o lead {tituloLead} no funil"
 msgid "Abrir o meu CRM"
 msgstr "Abrir o meu CRM"
 
+#: src/components/reports/ReportsEntry.tsx
 #: src/components/reports/ReportsEntry.tsx
 msgid "Abrir o Painel"
 msgstr "Abrir o Painel"
@@ -7723,10 +7720,6 @@ msgstr "As conversas selecionadas saem da lista de ativas. Dá para desarquivar 
 #: src/components/Inbox.tsx
 msgid "As conversas selecionadas voltam para a lista de ativas."
 msgstr "As conversas selecionadas voltam para a lista de ativas."
-
-#: src/components/teamReport/SnapshotNotes.tsx
-msgid "As esperas de mais de 48 h passaram do limite de leitura e são só uma parte."
-msgstr "As esperas de mais de 48 h passaram do limite de leitura e são só uma parte."
 
 #: src/lib/bridgeSpecialMessage.ts
 msgid "As fotos chegam como mensagens separadas."
@@ -10640,22 +10633,9 @@ msgstr "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horári
 msgid "Cenas de exemplo."
 msgstr "Cenas de exemplo."
 
-#: src/components/landing/sections/S4Data.tsx
-msgid "Central"
-msgstr "Central"
-
 #: src/pages/DevelopersPage.tsx
 msgid "Central (v0.63, módulos opcionais por organização): os documentos crus devolvidos pelos GETs de conversas podem trazer <0>unitId</0>, <1>departmentId</1>, <2>assignedTo</2>, <3>contactKind</3>, <4>firstInboundAt</4>, <5>firstResponseAt</5> e <6>firstResponderType</6>; os de leads, <7>unitId</7>, <8>contactKind</8> e <9>attribution</9>. Ainda não existem rotas REST para unidades, setores ou transferência; isso é feito apenas pelo app."
 msgstr "Central (v0.63, módulos opcionais por organização): os documentos crus devolvidos pelos GETs de conversas podem trazer <0>unitId</0>, <1>departmentId</1>, <2>assignedTo</2>, <3>contactKind</3>, <4>firstInboundAt</4>, <5>firstResponseAt</5> e <6>firstResponderType</6>; os de leads, <7>unitId</7>, <8>contactKind</8> e <9>attribution</9>. Ainda não existem rotas REST para unidades, setores ou transferência; isso é feito apenas pelo app."
-
-#: src/components/landing/pricing/pricingCompare.ts
-msgid "Central com várias unidades e custo por unidade"
-msgstr "Central com várias unidades e custo por unidade"
-
-#: src/components/landing/pricing/pricingCopy.ts
-#: src/components/landing/sections/S6PriceSummary.tsx
-msgid "Central e painel por unidade"
-msgstr "Central e painel por unidade"
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Centro"
@@ -13395,8 +13375,8 @@ msgid "Conversas, {contacts} novos, respostas da IA e {deals} de hoje, comparado
 msgstr "Conversas, {contacts} novos, respostas da IA e {deals} de hoje, comparados com um dia normal."
 
 #: src/pages/DevelopersPage.tsx
-msgid "conversation.transferred (Central, v0.63)"
-msgstr "conversation.transferred (Central, v0.63)"
+msgid "conversation.transferred (v0.63)"
+msgstr "conversation.transferred (v0.63)"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Converse com a sua IA como se fosse cliente antes de conectar um número."
@@ -16083,8 +16063,8 @@ msgid "Diretas"
 msgstr "Diretas"
 
 #: src/pages/DevelopersPage.tsx
-msgid "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Central, opcional por organização). O campo <0>data</0> traz:"
-msgstr "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Central, opcional por organização). O campo <0>data</0> traz:"
+msgid "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Departamentos, opcional por organização). O campo <0>data</0> traz:"
+msgstr "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Departamentos, opcional por organização). O campo <0>data</0> traz:"
 
 #: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupMenuItems.tsx
@@ -17359,8 +17339,8 @@ msgid "Entraram {count} {word}"
 msgstr "Entraram {count} {word}"
 
 #: src/components/dashboard/v2/data.ts
-msgid "Entraram mais {contacts} no período do que o limite de leitura: os números contam só uma parte."
-msgstr "Entraram mais {contacts} no período do que o limite de leitura: os números contam só uma parte."
+msgid "Entraram mais {contacts} no período do que dá para contar de uma vez: os números contam só uma parte."
+msgstr "Entraram mais {contacts} no período do que dá para contar de uma vez: os números contam só uma parte."
 
 #: src/components/reports/cards/ResultCards.tsx
 msgid "Entraram no período"
@@ -20074,10 +20054,6 @@ msgid "Exemplo: paciente pergunta o preço à noite"
 msgstr "Exemplo: paciente pergunta o preço à noite"
 
 #: src/components/landing/sections/S4Data.tsx
-msgid "Exemplo: painel Central"
-msgstr "Exemplo: painel Central"
-
-#: src/components/landing/sections/S4Data.tsx
 msgid "Exemplo: pedido de ajuda para a recepção"
 msgstr "Exemplo: pedido de ajuda para a recepção"
 
@@ -20096,6 +20072,10 @@ msgstr "Exemplo: retorno ao lead na segunda"
 #: src/components/landing/sections/S4Data.tsx
 msgid "Exemplo: sugestão da IA para aprovar"
 msgstr "Exemplo: sugestão da IA para aprovar"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: tela de Relatórios"
+msgstr "Exemplo: tela de Relatórios"
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Exemplo: tradução automática"
@@ -20369,6 +20349,10 @@ msgstr "Falar com a gente"
 #: src/components/landing/featuresCatalog.ts
 msgid "Falar com muita gente sem perder o tom de conversa."
 msgstr "Falar com muita gente sem perder o tom de conversa."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Fale com um administrador da conta."
+msgstr "Fale com um administrador da conta."
 
 #: src/lib/memberScopeUi.ts
 msgid "Fale com um administrador para ser responsável por um número ativo."
@@ -22342,8 +22326,8 @@ msgid "Grupos dos números bridge (acompanhar é opt-in por grupo); cada item tr
 msgstr "Grupos dos números bridge (acompanhar é opt-in por grupo); cada item traz mediaPolicy/effectiveMedia (política de download de mídia por tipo)"
 
 #: src/components/landing/pricing/pricingCopy.ts
-msgid "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta."
-msgstr "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta."
+msgid "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta. O painel da equipe e as páginas e cartões montados por você nos Relatórios chegam às contas aos poucos."
+msgstr "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta. O painel da equipe e as páginas e cartões montados por você nos Relatórios chegam às contas aos poucos."
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -22476,21 +22460,25 @@ msgstr "Há fechamentos demais nestas datas: a lista e os motivos de perda têm 
 msgid "Há horários demais neste período: a contagem é parcial. Escolha um período menor."
 msgstr "Há horários demais neste período: a contagem é parcial. Escolha um período menor."
 
+#: src/components/teamReport/SnapshotNotes.tsx
+msgid "Há mais {contacts} do que dá para contar de uma vez: os totais aqui contam só uma parte."
+msgstr "Há mais {contacts} do que dá para contar de uma vez: os totais aqui contam só uma parte."
+
 #: src/components/dashboard/v2/data.ts
-msgid "Há mais {contacts} em aberto do que o limite de leitura: os totais contam só uma parte."
-msgstr "Há mais {contacts} em aberto do que o limite de leitura: os totais contam só uma parte."
+msgid "Há mais {contacts} em aberto do que dá para contar de uma vez: os totais contam só uma parte."
+msgstr "Há mais {contacts} em aberto do que dá para contar de uma vez: os totais contam só uma parte."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
 msgstr "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
 
 #: src/components/teamReport/SnapshotNotes.tsx
-msgid "Há mais conversas esperando do que o limite de leitura: as esperas aqui são só uma parte."
-msgstr "Há mais conversas esperando do que o limite de leitura: as esperas aqui são só uma parte."
+msgid "Há mais conversas esperando do que dá para contar de uma vez: as esperas aqui são só uma parte."
+msgstr "Há mais conversas esperando do que dá para contar de uma vez: as esperas aqui são só uma parte."
 
 #: src/components/dashboard/v2/data.ts
-msgid "Há mais conversas esperando do que o limite de leitura."
-msgstr "Há mais conversas esperando do que o limite de leitura."
+msgid "Há mais conversas esperando do que dá para contar de uma vez."
+msgstr "Há mais conversas esperando do que dá para contar de uma vez."
 
 #: src/components/dashboard/v2/cards/MyAlsoPendingCard.tsx
 #: src/components/dashboard/v2/cards/NeedsYouCard.tsx
@@ -22502,25 +22490,33 @@ msgstr "há mais de 7 dias"
 msgid "Há mais de um cadastro com este nome e marca: preencha a coluna Código nesta linha."
 msgstr "Há mais de um cadastro com este nome e marca: preencha a coluna Código nesta linha."
 
+#: src/components/teamReport/SnapshotNotes.tsx
+msgid "Há mais esperas de mais de 48 h do que dá para contar de uma vez: aqui está só uma parte."
+msgstr "Há mais esperas de mais de 48 h do que dá para contar de uma vez: aqui está só uma parte."
+
 #: src/lib/agendaToday.ts
 msgid "Há mais horários hoje"
 msgstr "Há mais horários hoje"
 
+#: src/components/teamReport/copy.ts
+msgid "Há mais itens do que dá para mostrar: esta lista tem só uma parte."
+msgstr "Há mais itens do que dá para mostrar: esta lista tem só uma parte."
+
 #: src/components/reports/cards/parts.tsx
-msgid "Há mais registros do que o limite de leitura: contamos só os mais recentes do período."
-msgstr "Há mais registros do que o limite de leitura: contamos só os mais recentes do período."
+msgid "Há mais registros do que dá para contar de uma vez: contamos só os mais recentes do período."
+msgstr "Há mais registros do que dá para contar de uma vez: contamos só os mais recentes do período."
 
 #: src/components/dashboard/v2/cards/TodaySoFarCard.tsx
-msgid "Há mais registros do que o limite de leitura: não dá para comparar com um dia normal."
-msgstr "Há mais registros do que o limite de leitura: não dá para comparar com um dia normal."
+msgid "Há mais registros do que dá para contar de uma vez: não dá para comparar com um dia normal."
+msgstr "Há mais registros do que dá para contar de uma vez: não dá para comparar com um dia normal."
 
 #: src/components/cards/CardFrame.tsx
-msgid "Há mais registros do que o limite de leitura: os números contam só uma parte."
-msgstr "Há mais registros do que o limite de leitura: os números contam só uma parte."
+msgid "Há mais registros do que dá para contar de uma vez: os números contam só uma parte."
+msgstr "Há mais registros do que dá para contar de uma vez: os números contam só uma parte."
 
 #: src/components/dashboard/v2/data.ts
-msgid "Há mais tarefas do que o limite de leitura."
-msgstr "Há mais tarefas do que o limite de leitura."
+msgid "Há mais tarefas do que dá para contar de uma vez."
+msgstr "Há mais tarefas do que dá para contar de uma vez."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -22909,8 +22905,8 @@ msgid "Hóspedes"
 msgstr "Hóspedes"
 
 #: src/components/settings/CentralSection.tsx
-msgid "Hotéis e pousadas que você atende."
-msgstr "Hotéis e pousadas que você atende."
+msgid "Hotéis, clínicas, lojas ou filiais que você atende."
+msgstr "Hotéis, clínicas, lojas ou filiais que você atende."
 
 #: src/components/reports/cards/SourceCards.tsx
 msgid "Houve gasto, mas ainda sem {deals} de campanhas pagas no período."
@@ -27480,9 +27476,17 @@ msgstr "Módulos"
 msgid "Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM."
 msgstr "Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM."
 
+#: src/components/settings/CentralSection.tsx
+msgid "Módulos opcionais para quem quer relatórios, anuncia, tem departamentos ou atende várias unidades. Desligados, nada muda no seu CRM."
+msgstr "Módulos opcionais para quem quer relatórios, anuncia, tem departamentos ou atende várias unidades. Desligados, nada muda no seu CRM."
+
 #: src/components/settings/registry.ts
 msgid "Módulos opcionais, unidades, departamentos e anúncios"
 msgstr "Módulos opcionais, unidades, departamentos e anúncios"
+
+#: src/components/settings/registry.ts
+msgid "Módulos opcionais: relatórios, unidades, departamentos e anúncios"
+msgstr "Módulos opcionais: relatórios, unidades, departamentos e anúncios"
 
 #: src/components/reports/cards/ResultCards.tsx
 #: src/components/settings/OrgProfilePanel.tsx
@@ -33183,8 +33187,8 @@ msgid "O funil precisa de pelo menos {min} etapas"
 msgstr "O funil precisa de pelo menos {min} etapas"
 
 #: src/components/reports/cards/ResultCards.tsx
-msgid "O funil tem mais do que o limite de leitura: contamos só os mais recentes."
-msgstr "O funil tem mais do que o limite de leitura: contamos só os mais recentes."
+msgid "O funil tem mais do que dá para contar de uma vez: contamos só os mais recentes."
+msgstr "O funil tem mais do que dá para contar de uma vez: contamos só os mais recentes."
 
 #: src/components/settings/OrgProfilePanel.tsx
 msgid "O fuso horário salvo (\"{timezone}\") não é válido e a Agenda pode não funcionar com ele. Escolha um da lista (os outros campos podem ser salvos sem trocar)."
@@ -33596,12 +33600,12 @@ msgid "O período anterior conta os dias inteiros; o atual, até agora."
 msgstr "O período anterior conta os dias inteiros; o atual, até agora."
 
 #: src/components/teamReport/periodCopy.ts
-msgid "O período anterior passou do limite de leitura: a comparação com ele ficou incompleta."
-msgstr "O período anterior passou do limite de leitura: a comparação com ele ficou incompleta."
+msgid "O período anterior tem mais registros do que dá para contar de uma vez: a comparação com ele ficou incompleta."
+msgstr "O período anterior tem mais registros do que dá para contar de uma vez: a comparação com ele ficou incompleta."
 
 #: src/components/reports/cards/parts.tsx
-msgid "O período anterior passou do limite de leitura: não dá para comparar."
-msgstr "O período anterior passou do limite de leitura: não dá para comparar."
+msgid "O período anterior tem mais registros do que dá para contar de uma vez: não dá para comparar."
+msgstr "O período anterior tem mais registros do que dá para contar de uma vez: não dá para comparar."
 
 #: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 msgid "O período anterior vai até o fim do dia."
@@ -34925,8 +34929,8 @@ msgid "Origem desconhecida"
 msgstr "Origem desconhecida"
 
 #: src/pages/DevelopersPage.tsx
-msgid "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia da Central. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
-msgstr "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia da Central. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
+msgid "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia lançado em Origem e investimento. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
+msgstr "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia lançado em Origem e investimento. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
 
 #: src/lib/reportsScreen.ts
 msgid "Origem e anúncios"
@@ -35163,6 +35167,14 @@ msgstr "Os recursos de inteligência artificial são opcionais e, quando a organ
 #: src/components/settings/DataSection.tsx
 msgid "Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
 msgstr "Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Os relatórios ainda não estão disponíveis nesta conta."
+msgstr "Os relatórios ainda não estão disponíveis nesta conta."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Os Relatórios mostram a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
+msgstr "Os Relatórios mostram a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
 
 #: src/components/central/CentralPage.tsx
 msgid "Os relatórios por unidade e departamento são um módulo opcional. Um administrador pode ligá-lo em Configurações → Unidades e departamentos."
@@ -35579,6 +35591,10 @@ msgstr "Páginas de relatório"
 #: src/lib/vocab.ts
 msgid "Painel"
 msgstr "Painel"
+
+#: src/components/landing/pricing/pricingCompare.ts
+msgid "Painel da equipe: quem tem cliente esperando, tempo de resposta e ficha de cada pessoa"
+msgstr "Painel da equipe: quem tem cliente esperando, tempo de resposta e ficha de cada pessoa"
 
 #: src/components/settings/CentralSection.tsx
 msgid "Painel em tempo real com KPIs por hotel, campanha e departamento (menu \"Relatórios\")."
@@ -36112,14 +36128,6 @@ msgstr "Passos do assistente"
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. Pedidos que já aguardam aprovação não contam. 0 = sem teto."
 msgstr "Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. Pedidos que já aguardam aprovação não contam. 0 = sem teto."
-
-#: src/components/teamReport/SnapshotNotes.tsx
-msgid "Passou do limite de leitura de {contacts}: os totais aqui contam só uma parte."
-msgstr "Passou do limite de leitura de {contacts}: os totais aqui contam só uma parte."
-
-#: src/components/teamReport/copy.ts
-msgid "Passou do limite de leitura: esta lista tem só uma parte."
-msgstr "Passou do limite de leitura: esta lista tem só uma parte."
 
 #: src/pages/DevelopersPage.tsx
 msgid "Path"
@@ -39166,6 +39174,14 @@ msgstr "Quem chama quer resposta"
 msgid "Quem chegou nestas datas e ainda não teve a primeira resposta."
 msgstr "Quem chegou nestas datas e ainda não teve a primeira resposta."
 
+#: src/components/landing/featuresCatalog.ts
+msgid "Quem chegou, o que fechou e como foi o atendimento, por período, unidade e campanha."
+msgstr "Quem chegou, o que fechou e como foi o atendimento, por período, unidade e campanha."
+
+#: src/components/settings/CentralSection.tsx
+msgid "Quem chegou, o que fechou e como foi o atendimento, por período, unidade, campanha e departamento. Fica no menu, em Relatórios."
+msgstr "Quem chegou, o que fechou e como foi o atendimento, por período, unidade, campanha e departamento. Fica no menu, em Relatórios."
+
 #: src/pages/TermsPage.tsx
 msgid "Quem cria a organização aceita estes Termos em nome dela e declara ter poderes para isso. O aceite fica registrado com a versão, a data e a hora."
 msgstr "Quem cria a organização aceita estes Termos em nome dela e declara ter poderes para isso. O aceite fica registrado com a versão, a data e a hora."
@@ -40127,10 +40143,17 @@ msgstr "Rejeitar Texto da IA"
 msgid "Relatório da Campanha"
 msgstr "Relatório da Campanha"
 
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/sections/S4Data.tsx
 #: src/lib/vocab.ts
 #: src/lib/vocab.ts
 msgid "Relatórios"
 msgstr "Relatórios"
+
+#: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Relatórios com resultado por unidade"
+msgstr "Relatórios com resultado por unidade"
 
 #: src/components/central/CentralPage.tsx
 #: src/components/reports/ReportsEntry.tsx
@@ -40152,6 +40175,10 @@ msgstr "Relatórios mostram a conta toda"
 #: src/components/reports/ReportsEntry.tsx
 msgid "Relatórios não faz parte do seu plano"
 msgstr "Relatórios não faz parte do seu plano"
+
+#: src/components/landing/pricing/pricingCompare.ts
+msgid "Relatórios por período e por campanha, com páginas e cartões montados por você"
+msgstr "Relatórios por período e por campanha, com páginas e cartões montados por você"
 
 #: src/lib/customerNoticeUi.ts
 msgid "remarcação"
@@ -46577,10 +46604,6 @@ msgstr "Últimos 7 dias."
 msgid "Um {contact} recente ainda pode fechar."
 msgstr "Um {contact} recente ainda pode fechar."
 
-#: src/components/reports/ReportsEntry.tsx
-msgid "Um administrador da conta pode ligar os relatórios."
-msgstr "Um administrador da conta pode ligar os relatórios."
-
 #: src/pages/DevelopersPage.tsx
 msgid "Um agendamento com conflitos, histórico, entrega do aviso e dos lembretes (delivery: sent, failed ou pending) e, em grupo, party"
 msgstr "Um agendamento com conflitos, histórico, entrega do aviso e dos lembretes (delivery: sent, failed ou pending) e, em grupo, party"
@@ -47601,6 +47624,10 @@ msgstr "Várias empresas, um login"
 msgid "Várias unidades (filiais, casas, hotéis)"
 msgstr "Várias unidades (filiais, casas, hotéis)"
 
+#: src/components/landing/pricing/pricingCompare.ts
+msgid "Várias unidades, com resultado e gasto em anúncios de cada uma"
+msgstr "Várias unidades, com resultado e gasto em anúncios de cada uma"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Variáveis do corpo"
 msgstr "Variáveis do corpo"
@@ -48023,6 +48050,10 @@ msgstr "Ver no funil"
 #: src/components/landing/manifestoCopy.ts
 msgid "Ver no GitHub"
 msgstr "Ver no GitHub"
+
+#: src/components/team/MemberReportLink.tsx
+msgid "Ver números da equipe"
+msgstr "Ver números da equipe"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Ver o dia"

@@ -121,7 +121,7 @@ export function hiddenText(hidden: number, canSeeTeam: boolean): string {
   if (canSeeTeam) return hidden === 1 ? t`e mais 1 que já não existe na conta` : t`e mais ${count} que já não existem na conta`;
   return hidden === 1 ? t`e mais 1 que não está na sua carteira` : t`e mais ${count} que não estão na sua carteira`;
 }
-export const listCutText = () => t`Passou do limite de leitura: esta lista tem só uma parte.`;
+export const listCutText = () => t`Há mais itens do que dá para mostrar: esta lista tem só uma parte.`;
 
 /** O tempo de uma linha da lista da foto. */
 export function snapshotSinceText(bucket: ListBucket, since: number, now: number): string {

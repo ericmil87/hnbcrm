@@ -118,7 +118,7 @@ export function CardFrame({
 
       {notes && (truncated || since || link) && (
         <footer className="mt-3 flex flex-col gap-1 text-xs text-text-muted">
-          {truncated && <p>{truncatedText ?? t`Há mais registros do que o limite de leitura: os números contam só uma parte.`}</p>}
+          {truncated && <p>{truncatedText ?? t`Há mais registros do que dá para contar de uma vez: os números contam só uma parte.`}</p>}
           {since && (
             <p className="tabular-nums">
               <Trans>Medido desde {since}</Trans>

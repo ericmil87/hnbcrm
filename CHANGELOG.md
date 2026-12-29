@@ -2,7 +2,42 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.105.0] - 2026-12-29
+
+### Veja quem na equipe tem cliente esperando (chega às contas aos poucos)
+
+As novidades deste bloco e dos três seguintes são liberadas conta por conta. Enquanto não chegam à sua, o Painel e os relatórios de antes continuam como estão.
+
+- **Equipe agora.** Uma tela mostra, pessoa por pessoa, o que está em aberto, quem tem cliente esperando e há quanto tempo, o que parou e as tarefas atrasadas. Está em todos os planos, para contas com duas pessoas ativas ou mais. Administradores e gerentes entram por "Ver números da equipe", no topo da página Equipe.
+- **O número abre a lista.** Toque em "3 esperando" e veja quem são os três. A lista usa a mesma conta do número, no mesmo instante.
+- **Ficha de cada pessoa.** Recebidos, fechados, tempo de resposta e motivos de perda dos últimos 7 ou 30 dias, com impressão e planilha. Este mês e datas à escolha fazem parte de Relatórios.
+- **Cada um vê o que é seu.** Administradores e gerentes veem a equipe. Quem atende vê só a própria ficha e, quando a conta tem gente suficiente para não revelar o número de um colega, uma comparação com o meio da equipe, sem nomes nem posição.
+- **O que ainda não foi medido aparece como "não medido".** Esperas, tempos de resposta e recebidos começam a contar quando a medição é ligada na sua conta. O que for refeito do histórico aparece como aproximado, e nenhum dado que falta vira zero.
+
+### Um Painel que começa pelo que precisa de você (chega às contas aos poucos)
+
+- **Três partes: "Precisa de você", "Hoje" e "Tendências".** No celular, cada uma é uma aba; no computador, ficam na mesma página, nessa ordem. Quem administra abre no que está travado na conta; quem atende abre no próprio dia.
+- **Personalizar.** Mostre, esconda, reordene e mude o tamanho dos cartões, só para você ou como padrão da equipe. "Restaurar padrão" desfaz.
+- **O que saiu do Painel.** O novo não traz o valor do funil, a agenda, a lista de tarefas, a atividade recente nem os atalhos do antigo. Os dados continuam nas telas de cada assunto.
+
+### Relatórios no lugar da Central (chega às contas aos poucos)
+
+- **A antiga Central passa a se chamar Relatórios e serve a qualquer ramo.** São páginas prontas de visão geral, equipe, atendimento, origem e anúncios e, para quem usa, unidades. Os links antigos continuam abrindo.
+- **Monte as suas páginas.** Crie um cartão em três passos: o que medir, como dividir e como mostrar. Dá para dividir por um campo de seleção que a sua conta criou. São até 10 páginas da conta e 5 de cada pessoa, com 30 cartões à vista em cada uma.
+- **A conversão é contada de outro jeito.** Agora ela responde: das pessoas que entraram no período, quantas fecharam? Nunca passa de 100%, e por isso o número pode ser diferente do que você via. Quem usava a Central recebe um aviso na página, que pode ser dispensado.
+- **Leads importados não contam como contatos novos.** O período vai até 92 dias por vez; na Central ia até um ano.
+- **Para quem já é cliente.** Contas antigas, de antes dos planos, e contas do plano Empresa recebem Relatórios já ligado, sem custo a mais e sem precisar fazer nada, mesmo que alguém o tenha desligado no passado. O Histórico registra a mudança. Se alguém da conta ligar ou desligar Relatórios a partir desta versão, vale a escolha da conta. Contas em teste e dos outros planos não mudam.
+
+### O CRM fala as palavras do seu negócio (chega às contas aos poucos)
+
+- **Matrículas, reservas, contratos ou vendas.** O Painel, a Equipe e os Relatórios usam as palavras do seu ramo, e você troca em Configurações, em "Palavras do seu negócio". Sem ramo definido, a tela diz "vendas".
+- **Motivos de perda do seu ramo.** Ao marcar um lead como perdido, a lista já vem com os motivos comuns do seu ramo, e o relatório soma os iguais.
+
+### O que muda para todas as contas nesta versão
+
+- **Ligar Relatórios confere o plano.** O módulo faz parte do plano Empresa. Quem já o usa continua usando, e as contas de antes dos planos não têm essa conferência.
+- **A exportação de leads ganhou uma coluna no fim.** `lossReasonKey` traz o motivo de perda padronizado. As colunas de antes não mudaram de lugar.
+- **A API aceita o motivo de perda padronizado.** Ao mover um lead para uma etapa de perda, dá para mandar `lossReasonKey`. Um valor fora da lista é recusado com 400; quem não manda o campo não muda nada.
 
 ### Webhooks e atribuição de leads
 

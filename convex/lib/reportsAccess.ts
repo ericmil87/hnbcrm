@@ -30,6 +30,8 @@ export type ReportsAccessInfo = {
   /** Só em `needs_plan`. */
   upgradeTo?: PlanKey;
   memberId: Id<"teamMembers">;
+  /** A conta usava a Central antes da migração: a tela avisa, na primeira abertura, que a conversão é por coorte. */
+  cohortNote?: boolean;
 };
 
 /** Env `REPORTS_V2`, mesmo formato de `METRICS_ROLLUP` (`on`, `orgs:<ids>`, `except:<ids>`). */
@@ -56,7 +58,14 @@ export async function resolveReportsAccess(
     throw new ConvexError("Membro não encontrado nesta organização");
   }
   const access = teamReportAccess(member);
-  const base = { enabled, access, canSeeTeam: access === "team", memberId: member._id };
+  const base = {
+    enabled,
+    access,
+    canSeeTeam: access === "team",
+    memberId: member._id,
+    // `org` só existe com o interruptor ligado.
+    ...(org?.reportsCohortNoteFrom !== undefined && !isMembershipRevoked(member) ? { cohortNote: true } : {}),
+  };
 
   // `!org` = desligado (ligado sem conta já lançou acima).
   if (!org || isMembershipRevoked(member)) return { ...base, reports: "hidden" };

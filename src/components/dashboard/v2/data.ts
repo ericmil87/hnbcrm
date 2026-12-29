@@ -91,11 +91,11 @@ export function snapshotCut(
   const contacts = labels.contact.many;
   const hit = (key: keyof TeamSnapshot["truncated"]) => uses.includes(key) && cut[key];
   return joined([
-    hit("leads") && t`Há mais ${contacts} em aberto do que o limite de leitura: os totais contam só uma parte.`,
-    (hit("waiting") || hit("waitingOld")) && t`Há mais conversas esperando do que o limite de leitura.`,
-    hit("tasks") && t`Há mais tarefas do que o limite de leitura.`,
+    hit("leads") && t`Há mais ${contacts} em aberto do que dá para contar de uma vez: os totais contam só uma parte.`,
+    (hit("waiting") || hit("waitingOld")) && t`Há mais conversas esperando do que dá para contar de uma vez.`,
+    hit("tasks") && t`Há mais tarefas do que dá para contar de uma vez.`,
     hit("contacts") && t`Parte dos contatos que não são clientes pode ter entrado na conta.`,
-    hit("people") && t`A conta tem mais pessoas ou números do que o limite de leitura.`,
+    hit("people") && t`A conta tem mais pessoas ou números do que dá para contar de uma vez.`,
   ]);
 }
 
@@ -108,9 +108,9 @@ export function periodCut(
   const deals = labels.deal.many;
   const hit = (key: keyof TeamPeriod["current"]["truncated"]) => uses.includes(key) && cut[key];
   return joined([
-    hit("assignments") && t`Entraram mais ${contacts} no período do que o limite de leitura: os números contam só uma parte.`,
+    hit("assignments") && t`Entraram mais ${contacts} no período do que dá para contar de uma vez: os números contam só uma parte.`,
     hit("cohort") && t`Não deu para ler tudo o que entrou no período: por isso o resultado não aparece.`,
     hit("metrics") && t`Os números de mensagens e ${deals} contam só uma parte do período.`,
-    hit("people") && t`A conta tem mais pessoas ou números do que o limite de leitura.`,
+    hit("people") && t`A conta tem mais pessoas ou números do que dá para contar de uma vez.`,
   ]);
 }

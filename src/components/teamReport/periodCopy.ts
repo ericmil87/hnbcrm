@@ -111,7 +111,7 @@ export function periodCutNotes(cut: PeriodTruncated): string[] {
 export function memberPeriodNotes(cut: PeriodTruncated, { beforeCut, medianTruncated }: { beforeCut: boolean; medianTruncated: boolean }): string[] {
   return [
     ...periodCutNotes(cut),
-    ...(beforeCut ? [t`O período anterior passou do limite de leitura: a comparação com ele ficou incompleta.`] : []),
+    ...(beforeCut ? [t`O período anterior tem mais registros do que dá para contar de uma vez: a comparação com ele ficou incompleta.`] : []),
     ...(medianTruncated ? [t`Não foi possível comparar com a equipe agora.`] : []),
   ];
 }

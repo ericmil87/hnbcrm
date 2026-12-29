@@ -13,6 +13,9 @@ const withQuery = (path: string, params: URLSearchParams) => {
   return query ? `${path}?${query}` : path;
 };
 
+/** Os números da equipe: "Agora" e "No período". */
+export const teamNumbersPath = `${TAB_ROUTES.team}/agora`;
+
 /** Ficha da pessoa. `period` escolhe o que os blocos "no período" mostram ao abrir. */
 export function memberSheetPath(memberId: string, { now, period }: { now?: number; period?: PeriodChoice } = {}): string {
   const params = new URLSearchParams(period && choiceParams(period));

@@ -375,7 +375,7 @@ describe("período medido em parte", () => {
     fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
     expect(lastFile().lines.slice(-4)).toEqual([
       "Medido desde 10/12/2026",
-      "Passou do limite de leitura: esta lista tem só uma parte.",
+      "Há mais itens do que dá para mostrar: esta lista tem só uma parte.",
       "e mais 1 que já não existe na conta",
       "O arquivo leva 1 de 5: só o que já tinha aparecido na tela.",
     ]);
@@ -396,7 +396,7 @@ describe("período medido em parte", () => {
     server.handlers["team:getMemberTasks"] = () => ({ access: "team", items: [task], total: 50, nextCursor: null, truncated: true });
     open(`${SHEET}/lista?balde=tasks&em=${NOW}`);
     fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
-    expect(lastFile().lines.at(-1)).toBe("Passou do limite de leitura: esta lista tem só uma parte.");
+    expect(lastFile().lines.at(-1)).toBe("Há mais itens do que dá para mostrar: esta lista tem só uma parte.");
   });
 });
 

@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { SettingsNavView } from "@/components/settings/SettingsNavView";
 import { DEFAULT_SETTINGS_PANEL_ID, SETTINGS_PANELS, VOCABULARY_PANEL_ID } from "@/components/settings/registry";
 import { useReportsAccess } from "@/hooks/useReportsAccess";
+import { useHotelReports } from "@/hooks/useHospitalityInbox";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -89,9 +90,12 @@ export function Settings() {
   const reportsAccess = useReportsAccess(can("settings", "manage") ? organizationId : null);
   const reportsEnabled = reportsAccess?.enabled === true;
 
+  // Só quem não administra depende disto (a seção de unidades e departamentos).
+  const hotelReports = useHotelReports(organizationId, modules.central && !can("settings", "manage"));
+
   const ctx = useMemo(
-    () => ({ can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled }),
-    [can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled]
+    () => ({ can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled, hotelReports }),
+    [can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled, hotelReports]
   );
   const visible = useMemo(() => visibleSettingsPanels(ctx), [ctx]);
   // Param desconhecido: lista (celular) ou `general` (desktop), sem erro.
@@ -180,7 +184,8 @@ export function Settings() {
       : catalogOff && releases?.catalog === false
         ? t`O catálogo ainda não está disponível para esta organização.`
         : (schedulingLockedNotice(requested, modules, can) ?? t`Você não tem permissão para abrir «${requestedLabel}».`);
-  const navItems = (panels: typeof visible) => groupSettingsPanels(panels);
+  const navItems = (panels: typeof visible) =>
+    groupSettingsPanels(panels.map((p) => (reportsEnabled && p.newReportsDescription ? { ...p, description: p.newReportsDescription } : p)));
 
   if (isMobile && !active) {
     const found = searchSettingsPanels(visible, query);

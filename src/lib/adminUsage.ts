@@ -78,7 +78,7 @@ export const FEATURE_TEXT: Readonly<Record<string, FeatureText>> = {
   units: { label: "Unidades", definition: "O módulo Unidades está ligado." },
   departments: { label: "Departamentos", definition: "O módulo Departamentos está ligado." },
   attribution: { label: "Atribuição de anúncios", definition: "O módulo de atribuição (origem do anúncio e retorno) está ligado." },
-  central: { label: "Central", definition: "O módulo Central está ligado." },
+  central: { label: "Relatórios", definition: "O módulo Relatórios está ligado." },
   team_multi: { label: "Equipe com mais de uma pessoa", definition: "Mais de uma pessoa ativa na equipe.", noun: ["pessoa", "pessoas"] },
   catalog_module: { label: "Catálogo (módulo ligado)", definition: "O módulo Catálogo (produtos e serviços) está ligado." },
 };

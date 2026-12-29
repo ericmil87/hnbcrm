@@ -81,7 +81,7 @@ export function ReportCard({
   const status = forbidden ? "forbidden" : block ? "empty" : state.status === "ready" && empty ? "empty" : state.status;
   const name = title ?? copy.title;
   const shown = status === "ready";
-  const cutNote = block ? undefined : truncated ? truncatedText : previousCut ? t`O período anterior passou do limite de leitura: não dá para comparar.` : undefined;
+  const cutNote = block ? undefined : truncated ? truncatedText : previousCut ? t`O período anterior tem mais registros do que dá para contar de uma vez: não dá para comparar.` : undefined;
   const blocked = block ? blockText(block) : undefined;
   const since = measuredSince ? formatFullDate(measuredSince) : "";
   const sheetNotes = [
@@ -116,7 +116,7 @@ export function ReportCard({
 
 /** Avisos de corte por tipo de leitura. */
 export const cutText: Record<Source, () => string> = {
-  leads: () => t`Há mais registros do que o limite de leitura: contamos só os mais recentes do período.`,
+  leads: () => t`Há mais registros do que dá para contar de uma vez: contamos só os mais recentes do período.`,
   central: () => t`Muito movimento neste período: os números são parciais. Escolha um período menor para ver tudo.`,
   counters: () => t`Período com muitos registros diários: a contagem está incompleta. Escolha um período menor.`,
 };

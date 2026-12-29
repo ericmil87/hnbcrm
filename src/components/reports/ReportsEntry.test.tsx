@@ -7,8 +7,9 @@ import { ConvexError } from "convex/values";
 import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { ReportsEntry } from "./ReportsEntry";
 
-const state = vi.hoisted(() => ({ access: undefined as unknown, role: "admin", canView: true, loading: false, memberScope: false, crash: null as Error | null, asked: 0 }));
+const state = vi.hoisted(() => ({ access: undefined as unknown, role: "admin", canView: true, loading: false, memberScope: false, crash: null as Error | null, asked: 0, hotel: true }));
 vi.mock("@/hooks/useReportsAccess", () => ({ useReportsAccess: () => state.access }));
+vi.mock("@/hooks/useHospitalityInbox", () => ({ useHotelReports: () => state.hotel }));
 vi.mock("@/components/central/CentralPage", () => ({ CentralPage: () => <p>tela de antes</p> }));
 vi.mock("./ReportsPage", () => ({
   ReportsPage: () => {
@@ -33,7 +34,7 @@ function show(value: unknown) {
 }
 
 describe("ReportsEntry", () => {
-  beforeEach(() => void Object.assign(state, { access: undefined, role: "admin", canView: true, loading: false, memberScope: false, crash: null, asked: 0 }));
+  beforeEach(() => void Object.assign(state, { access: undefined, role: "admin", canView: true, loading: false, memberScope: false, crash: null, asked: 0, hotel: true }));
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
@@ -45,6 +46,23 @@ describe("ReportsEntry", () => {
     show(value);
     expect(screen.getByText("tela de antes")).toBeInTheDocument();
     expect(state.asked).toBe(0);
+  });
+
+  it.each([
+    ["carregando", undefined, false],
+    ["erro", null, true],
+    ["interruptor desligado", access({ enabled: false }), true],
+  ])("conta que não é de hotelaria, %s: nunca a tela de antes", (_name, value, notice) => {
+    state.hotel = false;
+    show(value);
+    expect(screen.queryByText("tela de antes")).not.toBeInTheDocument();
+    expect(!!screen.queryByRole("heading", { name: "Os relatórios ainda não estão disponíveis nesta conta." })).toBe(notice);
+  });
+
+  it("conta que não é de hotelaria, ligado: a tela nova assume", async () => {
+    state.hotel = false;
+    show(access());
+    expect(await screen.findByText("tela nova")).toBeInTheDocument();
   });
 
   it("ligado: a tela nova", async () => {
@@ -68,6 +86,7 @@ describe("ReportsEntry", () => {
   it("escondido e sem permissão não falam de plano nem de cobrança", () => {
     const { unmount } = show(access({ reports: "hidden" }));
     expect(screen.getByRole("heading", { name: "Relatórios desligados" })).toBeInTheDocument();
+    expect(screen.getByText("Fale com um administrador da conta.")).toBeInTheDocument();
     expect(screen.queryByText(/plano/i)).not.toBeInTheDocument();
     unmount();
     show(access({ access: "none" }));

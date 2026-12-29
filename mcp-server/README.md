@@ -71,9 +71,17 @@ mcp-publisher publish           # run from mcp-server/
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
-## Unreleased (127 tools)
+## Release 0.11.0 (127 tools)
 
-Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
+Not published yet. Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
+
+Existing tools keep their parameters; their descriptions now state what the API refuses to an agent key (every AI member key, and human keys created as agent):
+
+- `crm_request_handoff`: while the handoff waits for a person, the agent cannot write to the customer (409 `human_owns_conversation` with `handoffPending: true`), so tell the customer before calling it. `crm_assume_conversation`, the `agent_policy` next step, the server instructions and the triage prompt say the same.
+- `crm_accept_handoff` and `crm_reject_handoff`: an act of a person (403 `human_ack_required`), except when another member addressed the handoff to that AI member; accepting is still refused while the lead belongs to a person other than the requester.
+- `crm_assign_lead`: an agent cannot change or clear the owner of a lead that belongs to another person (409 `human_owns_conversation`).
+- `crm_archive_conversation`: an agent cannot archive or unarchive a conversation a person took over, nor unarchive one while a handoff waits for a person (409 `human_owns_conversation`).
+- `crm_send_message` and `crm_start_conversation`: the refusal also covers the other 1:1 conversations of the same lead, and a handoff waiting for a person. Without `content`, an agent key cannot use `crm_start_conversation` to switch the number of, or unarchive, a conversation in either case.
 
 ## Release 0.10.3 (126 tools)
 

@@ -192,6 +192,15 @@ describe("Relatórios", () => {
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
+  it("a nota fica só na página que tem a conversão, uma vez", async () => {
+    onDesktop();
+    show(REAL_ESTATE, { cohortNote: true });
+    expect(await screen.findAllByRole("complementary", { name: "O que mudou na conversão" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: "Equipe" }));
+    await screen.findByRole("region", { name: "Vendas por corretor" });
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
   it("a nota só aparece quando o servidor diz que a conta vinha da Central", async () => {
     expect([{}, { cohortNote: false }, { cohortNote: "sim" }, { cohortNote: true }].map(wantsCohortNote)).toEqual([false, false, false, true]);
     show(CLINIC);

@@ -6,6 +6,7 @@ import { CentralPage } from "@/components/central/CentralPage";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useHotelReports } from "@/hooks/useHospitalityInbox";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -21,18 +22,22 @@ const ReportsPage = lazy(() => import("./ReportsPage").then((m) => ({ default: m
 
 /**
  * `/app/central`: o ponto único que escolhe entre a tela de antes (Central) e a nova. Carregando, erro e
- * `REPORTS_V2` desligado ficam na de antes, sem nenhuma leitura além da do acesso.
+ * `REPORTS_V2` desligado ficam na de antes, sem nenhuma leitura nova (módulos e lista de contas o app já assina). A de
+ * antes é de hotelaria: conta que não é (`hotelReports: false`) vê um aviso neutro no lugar dela.
  */
 export function ReportsEntry() {
   const { organizationId } = useOutletContext<AppOutletContext>();
   const access = useReportsAccess(organizationId);
-  const screen = reportsScreen(access);
+  const { modules } = useOrgModules(organizationId);
+  const screen = reportsScreen(access, useHotelReports(organizationId, modules.central));
+  if (screen === "loading") return <Skeleton variant="card" className="h-96" />;
+  if (screen === "not_yet") return <ReportsGate screen="not_yet" />;
   if (screen === "current" || !access) return <CentralPage />;
   return <EnabledReports key={organizationId} access={access} screen={screen} />;
 }
 
 /** Interruptor ligado. Permissão e módulos já são assinados pelo app inteiro: aqui não há leitura nova. */
-function EnabledReports({ access, screen }: { access: ReportsAccessResult; screen: Exclude<ReportsScreen, "current"> }) {
+function EnabledReports({ access, screen }: { access: ReportsAccessResult; screen: Exclude<ReportsScreen, "current" | "not_yet" | "loading"> }) {
   const { organizationId } = useOutletContext<AppOutletContext>();
   const { can, role, isLoading } = usePermissions(organizationId);
   const { modules, isLoading: modulesLoading } = useOrgModules(organizationId);
@@ -77,7 +82,7 @@ export function ReportsGate({
   upgradeTo,
   onRetry,
 }: {
-  screen: Exclude<ReportsScreen, "current" | "new"> | "restricted" | "failed";
+  screen: Exclude<ReportsScreen, "current" | "new" | "loading"> | "restricted" | "failed";
   upgradeTo?: ReportsAccessResult["upgradeTo"];
   /** Só em `failed`. */
   onRetry?: () => void;
@@ -129,9 +134,18 @@ export function ReportsGate({
           action={{ label: t`Tentar de novo`, onClick: onRetry }}
         />
       );
+    case "not_yet":
+      return (
+        <EmptyState
+          headingLevel="h2"
+          icon={BarChart3}
+          title={t`Os relatórios ainda não estão disponíveis nesta conta.`}
+          action={{ label: t`Abrir o Painel`, href: TAB_ROUTES.dashboard }}
+        />
+      );
     case "unavailable":
       return (
-        <EmptyState headingLevel="h2" icon={BarChart3} title={t`Relatórios desligados`} description={t`Um administrador da conta pode ligar os relatórios.`} />
+        <EmptyState headingLevel="h2" icon={BarChart3} title={t`Relatórios desligados`} description={t`Fale com um administrador da conta.`} />
       );
   }
 }

@@ -3,7 +3,8 @@
  * `orgModules.setOrgModules`, extraído sem mudar comportamento). Usado também
  * pela aplicação do Rascunho de Operação do onboarding (tradução). Quem chama
  * já autorizou o `member` (settings:manage); ligar a tradução exige conta com
- * e-mail AQUI (porta crítica, como os toggles de IA).
+ * e-mail AQUI (porta crítica, como os toggles de IA). Uma op interna pode passar
+ * `{ systemOp }` no lugar do membro, só para o módulo Relatórios (`central`).
  */
 import { seesWholeOrg } from "./memberScope";
 import { ConvexError } from "convex/values";
@@ -33,23 +34,42 @@ export type OrgModulesPatch = {
   privateContacts?: boolean;
 };
 
+/** Ato de uma op interna, sem pessoa: auditoria `system`. */
+export type SystemModulesActor = { systemOp: string };
+
+/** Por que o plano não deixa LIGAR Relatórios agora (`null` = deixa). Legacy e sem billing sempre deixam. */
+export function reportsModuleRefusal(org: Doc<"organizations">, now: number): string | null {
+  const entitlements = resolveEntitlements(org, now);
+  const check = checkModule(entitlements, "central");
+  if (check.ok) return null;
+  // "Renove" só quando o plano da conta já inclui o módulo; nos demais casos o que falta é plano.
+  const stopped = (entitlements.status === "read_only" || entitlements.status === "canceled")
+    && entitlements.plan !== null && PLANS[entitlements.plan].modules.includes("central");
+  return stopped ? `Sua conta está em modo leitura: renove o plano para ligar ${MODULE_LABELS.central}.` : check.message;
+}
+
 export async function setOrgModulesCore(
   ctx: MutationCtx,
   params: {
     org: Doc<"organizations">;
-    member: Doc<"teamMembers">;
+    member: Doc<"teamMembers"> | SystemModulesActor;
     modules: OrgModulesPatch;
     via?: ConfigVia;
   },
 ): Promise<OrgModules> {
-  const { member, modules, via } = params;
+  const { modules, via } = params;
+  const member = "systemOp" in params.member ? null : params.member;
+  const systemOp = "systemOp" in params.member ? params.member.systemOp : null;
   let org = params.org;
-  if (member.organizationId !== org._id) throw new Error("Organização não encontrada");
+  if (member && member.organizationId !== org._id) throw new Error("Organização não encontrada");
+  if (!member && Object.keys(modules).some((key) => key !== "central")) {
+    throw new Error("Op interna só liga ou desliga Relatórios");
+  }
   const before = modulesOf(org);
   // Tradução automática: o texto do cliente passa a ir a um provedor de
   // tradução — porta crítica, como os toggles de IA (conta com e-mail).
   if (modules.translation === true && !before.translation) {
-    await requireAccountWithEmail(ctx, member.userId);
+    await requireAccountWithEmail(ctx, member?.userId);
   }
   // Agendamento: gate de plano SÓ na transição desligado → ligado (desligar e reenviar `true`
   // com o módulo já ligado nunca recusa). Org legacy/sem billing passa (`gated: false`);
@@ -69,27 +89,19 @@ export async function setOrgModulesCore(
   // Relatórios (`central`): mesmo recorte do Agendamento (só desligado → ligado; desligar nunca recusa;
   // legacy passa). O uso do módulo já ligado não reconfere o plano (`lib/reportsAccess.ts`).
   if (modules.central === true && !before.central) {
-    const entitlements = resolveEntitlements(org, Date.now());
-    const check = checkModule(entitlements, "central");
-    if (!check.ok) {
-      // "Renove" só quando o plano da conta já inclui o módulo; nos demais casos o que falta é plano.
-      const stopped = (entitlements.status === "read_only" || entitlements.status === "canceled")
-        && entitlements.plan !== null && PLANS[entitlements.plan].modules.includes("central");
-      throw new ConvexError(
-        stopped ? `Sua conta está em modo leitura: renove o plano para ligar ${MODULE_LABELS.central}.` : check.message,
-      );
-    }
+    const refusal = reportsModuleRefusal(org, Date.now());
+    if (refusal) throw new ConvexError(refusal);
   }
   // Carteira por responsável: muda QUEM vê os dados dos clientes. Ligar exige conta com e-mail
   // e o mesmo gate de plano de Setores (só na transição desligado → ligado; desligar nunca recusa).
   // Quem liga ou desliga não pode ser alguém que a carteira restringe: um `agent` com
   // `settings:manage` explícito desligaria o módulo e passaria a ver a org inteira (mesma regra
   // de `channelConfigs.setChannelOwners`). Só na mudança de valor: reenviar o valor atual passa.
-  if (modules.memberScope !== undefined && modules.memberScope !== before.memberScope && !seesWholeOrg(member)) {
+  if (modules.memberScope !== undefined && modules.memberScope !== before.memberScope && (!member || !seesWholeOrg(member))) {
     throw new ConvexError("Só administradores e gerentes ligam ou desligam a Carteira por responsável.");
   }
   if (modules.memberScope === true && !before.memberScope) {
-    await requireAccountWithEmail(ctx, member.userId);
+    await requireAccountWithEmail(ctx, member?.userId);
     const entitlements = resolveEntitlements(org, Date.now());
     const check = checkModule(entitlements, "departments");
     if (!check.ok) {
@@ -99,11 +111,11 @@ export async function setOrgModulesCore(
   // Contatos fora do CRM: decide o que o CRM deixa de guardar. Mesmas regras da Carteira: só
   // admin/gerente muda; ligar exige conta com e-mail e o gate de plano de Setores (só na transição
   // desligado → ligado; desligar nunca recusa).
-  if (modules.privateContacts !== undefined && modules.privateContacts !== before.privateContacts && !seesWholeOrg(member)) {
+  if (modules.privateContacts !== undefined && modules.privateContacts !== before.privateContacts && (!member || !seesWholeOrg(member))) {
     throw new ConvexError(`Só administradores e gerentes ligam ou desligam ${MODULE_LABELS.privateContacts}.`);
   }
   if (modules.privateContacts === true && !before.privateContacts) {
-    await requireAccountWithEmail(ctx, member.userId);
+    await requireAccountWithEmail(ctx, member?.userId);
     const entitlements = resolveEntitlements(org, Date.now());
     const check = checkModule(entitlements, "departments");
     if (!check.ok) {
@@ -131,6 +143,10 @@ export async function setOrgModulesCore(
   const now = Date.now();
   await ctx.db.patch(org._id, {
     settings: { ...org.settings, ...shopChoice, modules: next },
+    // A conta mexeu em Relatórios: a migração não religa nem desliga por cima (`opsReportsMigration`).
+    ...(member && modules.central !== undefined && modules.central !== before.central
+      ? { reportsModuleChangedByOrgAt: now }
+      : {}),
     updatedAt: now,
   });
 
@@ -175,8 +191,7 @@ export async function setOrgModulesCore(
     entityType: "organization",
     entityId: org._id,
     action: "update",
-    actorId: member._id,
-    actorType: "human",
+    ...(member ? { actorId: member._id, actorType: "human" as const } : { actorType: "system" as const }),
     changes: {
       before: {
         units: before.units,
@@ -205,7 +220,7 @@ export async function setOrgModulesCore(
         privateContacts: after.privateContacts,
       },
     },
-    metadata: { modules: true, ...(via ? { via } : {}) },
+    metadata: { modules: true, ...(via ? { via } : {}), ...(systemOp ? { op: systemOp } : {}) },
     description: describeModuleChange(before, after),
     // Carteira por responsável muda quem vê os dados dos clientes: troca dela é ato de segurança.
     severity: before.memberScope !== after.memberScope || before.privateContacts !== after.privateContacts ? "high" : "medium",
@@ -217,8 +232,7 @@ export async function setOrgModulesCore(
       entityType: "organization",
       entityId: org._id,
       action: "update",
-      actorId: member._id,
-      actorType: "human",
+      ...(member ? { actorId: member._id, actorType: "human" as const } : { actorType: "system" as const }),
       metadata: { metaMessaging: metaToggle.action, configIds: metaToggle.configIds },
       description:
         metaToggle.action === "disabled"

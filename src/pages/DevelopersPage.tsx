@@ -1739,11 +1739,11 @@ def hnbcrm_webhook():
 
             <Card className="p-6 space-y-4">
               <h3 className="font-semibold text-text-primary">
-                <Trans>conversation.transferred (Central, v0.63)</Trans>
+                <Trans>conversation.transferred (v0.63)</Trans>
               </h3>
               <p className="text-sm text-text-secondary">
                 <Trans>Disparado quando uma conversa é transferida para outro setor e/ou pessoa
-                (módulo Central, opcional por organização). O campo{" "}
+                (módulo Departamentos, opcional por organização). O campo{" "}
                 <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">data</code>{" "}
                 traz:</Trans>
               </p>
@@ -1826,7 +1826,7 @@ def hnbcrm_webhook():
                   até 200 caracteres, URLs até 2048; também aceitos num objeto{" "}
                   <code>attribution</code> em camelCase). São gravados no lead como primeiro toque
                   — só preenchem o que está vazio — e o <code>utm_campaign</code> casa com o
-                  investimento em mídia da Central. <code>fbclid</code>/<code>fbc</code> marcam a origem como
+                  investimento em mídia lançado em Origem e investimento. <code>fbclid</code>/<code>fbc</code> marcam a origem como
                   Meta (mesmo com <code>utm_source=instagram</code>); <code>landingUrl</code> e{" "}
                   <code>referrer</code> são guardados só como origem + caminho, sem query.</Trans>
                 </li>
