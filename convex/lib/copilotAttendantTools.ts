@@ -45,6 +45,9 @@ import { NO_LONGER_ALLOWED_MESSAGE } from "./copilotRefusals";
 export const SCOPE_ADMIN_ONLY_TOOL =
   "Com a Carteira por responsável ligada, esta ferramenta só está disponível para administradores e gerentes.";
 
+/** Recusa de quem perdeu a permissão entre a proposta e o clique, com o próximo passo. */
+export const NO_LONGER_ALLOWED = `${NO_LONGER_ALLOWED_MESSAGE}; peça a um administrador`;
+
 export type AttendantToolScope = {
   organizationId: Id<"organizations">;
   member: Doc<"teamMembers">;
@@ -606,7 +609,7 @@ export async function executeAttendantPendingAction(
   confirmedVia: "copilot" | "telegram" = "copilot",
 ): Promise<{ ok: boolean; message: string }> {
   const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
-  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: NO_LONGER_ALLOWED_MESSAGE };
+  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: NO_LONGER_ALLOWED };
   const conversationId =
     typeof pa.args.conversationId === "string" ? ctx.db.normalizeId("conversations", pa.args.conversationId) : null;
   const conversation = conversationId ? await ctx.db.get(conversationId) : null;

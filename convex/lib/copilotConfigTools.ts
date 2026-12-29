@@ -815,7 +815,7 @@ export async function executeConfigPendingAction(
   try {
     await assertAgentCan(ctx, member._id, "settings", "manage");
   } catch {
-    return fail("Você não tem mais permissão para alterar as configurações de IA");
+    return fail("Você não tem mais permissão para alterar as configurações de IA; peça a um administrador");
   }
   if (!member.userId) return fail("Esta ação exige uma conta com e-mail");
   try {
