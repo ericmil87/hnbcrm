@@ -4,17 +4,20 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
-### Lead fechado não recebe mais o retorno que a IA tinha agendado
+### Lead perdido não recebe mais o retorno que a IA tinha agendado
 
-- **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para Ganho ou Perdido, os retornos que a IA ainda ia fazer são cancelados, junto com as tarefas deles. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois. Lead arquivado já funcionava assim; agora a mensagem também não sai se o lead for fechado ou arquivado enquanto a IA está escrevendo.
-- **Retorno combinado depois de o lead fechar** (o cliente ganho voltou a falar e a IA prometeu retomar) também não é enviado pela IA: a tarefa volta para a equipe, com aviso no sino.
-- **O que não muda:** lead aberto segue recebendo o retorno, a IA continua respondendo o cliente que escreve, e o rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno cancelado.
+- **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para uma etapa de perda, a IA não manda mais o retorno que estava agendado. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois.
+- **Vale também para o que já está agendado:** depois desta versão, retornos marcados em leads que hoje estão perdidos deixam de sair.
+- **Lead ganho não muda:** o retorno continua saindo (cobrar o comprovante, confirmar o horário).
+- **O que acontece com a tarefa:** a que a própria IA criou é cancelada, com um comentário dizendo o motivo. Se uma pessoa criou a tarefa e a entregou à IA, ou se o retorno foi combinado perto da perda ou depois dela, a tarefa volta para a equipe com aviso no sino.
+- **Lead já perdido:** quando a IA combina um retorno, a tarefa nasce para a equipe, e o botão "IA executa" é recusado com o motivo.
+- **Lead perdido ou arquivado enquanto a IA está escrevendo o retorno:** a mensagem não sai. O rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno encerrado.
 
 ### Mover vários leads de uma vez respeita quem pode mexer em quê
 
 - **"Só os próprios leads" vale também no lote.** Quem só pode alterar os próprios leads não move mais, pela seleção na lista do funil, o lead de um colega. Os papéis padrão seguem como antes.
 - **Lead arquivado não é movido no lote.** Restaure antes de mover.
-- O aviso na tela passa a dizer quantos leads foram movidos e quantos não foram.
+- O aviso na tela passa a dizer quantos leads foram movidos e quantos não foram. Se nenhum foi, ele diz por quê.
 
 ### API, webhooks e MCP fazem parte do Essencial
 

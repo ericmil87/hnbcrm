@@ -54,19 +54,20 @@ import {
 import { resolveAgentTimezone } from "./lib/promptDateTime";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import { sanitizeFollowUpNote } from "./lib/followUpNote";
-import { isLeadInPlay } from "./lib/personHold";
 import {
   FOLLOW_UP_TEAM_REQUEST_REASON,
   MAX_DEFERRALS,
   QUEUE_BUSY_DELAY_MS,
   armFollowUp,
   cancelArmedFollowUp,
-  cancelFollowUpForClosedLead,
   computeChainIndex,
   dailyFollowUpCapReached,
   describeFollowUpReason,
+  endFollowUpOfLostLead,
   followUpForTask,
+  isPromiseAfterLoss,
   isTerminalFollowUp,
+  lostSince,
   nextUtcDayStart,
   pendingFollowUpsForConversation,
   resolveFollowUpOutcome,
@@ -211,17 +212,13 @@ async function fireCore(
     });
     return { ok: false, reason: "lead_arquivado" };
   }
-  // Lead FECHADO (ganho ou perdido): não se manda retorno de venda a quem já
-  // fechou. Agendado antes do fechamento = cancelado. Agendado DEPOIS (o cliente
-  // voltou a falar e a IA prometeu retorno) também não sai, mas volta para a
-  // equipe: há uma promessa em aberto.
-  if (lead && !isLeadInPlay(lead)) {
-    if (followUp.createdAt > lead.closedAt!) {
-      await resolveFollowUpOutcome(ctx, followUp._id, { kind: "needs_human", reason: "lead_fechado" });
-    } else {
-      await cancelFollowUpForClosedLead(ctx, followUp);
-    }
-    return { ok: false, reason: "lead_fechado" };
+  // Lead PERDIDO: não se cobra quem a equipe já deu como perdido. Lead ganho
+  // segue recebendo (pós-venda). Promessa feita no turno da perda, ou depois
+  // dela, volta para a equipe; a anterior é cancelada.
+  const lostAt = await lostSince(ctx, lead);
+  if (lostAt !== null) {
+    await endFollowUpOfLostLead(ctx, followUp, { openPromise: isPromiseAfterLoss(followUp, lostAt) });
+    return { ok: false, reason: "lead_perdido" };
   }
   // Evento alvo já passou (v0.64): com `followUps.eventDateField` configurado e
   // o lead com data legível, cobrar o cliente de um evento que já aconteceu é
@@ -692,6 +689,9 @@ async function adoptTaskCore(
   const lead = await ctx.db.get(task.leadId);
   if (!lead || lead.organizationId !== task.organizationId) {
     return { ok: false, reason: "Lead da tarefa não encontrado" };
+  }
+  if ((await lostSince(ctx, lead)) !== null) {
+    return { ok: false, reason: "O lead está fechado como perdido: a IA não envia retorno. Reabra o lead ou faça o contato pela equipe" };
   }
   if (!task.assignedTo) return { ok: false, reason: "A tarefa não tem responsável" };
   const agent = await ctx.db.get(task.assignedTo);

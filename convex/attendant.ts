@@ -196,6 +196,8 @@ import {
   computeChainIndex,
   pendingFollowUpsForConversation,
   releaseFollowUpFromQueue,
+  isTerminalFollowUp,
+  lostSince,
   resolveFollowUpOutcome,
   yieldFollowUpItemToReactiveTurn,
 } from "./lib/followUpOps";
@@ -643,7 +645,9 @@ export function describeAttendantAction(
    * "agendar follow-up" sem ver a data é aprovar às cegas uma mensagem futura
    * ao cliente, e a data PEDIDA pode não ser a que o sistema reserva.
    */
-  effectiveWhen?: string
+  effectiveWhen?: string,
+  /** O servidor já sabe que quem executa é a equipe (ex.: lead perdido), mesmo que o modelo tenha pedido "ai". */
+  teamExecutes?: boolean
 ): string {
   let a: Record<string, unknown> = {};
   try {
@@ -669,7 +673,7 @@ export function describeAttendantAction(
           : typeof a.dueInHours === "number"
             ? `em ${a.dueInHours}h`
             : null);
-      const quem = a.executor === "team" ? " — para a equipe" : " — a IA executa";
+      const quem = a.executor === "team" || teamExecutes ? " — para a equipe" : " — a IA executa";
       return `Agendar follow-up: ${typeof a.title === "string" ? a.title : "?"}${
         quando ? ` (${quando})` : ""
       }${quem}`;
@@ -2678,7 +2682,11 @@ async function planFollowUpSchedule(
 
   // "ai" só executa de verdade com o recurso ligado; com `mode:"off"` cai no
   // comportamento antigo (tarefa comum para a equipe).
-  const aiExecutes = parsed.executor !== "team" && settings.mode !== "off";
+  // Lead perdido: o disparo não enviaria, então a tarefa já nasce da equipe.
+  const wantsAi = parsed.executor !== "team" && settings.mode !== "off";
+  const leadLost =
+    wantsAi && (await lostSince(ctx, await getLeadRef(ctx.db, conversation.leadId))) !== null;
+  const aiExecutes = wantsAi && !leadLost;
 
   // Janela de follow-up = horário de atendimento ∩ silêncio (default 8–20h).
   // Vale SEMPRE: um atendente configurado 24h não pode cobrar Pix às 3h da
@@ -2693,6 +2701,9 @@ async function planFollowUpSchedule(
   const quando = formatLocalShort(dueAt, timezone);
 
   const avisos: string[] = [];
+  if (leadLost) {
+    avisos.push("o lead está fechado como perdido: quem faz este retorno é a equipe, não você");
+  }
   if (dueAt !== due.dueAt) {
     avisos.push(`o horário pedido está fora do horário de atendimento — ficou para ${quando}`);
   }
@@ -3398,7 +3409,12 @@ export const internalPreviewFollowUpSchedule = internalQuery({
     now: v.number(),
   },
   returns: v.union(
-    v.object({ quando: v.string(), dueAt: v.number(), aviso: v.union(v.string(), v.null()) }),
+    v.object({
+      quando: v.string(),
+      dueAt: v.number(),
+      aviso: v.union(v.string(), v.null()),
+      aiExecutes: v.boolean(),
+    }),
     v.object({ error: v.string() })
   ),
   handler: async (ctx, args) => {
@@ -3425,7 +3441,7 @@ export const internalPreviewFollowUpSchedule = internalQuery({
       now: args.now,
     });
     if ("error" in plan) return { error: plan.error };
-    return { quando: plan.quando, dueAt: plan.dueAt, aviso: plan.aviso };
+    return { quando: plan.quando, dueAt: plan.dueAt, aviso: plan.aviso, aiExecutes: plan.aiExecutes };
   },
 });
 
@@ -3895,13 +3911,14 @@ export const internalCommitAiReply = internalMutation({
     ) {
       return { committed: false as const, reason: "cliente_falou" };
     }
-    // Lead fechado ou arquivado ENQUANTO a IA gerava o retorno: quem fechou já
-    // cancelou o follow-up pela porta única; a mensagem não sai.
+    // Lead perdido ou arquivado ENQUANTO a IA gerava o retorno: quem fechou já
+    // encerrou o follow-up pela porta única; a mensagem não sai.
     if (queueItem?.origin === "follow_up" && queueItem.followUpId) {
       const current = await ctx.db.get(queueItem.followUpId);
       if (
-        current?.status === "canceled" &&
-        (current.reasonCode === "lead_fechado" || current.reasonCode === "lead_arquivado")
+        current &&
+        isTerminalFollowUp(current.status) &&
+        (current.reasonCode === "lead_perdido" || current.reasonCode === "lead_arquivado")
       ) {
         return { committed: false as const, reason: current.reasonCode };
       }
@@ -6221,7 +6238,8 @@ export const internalProcessQueueItem = internalAction({
                 label: describeAttendantAction(
                   name,
                   tc.function.arguments,
-                  typeof preview.quando === "string" ? preview.quando : undefined
+                  typeof preview.quando === "string" ? preview.quando : undefined,
+                  preview.aiExecutes === false
                 ),
               });
               result = {

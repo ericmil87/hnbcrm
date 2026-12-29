@@ -25,6 +25,7 @@ import type { UiLocale } from "./uiLocale";
 import { appUrl as resolveAppUrl } from "./appUrl";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { channelDisplayName } from "./channelTransport";
+import { isMembershipRevoked } from "./auth";
 
 /** Estados em que o follow-up ainda "pertence" à IA. */
 export const ACTIVE_FOLLOW_UP_STATUSES = ["scheduled", "queued", "drafted"] as const;
@@ -686,7 +687,7 @@ const FOLLOW_UP_REASONS: Record<string, string> = {
   // ── Cadeia de guardas do disparo ──
   modo_desligado: "a execução automática de follow-ups está desligada",
   lead_arquivado: "o lead foi arquivado",
-  lead_fechado: "o lead já foi fechado (ganho ou perdido)",
+  lead_perdido: "o lead foi fechado como perdido",
   evento_passado: "o evento alvo já aconteceu — follow-up cancelado",
   conversa_arquivada: "a conversa foi arquivada",
   tarefa_excluida: "a tarefa foi excluída",
@@ -919,45 +920,106 @@ export async function cancelFollowUpsOfLead(
 }
 
 /**
- * Encerra UM retorno porque o lead fechou (ganho ou perdido). A tarefa existia
- * só para a IA executar; sem o retorno ela ficaria vencida no nome da IA, então
- * é cancelada junto (como em `evento_passado`). Reabrir o lead não re-arma.
+ * Instante em que o lead foi dado como PERDIDO, ou null. Lead ganho não conta:
+ * o retorno pode ser pós-venda. Confere a etapa ATUAL porque `updateStage` pode
+ * desmarcar a etapa de perda sem limpar o `closedAt` dos leads que estão nela.
  */
-export async function cancelFollowUpForClosedLead(
-  ctx: MutationCtx,
-  followUp: FollowUpDoc
-): Promise<void> {
-  await resolveFollowUpOutcome(ctx, followUp._id, { kind: "canceled", reason: "lead_fechado" });
-  const task = await ctx.db.get(followUp.taskId);
-  if (task && (task.status === "pending" || task.status === "in_progress")) {
-    await ctx.db.patch(task._id, { status: "cancelled", updatedAt: Date.now() });
-    await resolveTaskNotifications(ctx, task, "task_cancelled");
-  }
+export async function lostSince(
+  ctx: { db: QueryCtx["db"] },
+  lead: Doc<"leads"> | null
+): Promise<number | null> {
+  if (!lead || lead.closedType !== "lost" || lead.closedAt === undefined) return null;
+  const stage = await ctx.db.get(lead.stageId);
+  return stage?.isClosedLost ? lead.closedAt : null;
+}
+
+/** Teto de duração de uma action no runtime Convex: até aqui, promessa e fechamento podem ser do MESMO turno da IA. */
+const SAME_TURN_MS = 30 * 60 * 1000;
+
+/**
+ * O retorno é uma promessa feita no turno que perdeu o lead, ou depois dele? O
+ * documento não guarda o instante da remarcação; `updatedAt` muda nela e também
+ * em re-armes do sistema, então a dúvida cai para o lado seguro (equipe).
+ */
+export function isPromiseAfterLoss(followUp: FollowUpDoc, lostAt: number): boolean {
+  return followUp.updatedAt >= lostAt - SAME_TURN_MS;
 }
 
 /**
- * Limpeza ao FECHAR o lead (chamada por `moveLeadToStageCore`). Quem garante que
- * nada sai é o `fire` (e o commit do atendente). Ficam de fora:
- *  - rascunho no inbox (`drafted`): só sai se uma pessoa aprovar;
- *  - mensagem já comprometida (`resultMessageId`): o desfecho é o da entrega;
- *  - com `closedByAi`, o que está em execução (`queued`): pode ser o próprio
- *    turno que fechou o lead, e a despedida dele ainda tem de sair.
+ * Encerra UM retorno porque o lead foi perdido: nada é enviado.
+ *  - Tarefa da própria IA: cancelada junto, com comentário (sem o retorno ela
+ *    ficaria vencida no nome da IA).
+ *  - `openPromise` ou tarefa criada por outra pessoa: `needs_human`, a tarefa
+ *    volta para a equipe com aviso; sem dono humano no lead, fica com quem a criou.
  */
-export async function cancelFollowUpsOfClosedLead(
+export async function endFollowUpOfLostLead(
   ctx: MutationCtx,
-  leadId: Id<"leads">,
-  opts: { closedByAi: boolean }
+  followUp: FollowUpDoc,
+  opts?: { openPromise?: boolean }
 ): Promise<void> {
+  const reason = "lead_perdido";
+  const task = await ctx.db.get(followUp.taskId);
+  const createdByAi = !task || task.createdBy === followUp.agentMemberId;
+
+  if (opts?.openPromise || !createdByAi) {
+    await resolveFollowUpOutcome(ctx, followUp._id, { kind: "needs_human", reason });
+    const returned = createdByAi ? null : await ctx.db.get(followUp.taskId);
+    if (!returned || returned.assignedTo) return;
+    const creator = await ctx.db.get(returned.createdBy);
+    if (
+      creator?.type === "human" &&
+      creator.organizationId === followUp.organizationId &&
+      !isMembershipRevoked(creator)
+    ) {
+      await ctx.db.patch(returned._id, {
+        assignedTo: creator._id,
+        assigneeIds: [creator._id],
+        updatedAt: Date.now(),
+      });
+    }
+    return;
+  }
+
+  await resolveFollowUpOutcome(ctx, followUp._id, { kind: "canceled", reason });
+  if (!task || (task.status !== "pending" && task.status !== "in_progress")) return;
+  await ctx.db.patch(task._id, { status: "cancelled", updatedAt: Date.now() });
+  await resolveTaskNotifications(ctx, task, "task_cancelled");
+  const agent = await ctx.db.get(followUp.agentMemberId);
+  if (agent) {
+    await addTaskCommentCore(ctx, {
+      task,
+      author: agent,
+      content: "Tarefa cancelada: o lead foi fechado como perdido, então a IA não vai mandar este retorno.",
+    });
+  }
+}
+
+/** Limites da limpeza: 1 consulta de conversas + 1 por conversa. O que sobrar, o `fire` resolve. */
+const LOST_CLEANUP_CONVERSATIONS = 3;
+const LOST_CLEANUP_FOLLOW_UPS = 5;
+
+/**
+ * Limpeza quando uma PESSOA (ou a API) dá o lead como perdido, chamada por
+ * `moveLeadToStageCore`. É conveniência: quem garante que nada sai é o `fire`.
+ * Ficam de fora o rascunho (`drafted`: só sai se uma pessoa aprovar) e a
+ * mensagem já comprometida (`resultMessageId`: o desfecho é o da entrega).
+ */
+export async function endFollowUpsOfLostLead(ctx: MutationCtx, leadId: Id<"leads">): Promise<void> {
   const conversations = await ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", leadId))
-    .take(10);
+    .order("desc")
+    .take(LOST_CLEANUP_CONVERSATIONS);
   for (const conversation of conversations) {
-    for (const followUp of await pendingFollowUpsForConversation(ctx, conversation._id)) {
-      const cancelable =
-        followUp.status === "scheduled" ||
-        (followUp.status === "queued" && !opts.closedByAi && followUp.resultMessageId === undefined);
-      if (cancelable) await cancelFollowUpForClosedLead(ctx, followUp);
+    // "queued" e "scheduled" são vizinhos na ordem do índice: um intervalo só.
+    const waiting = await ctx.db
+      .query("aiFollowUps")
+      .withIndex("by_conversation_and_status", (q) =>
+        q.eq("conversationId", conversation._id).gte("status", "queued").lte("status", "scheduled")
+      )
+      .take(LOST_CLEANUP_FOLLOW_UPS);
+    for (const followUp of waiting) {
+      if (followUp.resultMessageId === undefined) await endFollowUpOfLostLead(ctx, followUp);
     }
   }
 }

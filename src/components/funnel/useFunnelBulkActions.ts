@@ -6,6 +6,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { track } from "@/lib/analytics";
 import { sizeBucket } from "@/lib/analytics/buckets";
 import type { BulkAction } from "@/lib/analytics/events";
+import { bulkMoveNotice, type BulkNotice } from "@/lib/bulkMoveNotice";
 import { t } from "@lingui/core/macro";
 
 export interface PendingBulk {
@@ -45,7 +46,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
   const runBulk = async <R,>(
     action: BulkAction,
     fn: (ids: Id<"leads">[]) => Promise<R>,
-    successMsg: (n: number, result: R) => string
+    successMsg: (n: number, result: R) => string | BulkNotice
   ) => {
     const ids = Array.from(selectedLeadIds) as Id<"leads">[];
     if (ids.length === 0) return;
@@ -53,7 +54,9 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
       const result = await fn(ids);
       const size_bucket = sizeBucket(ids.length);
       if (size_bucket) track("leads_bulk_action", { action, size_bucket });
-      toast.success(successMsg(ids.length, result));
+      const message = successMsg(ids.length, result);
+      if (typeof message === "string") toast.success(message);
+      else toast[message.tone](message.text);
       clearSelection();
     } catch {
       toast.error(t`Não foi possível concluir a ação em lote.`);
@@ -70,10 +73,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
         runBulk(
           "move",
           (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId: stageId as Id<"stages"> }),
-          (_, { moved: n, skipped }) => {
-            const movedText = n === 1 ? t`${n} lead movido` : t`${n} leads movidos`;
-            return skipped > 0 ? t`${movedText}. Não movidos: ${skipped}` : movedText;
-          }
+          (_, result) => bulkMoveNotice(result)
         ),
       t`Mover leads`,
       t`Mover ${selectedCount} leads para outra etapa?`

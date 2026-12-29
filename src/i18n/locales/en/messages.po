@@ -1413,7 +1413,7 @@ msgstr "{moduleLabel} turned on"
 msgid "{monthLabel} · {daysLeft} dias para fechar"
 msgstr "{monthLabel} · {daysLeft} days left to close"
 
-#: src/components/funnel/useFunnelBulkActions.ts
+#: src/lib/bulkMoveNotice.ts
 msgid "{movedText}. Não movidos: {skipped}"
 msgstr "{movedText}. Not moved: {skipped}"
 
@@ -1517,7 +1517,7 @@ msgstr "{n} lead archived"
 msgid "{n} lead atualizado"
 msgstr "{n} lead updated"
 
-#: src/components/funnel/useFunnelBulkActions.ts
+#: src/lib/bulkMoveNotice.ts
 msgid "{n} lead movido"
 msgstr "{n} lead moved"
 
@@ -1533,7 +1533,7 @@ msgstr "{n} leads archived"
 msgid "{n} leads atualizados"
 msgstr "{n} leads updated"
 
-#: src/components/funnel/useFunnelBulkActions.ts
+#: src/lib/bulkMoveNotice.ts
 msgid "{n} leads movidos"
 msgstr "{n} leads moved"
 
@@ -28217,6 +28217,10 @@ msgstr "No active leads. See archived ones below."
 msgid "Nenhum lead encontrado"
 msgstr "No leads found"
 
+#: src/lib/bulkMoveNotice.ts
+msgid "Nenhum lead foi movido: {reasons}"
+msgstr "No leads were moved: {reasons}"
+
 #: src/components/central/MarketingTab.tsx
 msgid "Nenhum lead nem investimento no período."
 msgstr "No leads or investment in the period."
@@ -30468,6 +30472,18 @@ msgstr "This contact's lead will be deleted."
 msgid "O lead do anúncio chega à noite e esfria até de manhã."
 msgstr "The ad lead arrives at night and goes cold by morning."
 
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead é de outra pessoa e você só altera os seus"
+msgstr "the lead belongs to someone else and you can only change your own"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead é de outro funil"
+msgstr "the lead is in another pipeline"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead está arquivado (restaure antes)"
+msgstr "the lead is archived (restore it first)"
+
 #: src/lib/followUp.ts
 msgid "o lead foi arquivado"
 msgstr "the lead was archived"
@@ -30476,17 +30492,25 @@ msgstr "the lead was archived"
 msgid "o lead foi excluído"
 msgstr "the lead was deleted"
 
+#: src/lib/followUp.ts
+msgid "o lead foi fechado como perdido"
+msgstr "the lead was closed as lost"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead já está nesta etapa"
+msgstr "the lead is already in this stage"
+
 #: src/components/catalog/orders/FinishOrderDialog.tsx
 msgid "O lead já estava como ganho."
 msgstr "The lead was already marked as won."
 
-#: src/lib/followUp.ts
-msgid "o lead já foi fechado (ganho ou perdido)"
-msgstr "the lead is already closed (won or lost)"
-
 #: src/components/funnel/FunnelPage.tsx
 msgid "O lead já mudou de etapa"
 msgstr "The lead already changed stage"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead não está mais disponível"
+msgstr "the lead is no longer available"
 
 #: src/lib/followUp.ts
 msgid "o lead passou a ser de um humano"

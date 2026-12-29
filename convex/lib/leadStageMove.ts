@@ -14,7 +14,7 @@
  *    campos de fechamento = reabrir);
  *  - `stageEnteredAt` (instante em que o lead entrou na etapa atual);
  *  - audit + activity com o `actorType` real (humano, IA, API, automação);
- *  - ao fechar, o cancelamento dos retornos do Atendente IA ainda agendados;
+ *  - na perda, o encerramento dos retornos do Atendente IA ainda agendados;
  *  - webhooks: `lead.stage_changed` (agora com `closedType`) e, UMA vez por
  *    fechamento, `lead.won` / `lead.lost`.
  *
@@ -27,7 +27,7 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
-import { cancelFollowUpsOfClosedLead } from "./followUpOps";
+import { endFollowUpsOfLostLead } from "./followUpOps";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove } from "./metricsHooks";
 
@@ -248,8 +248,10 @@ export async function moveLeadToStageCore(
   });
   await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now });
 
-  if (plan.closureEvent) {
-    await cancelFollowUpsOfClosedLead(ctx, lead._id, { closedByAi: actor.type === "ai" });
+  // Quando quem perde é a IA, nada é encerrado aqui: o retorno pode ter sido
+  // prometido (ou estar rodando) neste mesmo turno. O disparo decide depois.
+  if (plan.closureEvent === "lost" && actor.type !== "ai") {
+    await endFollowUpsOfLostLead(ctx, lead._id);
   }
 
   const actorType = recordActorType(actor.type);

@@ -26,7 +26,7 @@ import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { FOLLOW_UP_REASON_CODES, describeFollowUpReason, resolveFollowUpOutcome } from "./lib/followUpOps";
-import { SIM_FOLLOW_UP_TEAM_ACTION } from "./attendant";
+import { SIM_FOLLOW_UP_TEAM_ACTION, describeAttendantAction } from "./attendant";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -3551,6 +3551,17 @@ describe("lead perdido não recebe retorno; ganho segue igual", () => {
     });
     await aiMovesToLost(t, seed);
     expect((await t.run(async (ctx) => ctx.db.get(seed.leadId)))!.stageId).toBe(lostStageId);
+
+    // O card do modo sugestão usa a mesma decisão.
+    const preview = await t.query(internal.attendant.internalPreviewFollowUpSchedule, {
+      organizationId: seed.organizationId,
+      agentMemberId: seed.agentId,
+      conversationId: seed.conversationId,
+      argsJson: JSON.stringify({ title: "Cobrar comprovante", dueAtLocal: "2026-09-22T09:00" }),
+      now: Date.now(),
+    });
+    expect(preview).toMatchObject({ aiExecutes: false });
+    expect(describeAttendantAction("scheduleFollowUp", "{}", undefined, true)).toContain("para a equipe");
 
     const result = await armDefault(t, seed);
     expect(result).toMatchObject({ status: "tarefa_criada", executor: "team" });

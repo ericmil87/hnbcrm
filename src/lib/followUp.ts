@@ -102,7 +102,7 @@ export const FOLLOW_UP_REASON_LABELS: Record<string, string> = defineCopy(() => 
   conversa_arquivada: t`a conversa foi arquivada`,
   conversa_sem_mensagens: t`a conversa ainda não tem mensagens`,
   lead_arquivado: t`o lead foi arquivado`,
-  lead_fechado: t`o lead já foi fechado (ganho ou perdido)`,
+  lead_perdido: t`o lead foi fechado como perdido`,
   evento_passado: t`o evento alvo já aconteceu — follow-up cancelado`,
   lead_excluido: t`o lead foi excluído`,
   humano_assumiu: t`alguém do time assumiu a conversa`,
