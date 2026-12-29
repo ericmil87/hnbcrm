@@ -21,6 +21,7 @@ import { resolveEntitlements } from "./lib/entitlements";
 import { answersCustomer, cameAfter, HOLD_RESUME_MAX_AGE_MS, scheduleHumanHoldWake } from "./lib/humanHold";
 import { getLeadRef } from "./lib/leadRef";
 import { assertConversationAccess, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
 import { notificationCopy } from "./lib/notificationCopy";
 import { createNotification } from "./lib/notify";
 
@@ -276,13 +277,19 @@ export const internalAssumeIdleWake = internalMutation({
     const contactName = [contact?.firstName, contact?.lastName].filter(Boolean).join(" ") || lead.title;
     const hours = plan.minutes / 60;
 
-    await returnToAiCore(ctx, { conversation, member: null, source: "assume_idle" });
-    // Depois de devolver: a visibilidade do aviso é relida na entrega e na lista do sino. O membro restrito que só
-    // via a conversa pelo lead a perde agora, então o aviso dele vai SEM o ponteiro (senão sumiria).
+    // Só quem via a conversa ANTES da volta é avisado: quem já tinha perdido o acesso não recebe o nome do contato.
+    const watching: { memberId: Id<"teamMembers">; scope: MemberScope }[] = [];
     for (const memberId of recipients) {
       const member = await ctx.db.get(memberId);
       if (!member) continue;
       const scope = await loadMemberScope(ctx, member, org);
+      if (await canSeeConversationId(ctx, scope, conversation._id)) watching.push({ memberId, scope });
+    }
+
+    await returnToAiCore(ctx, { conversation, member: null, source: "assume_idle" });
+    // Depois de devolver: a visibilidade do aviso é relida na entrega e na lista do sino. O membro restrito que só
+    // via a conversa pelo lead a perde agora, então o aviso dele vai SEM o ponteiro (senão sumiria).
+    for (const { memberId, scope } of watching) {
       const sees = await canSeeConversationId(ctx, scope, conversation._id);
       await createNotification(ctx, {
         organizationId: conversation.organizationId,

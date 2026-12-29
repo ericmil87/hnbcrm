@@ -227,15 +227,15 @@ A parte preguiçosa já existia (vencida a pausa, o próximo inbound passa na co
 
 ### Volta depois de assumir (`lib/assumeIdle.ts`, 29/12/2026)
 
-`aiConfig.humanHold.assumeIdleMinutes` (60/240/720/1440; ausente = nunca) devolve à IA a conversa 1 a 1 com pausa INDEFINIDA de pessoa (sem `aiPauseInfo` nem `aiPausedByAgentId`) cujo cliente ficou sem resposta. `armAssumeIdle` roda no enqueue pulado por `ia_pausada` e em quem assume (`assumeConversationCore`, `setAiPausedCore` de pessoa, `acceptHandoffCore`); grava `conversationRuntime.assumeIdle` (`wakeAt`, `takeoverAt`, `takeoverBy`) e `conversations.aiAutoReturnAt` (só para a tela; `aiPauseFields` limpa). Resposta da equipe não desarma nada: `humanHold.internalAssumeIdleWake` relê tudo com `planAssumeIdle` e rearma ou encerra. No vencimento, a elegibilidade é avaliada com as travas humanas neutralizadas e o teto de gastos e a franquia do mês pelo `attendantBudgetGate` (`dryRun`, sem gravar) ANTES de tirar o lead da pessoa; passando, chama `returnToAiCore` com `member: null` (ator `system`, `source: "assume_idle"`; não limpa suspeita de robô nem cancela repasse) e enfileira `internalEnqueueFromInbound`. Depois de devolver, avisa o dono do lead e o responsável pela conversa (uma vez cada); para quem perdeu o acesso com a volta (carteira), o aviso é gravado SEM `conversationId`, porque sino, push e Telegram releem a visibilidade na entrega.
+`aiConfig.humanHold.assumeIdleMinutes` (60/240/720/1440; ausente = nunca) devolve à IA a conversa 1 a 1 com pausa INDEFINIDA de pessoa (sem `aiPauseInfo` nem `aiPausedByAgentId`) cujo cliente ficou sem resposta. `armAssumeIdle` roda no enqueue pulado por `ia_pausada` e em quem assume (`assumeConversationCore`, `setAiPausedCore` de pessoa, `acceptHandoffCore`); grava `conversationRuntime.assumeIdle` (`wakeAt`, `takeoverAt`, `takeoverBy`) e `conversations.aiAutoReturnAt` (só para a tela; `aiPauseFields` limpa). Resposta da equipe não desarma nada: `humanHold.internalAssumeIdleWake` relê tudo com `planAssumeIdle` e rearma ou encerra. No vencimento, a elegibilidade é avaliada com as travas humanas neutralizadas e o teto de gastos e a franquia do mês pelo `attendantBudgetGate` (`dryRun`, sem gravar) ANTES de tirar o lead da pessoa; passando, chama `returnToAiCore` com `member: null` (ator `system`, `source: "assume_idle"`; não limpa suspeita de robô nem cancela repasse) e enfileira `internalEnqueueFromInbound`. Depois de devolver, avisa o dono do lead e o responsável pela conversa (uma vez cada, e só quem via a conversa antes da volta); para quem perdeu o acesso com a volta (carteira), o aviso é gravado SEM `conversationId`, porque sino, push e Telegram releem a visibilidade na entrega.
 
 **NÃO volta para a IA** (na dúvida fica com a pessoa):
 
 - opção desligada, IA ou Atendente desligados, grupo, conversa arquivada ou fechada, lead fechado ou arquivado (`isLeadInPlay`);
 - pausa que não é indefinida de pessoa (espera por resposta, agente), ou lead com um agente de integração;
 - suspeita de robô aberta, repasse pendente, contato com opt-out de IA ou que não é cliente;
-- alguma mensagem sem resposta pede uma pessoa (`matchesHandoffKeyword`): devolver abriria outro repasse, em laço a cada aceite;
-- a última mensagem sem resposta não tem item em `aiReplyQueue` (qualquer status, sem `origin`): entrada REST de chave agente, `skipAiEnqueue`, "sim" que confirmou presença;
+- alguma mensagem sem resposta pede uma pessoa (`matchesHandoffKeyword`, no texto ou na transcrição do áudio): devolver abriria outro repasse, em laço a cada aceite;
+- a última mensagem sem resposta não tem item em `aiReplyQueue` (qualquer status, sem `origin`; vale também o item de outra mensagem esperando criado depois dela, caso da rajada durante a geração): entrada REST de chave agente, `skipAiEnqueue`, "sim" que confirmou presença;
 - outra conversa 1 a 1 não arquivada do lead com pessoa atendendo (pausa indefinida ou espera por resposta viva);
 - atendente fora do modo "responder sozinha" (`suggest`, `classify`) ou sem atendente para o número;
 - janela de atendimento fechada no vencimento (`aiWindowClosed`: API oficial, Instagram, Messenger);
@@ -243,7 +243,7 @@ A parte preguiçosa já existia (vencida a pausa, o próximo inbound passa na co
 - só no despertar (a tela ainda mostrava o horário): heurística anti-robô que dispararia (`botHeuristicVerdict`, só leitura), teto de gastos em `block`, limite mensal de conversas, franquia esgotada, plano inativo, limites de respostas, outro app no controle e as demais recusas de `evaluateEligibility`;
 - última mensagem do cliente mais velha que `prazo + 12 h` no vencimento.
 
-Transferir para uma pessoa recomeça a contagem para ela (`transferConversationCore`); o Desfazer do Telegram que devolve uma pausa de pessoa também. Depois de qualquer "não", só um inbound novo, um assumir ou uma transferência arma de novo.
+Transferir ou atribuir a uma pessoa recomeça a contagem para ela (`transferConversationCore`, `assignConversationCore`; troca só do responsável do LEAD não recomeça, não há porta única); o Desfazer do Telegram que devolve uma pausa de pessoa também. Depois de qualquer "não", só um inbound novo, um assumir ou uma transferência arma de novo.
 
 - **Passivo:** `assumeIdleSince` nasce quando a opção é ligada; mensagem anterior não conta. Desligar não apaga agendamentos: o job relê a opção, e a lista esconde o instante.
 - **12 h:** a regra da retomada é contada a partir do vencimento (`prazo + 12 h` desde a última mensagem). Sem isso 12 h e 24 h nunca responderiam.

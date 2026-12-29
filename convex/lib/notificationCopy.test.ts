@@ -411,7 +411,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
   ],
   [
     { type: "conversation_returned_to_ai", contactName: "Davi Moreira", hours: 4 },
-    { title: "A IA voltou a atender Davi Moreira", body: "O cliente ficou 4 h sem resposta e a conversa saiu do seu nome" },
+    { title: "A IA voltou a atender Davi Moreira", body: "O cliente ficou sem resposta por 4 h" },
   ],
   [
     { type: "appointment_conflict", kind: "resource_closed", count: 3, resourceName: "Sala 1", dateLabel: "15/06" },

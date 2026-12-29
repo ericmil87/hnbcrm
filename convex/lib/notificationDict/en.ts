@@ -134,7 +134,7 @@ export const en: NotificationDictionary = {
   },
   conversation_returned_to_ai: {
     title: (contact) => `The AI is answering ${contact} again`,
-    body: (hours) => `No reply to the customer for ${hours} h, so the conversation left your name`,
+    body: (hours) => `The customer had no reply for ${hours} h`,
   },
   channel_session_lost: {
     whatsapp: (name) => `WhatsApp ${name} lost its connection`,

@@ -95,21 +95,28 @@ async function unansweredMessages(
 }
 
 /**
- * A mensagem passou pelo enqueue reativo da IA? Sem item na fila ela nunca iria ao atendente (entrada REST de chave
- * agente, `skipAiEnqueue`, "sim" que confirmou presença). Itens com `origin` (coach, follow-up) não provam nada.
+ * A rajada passou pelo enqueue reativo da IA? Sem item na fila ela nunca iria ao atendente (entrada REST de chave
+ * agente, `skipAiEnqueue`, "sim" que confirmou presença). Vale o item da ÚLTIMA mensagem, ou um de outra mensagem
+ * esperando criado depois da última: com a IA gerando, B e C não deixam item, e o pós-turno re-enfileira só B.
+ * Itens com `origin` (coach, follow-up) não provam nada.
  */
 async function wentThroughAiQueue(
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
-  messageId: Id<"messages">
+  waiting: { last: Doc<"messages">; all: Doc<"messages">[] }
 ): Promise<boolean> {
+  const ids = new Set(waiting.all.map((m) => m._id));
   for (const status of QUEUE_STATUSES) {
     const rows = await ctx.db
       .query("aiReplyQueue")
       .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status))
       .order("desc")
       .take(QUEUE_SCAN);
-    if (rows.some((item) => item.origin === undefined && item.triggerMessageId === messageId)) return true;
+    const proves = (item: Doc<"aiReplyQueue">) =>
+      item.origin === undefined &&
+      (item.triggerMessageId === waiting.last._id ||
+        (ids.has(item.triggerMessageId) && item.createdAt >= waiting.last.createdAt));
+    if (rows.some(proves)) return true;
   }
   return false;
 }
@@ -181,8 +188,11 @@ export async function planAssumeIdle(
   if (!waiting) return null;
   // Pediu uma pessoa e ainda espera: devolver reabriria o repasse, em laço a cada aceite.
   const { handoffKeywords } = agent.agentProfile;
-  if (waiting.all.some((m) => matchesHandoffKeyword(m.content, handoffKeywords))) return null;
-  if (!(await wentThroughAiQueue(ctx, conversation._id, waiting.last._id))) return null;
+  // Áudio: o pedido está na transcrição.
+  const asksPerson = (m: Doc<"messages">) =>
+    matchesHandoffKeyword(m.content, handoffKeywords) || matchesHandoffKeyword(m.transcriptText, handoffKeywords);
+  if (waiting.all.some(asksPerson)) return null;
+  if (!(await wentThroughAiQueue(ctx, conversation._id, waiting))) return null;
 
   const wait = option.minutes * 60_000;
   let at = Math.max(Math.max(waiting.first.createdAt, takeoverAt ?? 0) + wait, now);

@@ -609,6 +609,62 @@ describe("suspeita de robô que o enqueue marcaria", () => {
   });
 });
 
+describe("rajada enquanto a IA gerava", () => {
+  const insert = (s: Seed, content: string) =>
+    t.run(async (ctx) =>
+      ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "inbound",
+        senderType: "contact", content, contentType: "text", isInternal: false, createdAt: Date.now(),
+      })
+    );
+
+  test("B e C sem item na fila, o pós-turno re-enfileira só B: a volta arma e responde C", async () => {
+    const s = await seed();
+    await assume(s);
+    vi.setSystemTime(NOW + MIN);
+    await insert(s, "B: e o prazo?");
+    vi.setSystemTime(NOW + 2 * MIN);
+    const c = await insert(s, "C: e o valor?");
+    vi.setSystemTime(NOW + 3 * MIN);
+    await t.mutation(internal.attendant.internalCheckMissedInbound, { conversationId: s.conversationId, sinceTs: NOW });
+    const [b] = await requeued();
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId: b });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 61 * MIN);
+    const before = (await requeued()).length;
+    await fire(s);
+    expect((await requeued()).slice(before)).toEqual([c]);
+  });
+});
+
+describe("pedido de pessoa por áudio", () => {
+  test("a palavra-chave na transcrição também segura a volta", async () => {
+    const { s, messageId } = await assumedWithWaitingClient();
+    await t.run(async (ctx) =>
+      ctx.db.patch(messageId, { content: "[áudio]", contentType: "audio", transcriptText: "quero falar com um atendente" })
+    );
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+});
+
+describe("atribuir responsável", () => {
+  test("recomeça a contagem para quem recebeu", async () => {
+    const { s } = await assumedWithWaitingClient();
+    const other = await addHuman(s, "Bia");
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { departments: true } } });
+    });
+    vi.setSystemTime(NOW + 55 * MIN);
+    await asUser(s).mutation(api.conversationRouting.assignConversation, {
+      conversationId: s.conversationId, memberId: other.memberId,
+    });
+    expect((await conversationOf(s)).aiAutoReturnAt).toBe(NOW + 115 * MIN);
+    await fire(s);
+    await expectStillWithPerson(s);
+  });
+});
+
 describe("transferência", () => {
   test("recomeça a contar para quem recebeu, e os dois são avisados", async () => {
     const { s } = await assumedWithWaitingClient();
@@ -645,6 +701,20 @@ describe("membro restrito (carteira)", () => {
     const notice = list.page.find((n: any) => n.type === "conversation_returned_to_ai");
     expect(notice).toBeDefined();
     expect(notice!.conversationId).toBeUndefined();
+    expect(notice!.body).toBe("O cliente ficou sem resposta por 1 h");
+  });
+
+  test("quem já não via a conversa antes da volta não recebe o nome do contato", async () => {
+    const { s } = await assumedWithWaitingClient();
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { memberScope: true } } });
+      await ctx.db.patch(s.humanId, { role: "agent" });
+      await ctx.db.patch(s.leadId, { assignedTo: s.agentId });
+    });
+    await fire(s);
+    expect((await conversationOf(s)).aiPausedUntil).toBeUndefined();
+    expect(await notices()).toEqual([]);
   });
 });
 

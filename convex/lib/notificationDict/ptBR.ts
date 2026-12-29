@@ -149,7 +149,7 @@ export const ptBR = {
   },
   conversation_returned_to_ai: {
     title: (contact: string) => `A IA voltou a atender ${contact}`,
-    body: (hours: number) => `O cliente ficou ${hours} h sem resposta e a conversa saiu do seu nome`,
+    body: (hours: number) => `O cliente ficou sem resposta por ${hours} h`,
   },
   channel_session_lost: {
     whatsapp: (name: string) => `WhatsApp ${name} perdeu a conexão`,
