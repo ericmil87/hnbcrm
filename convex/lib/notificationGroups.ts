@@ -20,6 +20,7 @@ export const NOTIFICATION_TYPE_GROUP: Record<string, NotificationGroup> = {
   ai_draft_pending: "atendimento",
   ai_followup_needs_human: "atendimento",
   conversation_transferred: "atendimento",
+  conversation_returned_to_ai: "atendimento",
   new_message: "atendimento",
   lead_assigned: "atendimento",
   task_assigned: "tarefas",

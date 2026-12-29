@@ -88,12 +88,14 @@ import {
   upsertRuntime,
 } from "./lib/conversationRuntime";
 import { armHumanHoldWake } from "./lib/humanHold";
+import { armAssumeIdle } from "./lib/assumeIdle";
+import { aiWindowClosed, SERVICE_WINDOW_MS } from "./lib/aiWindow";
+export { aiWindowClosed };
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
 import { toWhatsAppText } from "./lib/whatsappText";
 import { toPlainChatText } from "./lib/chatText";
-import { META_AI_WINDOW_MARGIN_MS, metaConversationWindow } from "./lib/metaSend";
 import { modulesOf } from "./lib/orgModules";
 import {
   describeLeakedModelMarkup,
@@ -257,7 +259,6 @@ export const MEDIA_SCAN_LIMIT = 30;
 const LEASE_MS = 3 * 60 * 1000; // lease do lock de conversa (rede de segurança)
 const MAX_ATTEMPTS = 4;
 const BACKOFF_MS = [5_000, 30_000, 120_000];
-const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const HISTORY_FOR_LLM = 30;
 const DEFAULT_MAX_REPLIES_PER_CONVERSATION = 20;
 const DEFAULT_MAX_REPLIES_PER_HOUR = 10;
@@ -411,31 +412,6 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
     return { ok: false, reason: "outro_app_controla" };
   }
   return { ok: true };
-}
-
-/**
- * Janela de atendimento FECHADA para a IA (condição 11 da elegibilidade e a
- * medida da degradação do follow-up — um lugar só, para as duas nunca
- * divergirem). Instagram/Messenger usam a janela da Meta (`lib/metaSend.ts`:
- * 24 h da última inbound ou 7 dias do anúncio) MENOS 15 min de margem: a IA não
- * começa um turno que o dispatcher recusaria no fim da geração.
- */
-export function aiWindowClosed(
-  transport: ChannelTransport | null,
-  conversation: { channel?: string; lastInboundAt?: number; windowOpenedByAdAt?: number },
-  now: number
-): boolean {
-  // Conversa do Instagram/Messenger cujo config não resolve mais (sumiu entre
-  // o claim e o commit): FECHADA. Nunca cai na régua do WhatsApp.
-  if (transport === null && (conversation.channel === "instagram" || conversation.channel === "messenger")) {
-    return true;
-  }
-  if (transport === "bridge") return false;
-  if (transport === "instagram" || transport === "messenger") {
-    const w = metaConversationWindow(transport, conversation, now);
-    return !w.open || w.closesAt === undefined || w.closesAt - META_AI_WINDOW_MARGIN_MS <= now;
-  }
-  return !conversation.lastInboundAt || conversation.lastInboundAt + SERVICE_WINDOW_MS <= now;
 }
 
 /**
@@ -902,6 +878,42 @@ export const internalFlagAutomatedSender = internalMutation({
   },
 });
 
+/**
+ * Camada determinística do anti-bot sobre o histórico recente, só leitura. `null` = desligada ou já há suspeita aberta.
+ * Usada pelo enqueue (que aplica a suspeita) e pela volta à IA (`humanHold`, que só deixa a conversa com a pessoa).
+ */
+export async function botHeuristicVerdict(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  agent: Doc<"teamMembers">
+): Promise<ReturnType<typeof evaluateBotSignals> | null> {
+  if (!resolveBotGuardSettings(agent.agentProfile).enabled || hasActiveBotSuspicion(conversation)) return null;
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
+    .order("desc")
+    .take(BOT_GUARD_HISTORY);
+  return evaluateBotSignals({
+    messages: recent.reverse().map((m) => ({
+      direction: m.direction,
+      senderType: m.senderType,
+      content: m.content,
+      createdAt: m.createdAt,
+      isInternal: m.isInternal,
+      // Mídia é julgada pelo texto real (transcrição/legenda), nunca pelo
+      // placeholder do parser — ver `botEvidenceText`. Este enqueue roda
+      // ANTES da transcrição do próprio áudio-gatilho: ele não pesa agora,
+      // e a transcrição entra nas avaliações seguintes (e a camada do
+      // modelo, no claim, já espera a transcrição antes de inferir).
+      contentType: m.contentType,
+      transcriptText: m.transcriptText,
+      // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
+      agendaNotice: m.metadata?.schedNotice !== undefined,
+    })),
+    sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
+  });
+}
+
 // ── Gatilho: enfileirar a partir de um inbound (agendado pelo ingest) ──
 
 export const internalEnqueueFromInbound = internalMutation({
@@ -988,6 +1000,8 @@ export const internalEnqueueFromInbound = internalMutation({
       });
       // Pulado por espera de resposta humana: a IA volta a olhar no vencimento (`lib/humanHold`).
       if (eligibility.reason === "ia_pausada") await armHumanHoldWake(ctx, { conversation, now });
+      // Conversa assumida: conta o tempo que o cliente fica sem resposta (`lib/assumeIdle`).
+      if (eligibility.reason === "ia_pausada") await armAssumeIdle(ctx, conversation._id);
       return null;
     }
 
@@ -999,46 +1013,20 @@ export const internalEnqueueFromInbound = internalMutation({
     // 02/10/2026). Também só quando ainda não há suspeita ativa (com suspeita, a condição 12 da
     // elegibilidade já segura e deixa o rastro abaixo). `sinceAt` = o instante
     // em que um humano limpou a suspeita: os contadores recomeçam dali.
-    const botGuard = resolveBotGuardSettings(agent.agentProfile);
-    if (!classifyMode && botGuard.enabled && !hasActiveBotSuspicion(conversation)) {
-      const recent = await ctx.db
-        .query("messages")
-        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
-        .order("desc")
-        .take(BOT_GUARD_HISTORY);
-      const verdict = evaluateBotSignals({
-        messages: recent.reverse().map((m) => ({
-          direction: m.direction,
-          senderType: m.senderType,
-          content: m.content,
-          createdAt: m.createdAt,
-          isInternal: m.isInternal,
-          // Mídia é julgada pelo texto real (transcrição/legenda), nunca pelo
-          // placeholder do parser — ver `botEvidenceText`. Este enqueue roda
-          // ANTES da transcrição do próprio áudio-gatilho: ele não pesa agora,
-          // e a transcrição entra nas avaliações seguintes (e a camada do
-          // modelo, no claim, já espera a transcrição antes de inferir).
-          contentType: m.contentType,
-          transcriptText: m.transcriptText,
-          // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
-          agendaNotice: m.metadata?.schedNotice !== undefined,
-        })),
-        sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
+    const verdict = classifyMode ? null : await botHeuristicVerdict(ctx, conversation, agent);
+    if (verdict?.triggered) {
+      await applyBotSuspicion(ctx, {
+        conversation,
+        lead,
+        agent,
+        source: "heuristic",
+        reason: describeBotSignals(verdict.signals),
+        score: verdict.score,
+        signals: verdict.signals,
+        triggerMessageId: args.messageId,
+        now,
       });
-      if (verdict.triggered) {
-        await applyBotSuspicion(ctx, {
-          conversation,
-          lead,
-          agent,
-          source: "heuristic",
-          reason: describeBotSignals(verdict.signals),
-          score: verdict.score,
-          signals: verdict.signals,
-          triggerMessageId: args.messageId,
-          now,
-        });
-        return null;
-      }
+      return null;
     }
 
     // Janela de agrupamento configurável por atendente: cada inbound novo empurra
@@ -7310,9 +7298,15 @@ export const returnToAi = mutation({
  */
 export async function returnToAiCore(
   ctx: MutationCtx,
-  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; instruction?: string; via?: "telegram" | "telegram_auto" | "copilot" }
+  args: { conversation: Doc<"conversations">; instruction?: string; via?: "telegram" | "telegram_auto" | "copilot" } & (
+    | { member: Doc<"teamMembers"> }
+    // O sistema devolveu (`humanHold.internalAssumeIdleWake`): 1 a 1, sem instrução, não limpa suspeita de robô nem
+    // cancela repasse (o chamador só devolve quando não há nenhum dos dois).
+    | { member: null; source: "assume_idle" }
+  )
 ): Promise<void> {
   const { conversation, member } = args;
+  const actorType = member ? ("human" as const) : ("system" as const);
   // GRUPO: caminho próprio, deliberadamente MENOR (review de correção nº 6).
   // Devolver a sala à IA é despausar, encerrar o repasse e — quando veio
   // instrução — gravá-la como NOTA DA EQUIPE, que entra em todos os turnos
@@ -7320,6 +7314,7 @@ export async function returnToAiCore(
   // gatilho do agente de grupo é a MENÇÃO, e publicar um texto avulso numa
   // sala é escrever para dezenas de pessoas sem ninguém ter perguntado nada.
   if (conversation.kind === "group") {
+    if (!member) throw new Error("A volta automática não vale para grupo");
     const groupInstruction = args.instruction?.trim() || undefined;
     if (groupInstruction && groupInstruction.length > MAX_INSTRUCTION_CHARS) {
       throw new ConvexError(`Instrução muito longa (máx. ${MAX_INSTRUCTION_CHARS} caracteres)`);
@@ -7365,20 +7360,29 @@ export async function returnToAiCore(
   // Guardrail anti-bot (v0.65): "Devolver para IA" é o humano dizendo "é
   // pessoa" — limpa a suspeita (a condição 12 deixaria a IA muda) e tira a
   // etiqueta do lead ANTES de enfileirar o turno abaixo.
-  await clearBotSuspicion(ctx, {
-    conversation,
-    lead,
-    member,
-    tag: botTagFor(agent),
-    now,
-    via: "return_to_ai",
-  });
+  if (member) {
+    await clearBotSuspicion(ctx, {
+      conversation,
+      lead,
+      member,
+      tag: botTagFor(agent),
+      now,
+      via: "return_to_ai",
+    });
+  }
 
   // Lead volta para o atendente (condição nº 6 da elegibilidade).
   // handoffState limpo encerra o episódio.
   const returnAudit = {
-    description: `Devolveu a conversa e o lead '${lead.title}' para a IA`,
-    metadata: { returnedToAi: true, hasInstruction: !!instruction, ...(args.via ? { via: args.via } : {}) },
+    description: member
+      ? `Devolveu a conversa e o lead '${lead.title}' para a IA`
+      : `A conversa e o lead '${lead.title}' voltaram para a IA: o cliente ficou sem resposta`,
+    metadata: {
+      returnedToAi: true,
+      hasInstruction: !!instruction,
+      ...(args.via ? { via: args.via } : {}),
+      ...(args.member ? {} : { source: args.source, conversationId: conversation._id }),
+    },
   };
   const { changed } = await assignLeadCore(ctx, {
     lead,
@@ -7398,7 +7402,7 @@ export async function returnToAiCore(
     .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
     .collect();
   const pendingHandoff = leadHandoffs.find((h) => h.status === "pending");
-  if (pendingHandoff) {
+  if (pendingHandoff && member) {
     await ctx.db.patch(pendingHandoff._id, {
       status: "canceled",
       resolvedBy: member._id,
@@ -7431,8 +7435,8 @@ export async function returnToAiCore(
       entityType: "lead",
       entityId: lead._id,
       action: "update",
-      actorId: member._id,
-      actorType: "human",
+      ...(member ? { actorId: member._id } : {}),
+      actorType,
       metadata: { title: lead.title, ...returnAudit.metadata },
       description: returnAudit.description,
       severity: "medium",
@@ -7443,10 +7447,12 @@ export async function returnToAiCore(
     organizationId: conversation.organizationId,
     leadId: lead._id,
     type: "assignment",
-    actorId: member._id,
-    actorType: "human",
-    content: `${member.name} devolveu a conversa para a IA${instruction ? " com instrução" : ""}`,
-    metadata: { conversationId: conversation._id },
+    ...(member ? { actorId: member._id } : {}),
+    actorType,
+    content: member
+      ? `${member.name} devolveu a conversa para a IA${instruction ? " com instrução" : ""}`
+      : "A IA voltou a atender: o cliente ficou sem resposta",
+    metadata: { conversationId: conversation._id, ...(args.member ? {} : { source: args.source }) },
     createdAt: now,
   });
   await scheduleWebhookEvent(ctx, {
@@ -7455,7 +7461,7 @@ export async function returnToAiCore(
     payload: {
       conversationId: conversation._id,
       leadId: lead._id,
-      memberId: member._id,
+      ...(args.member ? { memberId: args.member._id } : { source: args.source }),
       hasInstruction: !!instruction,
     },
   });
@@ -7463,7 +7469,7 @@ export async function returnToAiCore(
   // Instrução → nota da equipe persistida (vale para todos os turnos futuros)
   // + um turno da IA agora. Item pendente existente é reaproveitado (vira o
   // turno instruído) em vez de disputar o lock com um novo.
-  if (instruction) {
+  if (instruction && member) {
     await queueInstructedAiTurn(ctx, {
       conversation,
       agent,

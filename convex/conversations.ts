@@ -50,6 +50,7 @@ import {
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
 import { isHumanHoldOn, noteHumanReply } from "./lib/humanHold";
+import { armAssumeIdle, assumeIdleOf } from "./lib/assumeIdle";
 import { metricsInboundPatch, metricsOutboundPatch, outboundAuthor } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
@@ -148,7 +149,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
-import { aiPauseFields, listAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, listAiMode, type AiModeOrg } from "./lib/conversationAiMode";
 import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
 import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
@@ -841,6 +842,7 @@ export const getConversations = query({
         aiMode,
         aiAttending: aiMode === null ? null : aiMode !== "off",
         ...holdAuthorName(conversation, holdAuthorId ? holdAuthorMap.get(holdAuthorId) : null),
+        ...autoReturnView(aiCtx.org, conversation),
         ...extrasMap.get(conversation._id)!,
       };
     }).filter(Boolean);
@@ -947,6 +949,15 @@ export const getInboxUnreadCount = query({
   },
 });
 
+/** "Volta para a IA às HH:MM" (`lib/assumeIdle`): opção desligada esconde o instante que ficou gravado. */
+function autoReturnView(
+  org: AiModeOrg,
+  conversation: Doc<"conversations">
+): { aiAutoReturnAt: number | undefined } {
+  const on = assumeIdleOf(org as Doc<"organizations"> | null) !== null;
+  return { aiAutoReturnAt: on ? conversation.aiAutoReturnAt : undefined };
+}
+
 /** Nome de quem respondeu, só se o membro é da mesma org da conversa. */
 function holdAuthorName(
   conversation: Doc<"conversations">,
@@ -1006,6 +1017,7 @@ export const getConversationById = query({
       aiAttending: aiMode === null ? null : aiMode !== "off",
       // Nome de quem respondeu, para o selo da espera (`lib/humanHold`); só existe quando a resposta veio do app.
       ...(await humanHoldAuthor(ctx, conversation)),
+      ...autoReturnView(aiCtx.org, conversation),
       ...extrasMap.get(conversation._id)!,
     };
   },
@@ -1946,6 +1958,8 @@ export const sendMessage = mutation({
       ...(args.isInternal
         ? {}
         : firstResponsePatch(conversation, userMember.type === "ai" ? "ai" : "human", now)),
+      // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+      ...(args.isInternal ? {} : { aiAutoReturnAt: undefined }),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
       ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(userMember) })),
     });
@@ -2794,6 +2808,8 @@ export async function internalSendMessageCore(
     ...(args.isInternal
       ? {}
       : firstResponsePatch(conversation, teamMember.type === "ai" ? "ai" : "human", now)),
+    // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`).
+    ...(args.isInternal ? {} : { aiAutoReturnAt: undefined }),
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
     ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(teamMember, args) })),
   });
@@ -3369,6 +3385,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       updatedAt: now,
       // Humano respondendo pelo app do celular também é primeira resposta.
       ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
+      ...(autoReply.autoReply || args.metadata?.importedFromHistory === true ? {} : { aiAutoReturnAt: undefined }),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
       ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata, author: deviceAuthor })),
@@ -4716,6 +4733,10 @@ export async function setAiPausedCore(
     ...(stampResume ? { aiResumedAt: now } : {}),
     updatedAt: now,
   });
+  // Pessoa pausou: se o cliente está sem resposta, começa a contar a volta à IA (`lib/assumeIdle`).
+  if (params.paused && params.agent !== true && member.type === "human") {
+    await armAssumeIdle(ctx, conversation._id, { takeoverBy: member._id });
+  }
 
   if (conversation.leadId) {
     await ctx.db.insert("activities", {
@@ -4795,6 +4816,9 @@ export async function assumeConversationCore(
       createdAt: now,
     });
   }
+
+  // Cliente já esperando ao assumir: a contagem da volta à IA começa agora (`lib/assumeIdle`).
+  if (member.type === "human") await armAssumeIdle(ctx, args.conversationId, { takeoverBy: member._id });
 }
 
 // Send a typing indicator ("composing") / stopped ("paused") to the contact.

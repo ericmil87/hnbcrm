@@ -319,7 +319,7 @@ Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam c
 
 Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.
 
-### A estreia (v0.104.0, 29/12/2026)
+### A estreia (v0.105.0, 29/12/2026)
 
 As telas saem com `REPORTS_V2` desligada e chegam por conta. O Painel de antes (`DashboardOverview`) e a Central de antes ficam no código até a versão seguinte, porque são o que a env vazia devolve. O Painel novo não tem, de propósito nesta versão, os blocos de valor do funil, agenda, tarefas, atividade recente e atalhos do antigo.
 

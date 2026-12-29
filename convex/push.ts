@@ -53,7 +53,7 @@ const outcomeValidator = v.union(
 /** Re-sync do app grava `lastSeenAt` no máximo 1×/hora (I/O). */
 const SUBSCRIBE_TOUCH_MS = 60 * 60_000;
 /** Tipos cujo texto é conteúdo de conversa: exigem `inbox:view_own` (como no Telegram). */
-const CONVERSATION_CONTENT_TYPES = new Set(["new_message", "ai_draft_pending", "group_mention", "handoff_requested", "conversation_transferred"]);
+const CONVERSATION_CONTENT_TYPES = new Set(["new_message", "ai_draft_pending", "group_mention", "handoff_requested", "conversation_transferred", "conversation_returned_to_ai"]);
 
 // ---------------------------------------------------------------------------
 // Público

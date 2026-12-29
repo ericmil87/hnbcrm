@@ -5,7 +5,7 @@ import { cardCopy } from "@/components/cards/cardCopy";
 import { capitalizeLabel, phraseByGender, resolveLabels, type ResolvedLabels } from "../../../../convex/lib/orgLabels";
 import type { CardConfig, CardMetric } from "../../../../convex/lib/widgetCatalog";
 import type { ReplyTimeBucketKey } from "../../../../convex/lib/metricsCatalog";
-import { formatDayMonth } from "@/lib/format";
+import { formatDayKeyMonth } from "@/lib/format";
 import type { SplitGroup } from "./data";
 
 export function bandLabel(key: string): string {
@@ -35,7 +35,7 @@ export function noOwnerLabel(labels: ResolvedLabels): string {
 export function groupLabel(group: Pick<SplitGroup, "key" | "kind" | "label">, splitBy: string, labels: ResolvedLabels): string {
   switch (group.kind) {
     case "day":
-      return formatDayMonth(group.key);
+      return formatDayKeyMonth(group.key);
     case "band":
       return bandLabel(group.key);
     case "person":

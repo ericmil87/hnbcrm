@@ -53,11 +53,14 @@ export function aiPauseFields(
   aiPausedUntil: number | undefined;
   aiPausedByAgentId: Id<"teamMembers"> | undefined;
   aiPauseInfo: Doc<"conversations">["aiPauseInfo"];
+  aiAutoReturnAt: undefined;
 } {
   return {
     aiPausedUntil: until,
     aiPausedByAgentId: until !== undefined ? byAgentId : undefined,
     aiPauseInfo: until !== undefined ? info : undefined,
+    // Pausa nova ou retirada: a promessa de volta anterior (`lib/assumeIdle.ts`) não vale mais.
+    aiAutoReturnAt: undefined,
   };
 }
 

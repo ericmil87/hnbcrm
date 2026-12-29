@@ -169,6 +169,8 @@ export type NotificationType =
   | "group_digest"
   | "ai_followup_needs_human"
   | "conversation_transferred"
+  // A conversa assumida voltou para a IA: o cliente ficou sem resposta (`lib/assumeIdle`).
+  | "conversation_returned_to_ai"
   | "channel_session_lost"
   | "ai_spend_warning"
   | "ai_spend_reached"
