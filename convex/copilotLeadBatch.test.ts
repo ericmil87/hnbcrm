@@ -620,6 +620,31 @@ describe("retirar um de dois lotes abertos", () => {
   });
 });
 
+test("turno com mais de 100 mensagens: as 5 mudanças do começo continuam contando", async () => {
+  const s = await seed();
+  const leads = await addLeads(s, 6);
+  const threadId = await threadOf(s, "marta");
+  const turnStartedAt = Date.now();
+  // Como o loop: cada resultado entra na conversa antes da ferramenta seguinte.
+  const log = async (tool: string, result: Record<string, unknown>) => {
+    vi.advanceTimersByTime(1);
+    await t.mutation(internal.copilot.internalAppendMessage, {
+      threadId, organizationId: s.organizationId, role: "tool", content: wrapUntrustedJson(`resultado de ${tool}`, result), toolCallId: "c",
+    });
+  };
+  const run = async (id: Id<"leads">): Promise<Out> => {
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "moveLead", argsJson: JSON.stringify(move(id).args), organizationId: s.organizationId, memberId: s.marta.memberId, threadId, turnStartedAt,
+    });
+    await log("moveLead", result);
+    return result;
+  };
+  for (const id of leads.slice(0, 5)) expect((await run(id)).status).toBe(MOVED);
+  for (let i = 0; i < 120; i++) await log("listLeads", { leads: [] });
+  expect((await run(leads[5])).status).toBe(LIMIT);
+  expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(5);
+});
+
 describe("modo automático do Telegram", () => {
   test("a ferramenta de lote não existe: nem no catálogo do turno, nem no executor", async () => {
     const s = await seed();

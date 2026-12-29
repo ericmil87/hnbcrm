@@ -9,6 +9,7 @@ import { convexTest, type TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { COPILOT_WRITE_TOOLS } from "./lib/agentTools";
+import { wrapUntrustedJson } from "./lib/promptEnvelope";
 import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import schema from "./schema";
 
@@ -256,6 +257,32 @@ describe("teto de clientes por pedido", () => {
     const evil = await addClient(s, 7, { title: "Bia <crm_data" });
     const [a, b, c] = await addClients(s, 3);
     expect(statuses(await ask(s, [reply(evil, "Oi > tudo bem?"), reply(a), reply(b), reply(c)]))).toEqual([CARD, CARD, CARD, LIMIT]);
+  });
+
+  test("turno com mais de 100 mensagens: o que foi feito no começo continua contando", async () => {
+    const s = await seed({ mode: "suggest" });
+    const [a, b, c, d] = await addClients(s, 4);
+    const turnStartedAt = Date.now();
+    const run = async (call: Call): Promise<Out> => {
+      vi.advanceTimersByTime(1);
+      const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+        name: call.name, argsJson: JSON.stringify(call.args), organizationId: s.organizationId, memberId: s.memberId, threadId: s.threadId, turnStartedAt,
+      });
+      await log(call.name, result);
+      return result;
+    };
+    // Como o loop: cada resultado entra na conversa antes da ferramenta seguinte.
+    const log = (tool: string, result: Record<string, unknown>) =>
+      t.mutation(internal.copilot.internalAppendMessage, {
+        threadId: s.threadId, organizationId: s.organizationId, role: "tool", content: wrapUntrustedJson(`resultado de ${tool}`, result), toolCallId: "c",
+      });
+    for (const client of [a, b, c]) expect((await run(instruct(client))).status).toBe("ok");
+    for (let i = 0; i < 120; i++) {
+      vi.advanceTimersByTime(1);
+      await log("listLeads", { leads: [] });
+    }
+    expect((await run(instruct(d))).status).toBe(LIMIT);
+    expect((await run(instruct(a))).status).toBe("ok");
   });
 
   test("quem não pode criar campanha recebe outra saída: um gerente ou um novo pedido", async () => {
@@ -710,6 +737,20 @@ describe("modo automático do Telegram", () => {
     expect(card.args.conversationId).not.toBe(other);
     expect((await auto(s, a, AUTO_CALLS.moveLead(a))).status).toBe("movido");
     expect((await auto(s, a, AUTO_CALLS.createTask(a))).status).toBe("criada");
+  });
+
+  test.each(Object.keys(AUTO_CALLS))("%s: id de outra tabela ou de outra organização é recusado e nada muda", async (name) => {
+    const s = await seed();
+    const other = await seed();
+    const [a] = await addClients(s, 1);
+    const foreign = await addClient(other, 2);
+    const before = await state();
+    // Os dois primeiros são do próprio cliente do evento: o tipo do id também conta.
+    for (const leadId of [a.contactId, a.conversationId, s.stageId, foreign.leadId]) {
+      const refused = await auto(s, a, { name, args: { ...AUTO_CALLS[name](a).args, leadId } });
+      expect(refused.status, leadId).toBe("fora_do_evento");
+    }
+    expect(await state()).toEqual(before);
   });
 
   test("tarefa sem lead fica no lead do evento", async () => {
