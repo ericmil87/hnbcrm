@@ -14,6 +14,7 @@
  *    campos de fechamento = reabrir);
  *  - `stageEnteredAt` (instante em que o lead entrou na etapa atual);
  *  - audit + activity com o `actorType` real (humano, IA, API, automação);
+ *  - ao fechar, o cancelamento dos retornos do Atendente IA ainda agendados;
  *  - webhooks: `lead.stage_changed` (agora com `closedType`) e, UMA vez por
  *    fechamento, `lead.won` / `lead.lost`.
  *
@@ -26,6 +27,7 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
+import { cancelFollowUpsOfClosedLead } from "./followUpOps";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove } from "./metricsHooks";
 
@@ -245,6 +247,10 @@ export async function moveLeadToStageCore(
     ...(args.extraPatch ?? {}),
   });
   await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now });
+
+  if (plan.closureEvent) {
+    await cancelFollowUpsOfClosedLead(ctx, lead._id, { closedByAi: actor.type === "ai" });
+  }
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {

@@ -3895,6 +3895,17 @@ export const internalCommitAiReply = internalMutation({
     ) {
       return { committed: false as const, reason: "cliente_falou" };
     }
+    // Lead fechado ou arquivado ENQUANTO a IA gerava o retorno: quem fechou já
+    // cancelou o follow-up pela porta única; a mensagem não sai.
+    if (queueItem?.origin === "follow_up" && queueItem.followUpId) {
+      const current = await ctx.db.get(queueItem.followUpId);
+      if (
+        current?.status === "canceled" &&
+        (current.reasonCode === "lead_fechado" || current.reasonCode === "lead_arquivado")
+      ) {
+        return { committed: false as const, reason: current.reasonCode };
+      }
+    }
 
     const text =
       args.needsDisclosure && !args.text.includes(args.disclosure)

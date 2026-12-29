@@ -4,6 +4,18 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Lead fechado não recebe mais o retorno que a IA tinha agendado
+
+- **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para Ganho ou Perdido, os retornos que a IA ainda ia fazer são cancelados, junto com as tarefas deles. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois. Lead arquivado já funcionava assim; agora a mensagem também não sai se o lead for fechado ou arquivado enquanto a IA está escrevendo.
+- **Retorno combinado depois de o lead fechar** (o cliente ganho voltou a falar e a IA prometeu retomar) também não é enviado pela IA: a tarefa volta para a equipe, com aviso no sino.
+- **O que não muda:** lead aberto segue recebendo o retorno, a IA continua respondendo o cliente que escreve, e o rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno cancelado.
+
+### Mover vários leads de uma vez respeita quem pode mexer em quê
+
+- **"Só os próprios leads" vale também no lote.** Quem só pode alterar os próprios leads não move mais, pela seleção na lista do funil, o lead de um colega. Os papéis padrão seguem como antes.
+- **Lead arquivado não é movido no lote.** Restaure antes de mover.
+- O aviso na tela passa a dizer quantos leads foram movidos e quantos não foram.
+
 ### API, webhooks e MCP fazem parte do Essencial
 
 A API, os webhooks e o servidor MCP estão incluídos em todos os planos, a começar pelo Essencial. A página de preços (cartões, calculadora e tabela "Compare os planos") e o resumo de planos da página inicial foram corrigidos: antes mostravam esses recursos só a partir do Profissional. Nada muda para quem já usava: chaves de API, webhooks e conexões MCP seguem funcionando como antes.

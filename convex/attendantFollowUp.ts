@@ -54,12 +54,14 @@ import {
 import { resolveAgentTimezone } from "./lib/promptDateTime";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import { sanitizeFollowUpNote } from "./lib/followUpNote";
+import { isLeadInPlay } from "./lib/personHold";
 import {
   FOLLOW_UP_TEAM_REQUEST_REASON,
   MAX_DEFERRALS,
   QUEUE_BUSY_DELAY_MS,
   armFollowUp,
   cancelArmedFollowUp,
+  cancelFollowUpForClosedLead,
   computeChainIndex,
   dailyFollowUpCapReached,
   describeFollowUpReason,
@@ -208,6 +210,18 @@ async function fireCore(
       reason: "lead_arquivado",
     });
     return { ok: false, reason: "lead_arquivado" };
+  }
+  // Lead FECHADO (ganho ou perdido): não se manda retorno de venda a quem já
+  // fechou. Agendado antes do fechamento = cancelado. Agendado DEPOIS (o cliente
+  // voltou a falar e a IA prometeu retorno) também não sai, mas volta para a
+  // equipe: há uma promessa em aberto.
+  if (lead && !isLeadInPlay(lead)) {
+    if (followUp.createdAt > lead.closedAt!) {
+      await resolveFollowUpOutcome(ctx, followUp._id, { kind: "needs_human", reason: "lead_fechado" });
+    } else {
+      await cancelFollowUpForClosedLead(ctx, followUp);
+    }
+    return { ok: false, reason: "lead_fechado" };
   }
   // Evento alvo já passou (v0.64): com `followUps.eventDateField` configurado e
   // o lead com data legível, cobrar o cliente de um evento que já aconteceu é

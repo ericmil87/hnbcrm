@@ -42,18 +42,18 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     setSelectedLeadIds(allSelected ? new Set() : new Set(allIds));
   };
 
-  const runBulk = async (
+  const runBulk = async <R,>(
     action: BulkAction,
-    fn: (ids: Id<"leads">[]) => Promise<unknown>,
-    successMsg: (n: number) => string
+    fn: (ids: Id<"leads">[]) => Promise<R>,
+    successMsg: (n: number, result: R) => string
   ) => {
     const ids = Array.from(selectedLeadIds) as Id<"leads">[];
     if (ids.length === 0) return;
     try {
-      await fn(ids);
+      const result = await fn(ids);
       const size_bucket = sizeBucket(ids.length);
       if (size_bucket) track("leads_bulk_action", { action, size_bucket });
-      toast.success(successMsg(ids.length));
+      toast.success(successMsg(ids.length, result));
       clearSelection();
     } catch {
       toast.error(t`Não foi possível concluir a ação em lote.`);
@@ -70,7 +70,10 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
         runBulk(
           "move",
           (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId: stageId as Id<"stages"> }),
-          (n) => (n === 1 ? t`${n} lead movido` : t`${n} leads movidos`)
+          (_, { moved: n, skipped }) => {
+            const movedText = n === 1 ? t`${n} lead movido` : t`${n} leads movidos`;
+            return skipped > 0 ? t`${movedText}. Não movidos: ${skipped}` : movedText;
+          }
         ),
       t`Mover leads`,
       t`Mover ${selectedCount} leads para outra etapa?`

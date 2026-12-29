@@ -1413,6 +1413,10 @@ msgstr "{moduleLabel} activado"
 msgid "{monthLabel} · {daysLeft} dias para fechar"
 msgstr "{monthLabel} · {daysLeft} días para el cierre"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{movedText}. Não movidos: {skipped}"
+msgstr "{movedText}. No movidos: {skipped}"
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "{msg}. Confirmar mesmo assim?"
 msgstr "{msg}. ¿Confirmar de todos modos?"
@@ -30475,6 +30479,10 @@ msgstr "el lead fue eliminado"
 #: src/components/catalog/orders/FinishOrderDialog.tsx
 msgid "O lead já estava como ganho."
 msgstr "El lead ya estaba como ganado."
+
+#: src/lib/followUp.ts
+msgid "o lead já foi fechado (ganho ou perdido)"
+msgstr "el lead ya está cerrado (ganado o perdido)"
 
 #: src/components/funnel/FunnelPage.tsx
 msgid "O lead já mudou de etapa"

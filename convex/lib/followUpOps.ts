@@ -686,6 +686,7 @@ const FOLLOW_UP_REASONS: Record<string, string> = {
   // ── Cadeia de guardas do disparo ──
   modo_desligado: "a execução automática de follow-ups está desligada",
   lead_arquivado: "o lead foi arquivado",
+  lead_fechado: "o lead já foi fechado (ganho ou perdido)",
   evento_passado: "o evento alvo já aconteceu — follow-up cancelado",
   conversa_arquivada: "a conversa foi arquivada",
   tarefa_excluida: "a tarefa foi excluída",
@@ -915,6 +916,50 @@ export async function cancelFollowUpsOfLead(
     }
   }
   return canceled;
+}
+
+/**
+ * Encerra UM retorno porque o lead fechou (ganho ou perdido). A tarefa existia
+ * só para a IA executar; sem o retorno ela ficaria vencida no nome da IA, então
+ * é cancelada junto (como em `evento_passado`). Reabrir o lead não re-arma.
+ */
+export async function cancelFollowUpForClosedLead(
+  ctx: MutationCtx,
+  followUp: FollowUpDoc
+): Promise<void> {
+  await resolveFollowUpOutcome(ctx, followUp._id, { kind: "canceled", reason: "lead_fechado" });
+  const task = await ctx.db.get(followUp.taskId);
+  if (task && (task.status === "pending" || task.status === "in_progress")) {
+    await ctx.db.patch(task._id, { status: "cancelled", updatedAt: Date.now() });
+    await resolveTaskNotifications(ctx, task, "task_cancelled");
+  }
+}
+
+/**
+ * Limpeza ao FECHAR o lead (chamada por `moveLeadToStageCore`). Quem garante que
+ * nada sai é o `fire` (e o commit do atendente). Ficam de fora:
+ *  - rascunho no inbox (`drafted`): só sai se uma pessoa aprovar;
+ *  - mensagem já comprometida (`resultMessageId`): o desfecho é o da entrega;
+ *  - com `closedByAi`, o que está em execução (`queued`): pode ser o próprio
+ *    turno que fechou o lead, e a despedida dele ainda tem de sair.
+ */
+export async function cancelFollowUpsOfClosedLead(
+  ctx: MutationCtx,
+  leadId: Id<"leads">,
+  opts: { closedByAi: boolean }
+): Promise<void> {
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", leadId))
+    .take(10);
+  for (const conversation of conversations) {
+    for (const followUp of await pendingFollowUpsForConversation(ctx, conversation._id)) {
+      const cancelable =
+        followUp.status === "scheduled" ||
+        (followUp.status === "queued" && !opts.closedByAi && followUp.resultMessageId === undefined);
+      if (cancelable) await cancelFollowUpForClosedLead(ctx, followUp);
+    }
+  }
 }
 
 /**
