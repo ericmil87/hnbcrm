@@ -222,8 +222,8 @@ export const getThreadMessages = query({
     if (thread.memberId !== member._id) return null;
 
     const messages = await recentThreadMessages(ctx, args.threadId);
-    // A UI não renderiza mensagens role:"tool" cruas — só user/assistant.
-    return messages.map((m) => ({
+    // O resultado das ferramentas é a parte mais pesada da conversa e a tela não o mostra: não sai do servidor.
+    return messages.filter((m) => m.role !== "tool").map((m) => ({
       _id: m._id,
       role: m.role,
       content: m.content,
