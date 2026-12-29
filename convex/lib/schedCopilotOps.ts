@@ -1192,7 +1192,7 @@ async function previewUndo(ctx: MutationCtx, args: Record<string, unknown>, env:
   const notified = await customerAlreadyNotifiedFor(ctx, a);
   const preview = cardText(`Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}`, [
     `De ${statusPt(a.status)} volta para ${statusPt(target)}.`,
-    notified && `O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`,
+    !!notified && `O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`,
   ]);
   return await savePending(ctx, env.sc, env.now, "undoAppointmentChange", { kind: "undo", ...snapshotArgs(a), target }, preview);
 }
