@@ -3406,7 +3406,7 @@ describe("fire durante a espera por resposta humana", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-describe("lead fechado (ganho/perdido) não recebe retorno", () => {
+describe("lead perdido não recebe retorno; ganho segue igual", () => {
   const SEND = { followUps: { mode: "send" as const }, mode: "autopilot" as const };
 
   async function armed(t: TestConvex<typeof schema>) {
@@ -3441,40 +3441,176 @@ describe("lead fechado (ganho/perdido) não recebe retorno", () => {
       )
     );
 
-  test.each(["won", "lost"] as const)(
-    "disparo relê o lead: fechado (%s) por qualquer caminho = nada na fila, desfecho lead_fechado",
-    async (closedType) => {
-      const t = setup();
-      const { seed, followUp } = await armed(t);
-      vi.setSystemTime(Date.now() + HOUR_MS);
-      // Escrita direta: prova a guarda do disparo sem a limpeza da porta de etapa.
-      await t.run(async (ctx) => ctx.db.patch(seed.leadId, { closedAt: Date.now(), closedType }));
+  /** Fecha por escrita direta: prova o disparo sem a limpeza da porta de etapa. */
+  const closeDirectly = (
+    t: TestConvex<typeof schema>, leadId: Id<"leads">, stageId: Id<"stages">, closedType: "won" | "lost"
+  ) => t.run(async (ctx) => ctx.db.patch(leadId, { stageId, closedAt: Date.now(), closedType }));
 
-      await advanceToFireTime(t, followUp);
-      const result = await fire(t, followUp);
+  const move = (t: TestConvex<typeof schema>, seed: Seed, stageId: Id<"stages">) =>
+    asUser(t, seed.adminUserId).mutation(api.leads.moveLeadToStage, { leadId: seed.leadId, stageId });
 
-      expect(result).toEqual({ ok: false, reason: "lead_fechado" });
-      expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode: "lead_fechado" });
-      expect(await queueItems(t)).toHaveLength(0);
-      // A tarefa existia só para a IA executar: não sobra vencida no nome dela.
-      expect((await tasksOf(t))[0].status).toBe("cancelled");
-    }
-  );
-
-  test.each(["won", "lost"] as const)("mover para %s pela tela já cancela o retorno agendado", async (type) => {
-    const t = setup();
-    const { seed, wonStageId, lostStageId, followUp } = await armed(t);
-    await asUser(t, seed.adminUserId).mutation(api.leads.moveLeadToStage, {
+  const aiMovesToLost = (t: TestConvex<typeof schema>, seed: Seed) =>
+    t.mutation(internal.attendant.internalExecuteAttendantTool, {
+      name: "moveThisLead",
+      argsJson: JSON.stringify({ stageName: "Perdido", reason: "sem resposta" }),
+      organizationId: seed.organizationId,
+      agentMemberId: seed.agentId,
+      conversationId: seed.conversationId,
       leadId: seed.leadId,
-      stageId: type === "won" ? wonStageId : lostStageId,
     });
 
-    expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode: "lead_fechado" });
-    expect(await scheduledNamed(t, "attendantFollowUp")).toHaveLength(0);
+  /** O retorno não saiu, e a equipe foi avisada com a tarefa em aberto. */
+  async function expectBackToTeam(t: TestConvex<typeof schema>) {
+    expect(await onlyFollowUp(t)).toMatchObject({ status: "needs_human", reasonCode: "lead_perdido" });
+    expect(await queueItems(t)).toHaveLength(0);
+    expect((await tasksOf(t))[0].status).toBe("pending");
+    expect((await notificationsOf(t)).some((n) => n.type === "ai_followup_needs_human")).toBe(true);
+  }
 
+  test("disparo relê o lead: perdido por qualquer caminho = nada na fila, desfecho lead_perdido", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    vi.setSystemTime(Date.now() + HOUR_MS);
+    await closeDirectly(t, seed.leadId, lostStageId, "lost");
+
+    await advanceToFireTime(t, followUp);
+    expect(await fire(t, followUp)).toEqual({ ok: false, reason: "lead_perdido" });
+
+    expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode: "lead_perdido" });
+    expect(await queueItems(t)).toHaveLength(0);
+    const task = (await tasksOf(t))[0];
+    expect(task.status).toBe("cancelled");
+    const comments = await t.run(async (ctx) => ctx.db.query("taskComments").collect());
+    expect(comments.some((c) => c.taskId === task._id && c.content.includes("perdido"))).toBe(true);
+  });
+
+  test("mover para Perdido pela tela já cancela o retorno agendado", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    await move(t, seed, lostStageId);
+
+    expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode: "lead_perdido" });
+    expect(await scheduledNamed(t, "attendantFollowUp")).toHaveLength(0);
     vi.setSystemTime(followUp.dueAt + HOUR_MS);
     expect((await fire(t, followUp)).ok).toBe(false);
     expect(await queueItems(t)).toHaveLength(0);
+  });
+
+  test("lead GANHO: nada é cancelado e o retorno é enviado (pós-venda)", async () => {
+    const t = setup();
+    const { seed, wonStageId, followUp } = await armed(t);
+    await move(t, seed, wonStageId);
+    expect((await onlyFollowUp(t)).status).toBe("scheduled");
+    expect((await tasksOf(t))[0].status).toBe("pending");
+
+    await advanceToFireTime(t, followUp);
+    expect(await fire(t, followUp)).toEqual({ ok: true, reason: null });
+    await runQueuedTurn(t, [{ kind: "tool", name: "replyToCustomer", args: { text: "Oi Marina! Conseguiu o pix?" } }]);
+    expect(await sentByAi(t)).toHaveLength(1);
+  });
+
+  test("etapa desmarcada como perda, com closedAt antigo no lead: o retorno dispara", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    await closeDirectly(t, seed.leadId, lostStageId, "lost");
+    await asUser(t, seed.adminUserId).mutation(api.boards.updateStage, { stageId: lostStageId, isClosedLost: false });
+    expect((await t.run(async (ctx) => ctx.db.get(seed.leadId)))!.closedAt).toBeDefined();
+
+    await advanceToFireTime(t, followUp);
+    expect(await fire(t, followUp)).toEqual({ ok: true, reason: null });
+  });
+
+  test("a IA agenda e, no mesmo turno, fecha como perdido: a promessa volta para a equipe", async () => {
+    const t = setup();
+    const { seed, followUp } = await armed(t);
+    vi.setSystemTime(Date.now() + 5_000);
+    expect((await aiMovesToLost(t, seed)).status).toBe("movido");
+    expect((await onlyFollowUp(t)).status).toBe("scheduled");
+
+    await advanceToFireTime(t, followUp);
+    expect((await fire(t, followUp)).reason).toBe("lead_perdido");
+    await expectBackToTeam(t);
+  });
+
+  test("retorno antigo num lead que a IA fechou depois: cancelado no disparo", async () => {
+    const t = setup();
+    const { seed, followUp } = await armed(t);
+    vi.setSystemTime(Date.now() + 2 * HOUR_MS);
+    await aiMovesToLost(t, seed);
+    await advanceToFireTime(t, followUp);
+    await fire(t, followUp);
+    expect((await onlyFollowUp(t)).status).toBe("canceled");
+  });
+
+  test("a IA fecha como perdido e, no mesmo turno, agenda: a tarefa já nasce da equipe", async () => {
+    const t = setup();
+    const { seed, lostStageId } = await armed(t);
+    await t.run(async (ctx) => {
+      for (const f of await ctx.db.query("aiFollowUps").collect()) await ctx.db.delete(f._id);
+      for (const task of await ctx.db.query("tasks").collect()) await ctx.db.delete(task._id);
+    });
+    await aiMovesToLost(t, seed);
+    expect((await t.run(async (ctx) => ctx.db.get(seed.leadId)))!.stageId).toBe(lostStageId);
+
+    const result = await armDefault(t, seed);
+    expect(result).toMatchObject({ status: "tarefa_criada", executor: "team" });
+    expect(String(result.aviso)).toContain("perdido");
+    expect(await followUpsOf(t)).toHaveLength(0);
+    const task = (await tasksOf(t))[0];
+    expect(task.status).toBe("pending");
+    expect(task.assignedTo).not.toBe(seed.agentId);
+  });
+
+  test("mesmo instante (relógio congelado): agendado junto com o fechamento volta para a equipe", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    await closeDirectly(t, seed.leadId, lostStageId, "lost");
+    expect((await t.run(async (ctx) => ctx.db.get(seed.leadId)))!.closedAt).toBe(followUp.createdAt);
+
+    await advanceToFireTime(t, followUp);
+    expect((await fire(t, followUp)).reason).toBe("lead_perdido");
+    await expectBackToTeam(t);
+  });
+
+  test("remarcado depois do fechamento é promessa nova: volta para a equipe", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    vi.setSystemTime(Date.now() + 2 * HOUR_MS);
+    await closeDirectly(t, seed.leadId, lostStageId, "lost");
+    vi.setSystemTime(Date.now() + 2 * HOUR_MS);
+    const remarcado = await t.mutation(internal.attendant.internalExecuteAttendantTool, {
+      name: "resolveFollowUp",
+      argsJson: JSON.stringify({ index: 1, outcome: "reschedule", dueAtLocal: "2026-09-23T09:00" }),
+      organizationId: seed.organizationId,
+      agentMemberId: seed.agentId,
+      conversationId: seed.conversationId,
+      leadId: seed.leadId,
+    });
+    expect(remarcado.status).toBe("remarcado");
+
+    await advanceToFireTime(t, followUp);
+    expect((await fire(t, followUp)).reason).toBe("lead_perdido");
+    await expectBackToTeam(t);
+  });
+
+  test("tarefa criada por pessoa e entregue à IA volta para quem criou, com aviso", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    await t.run(async (ctx) => ctx.db.patch(followUp.taskId, { createdBy: seed.adminId }));
+    vi.setSystemTime(Date.now() + 2 * HOUR_MS);
+    await move(t, seed, lostStageId);
+
+    await expectBackToTeam(t);
+    expect((await tasksOf(t))[0].assignedTo).toBe(seed.adminId);
+  });
+
+  test("adoptTask recusa em lead perdido", async () => {
+    const t = setup();
+    const { seed, lostStageId, followUp } = await armed(t);
+    await t.run(async (ctx) => ctx.db.delete(followUp._id));
+    await closeDirectly(t, seed.leadId, lostStageId, "lost");
+    const result = await asUser(t, seed.adminUserId).mutation(api.attendantFollowUp.adoptTask, { taskId: followUp.taskId });
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("perdido") });
   });
 
   test("mover entre etapas abertas não mexe no retorno, e ele dispara", async () => {
@@ -3492,23 +3628,6 @@ describe("lead fechado (ganho/perdido) não recebe retorno", () => {
     expect(await fire(t, followUp)).toEqual({ ok: true, reason: null });
     await runQueuedTurn(t, [{ kind: "tool", name: "replyToCustomer", args: { text: "Oi Marina! Conseguiu?" } }]);
     expect(await sentByAi(t)).toHaveLength(1);
-  });
-
-  test("retorno agendado DEPOIS de o lead fechar: não envia, mas volta para a equipe", async () => {
-    const t = setup();
-    const seed = await seedFollowUpOrg(t, SEND);
-    await t.run(async (ctx) => ctx.db.patch(seed.leadId, { closedAt: Date.now(), closedType: "won" }));
-    vi.setSystemTime(Date.now() + HOUR_MS);
-    await armDefault(t, seed);
-    const followUp = await onlyFollowUp(t);
-
-    await advanceToFireTime(t, followUp);
-    expect((await fire(t, followUp)).reason).toBe("lead_fechado");
-
-    expect(await onlyFollowUp(t)).toMatchObject({ status: "needs_human", reasonCode: "lead_fechado" });
-    expect((await tasksOf(t))[0].status).toBe("pending");
-    expect(await queueItems(t)).toHaveLength(0);
-    expect((await notificationsOf(t)).some((n) => n.type === "ai_followup_needs_human")).toBe(true);
   });
 
   /** Dispara, e roda `during` no meio da geração (depois do claim, antes do commit). */
@@ -3551,7 +3670,7 @@ describe("lead fechado (ganho/perdido) não recebe retorno", () => {
       );
 
       expect(await sentByAi(t)).toHaveLength(0);
-      const reasonCode = how === "perdido" ? "lead_fechado" : "lead_arquivado";
+      const reasonCode = how === "perdido" ? "lead_perdido" : "lead_arquivado";
       expect(await onlyFollowUp(t)).toMatchObject({ status: "canceled", reasonCode });
       const item = await t.run(async (ctx) => ctx.db.get(itemId));
       expect(item).toMatchObject({ status: "skipped", error: reasonCode });
@@ -3583,11 +3702,11 @@ describe("lead fechado (ganho/perdido) não recebe retorno", () => {
 
   test("fechar o lead com a mensagem já comprometida não troca o desfecho da entrega", async () => {
     const t = setup();
-    const { seed, wonStageId, followUp } = await armed(t);
+    const { seed, lostStageId, followUp } = await armed(t);
     await advanceToFireTime(t, followUp);
     await fire(t, followUp);
     await runQueuedTurn(t, [{ kind: "tool", name: "replyToCustomer", args: { text: "Oi Marina!" } }]);
-    await asUser(t, seed.adminUserId).mutation(api.leads.moveLeadToStage, { leadId: seed.leadId, stageId: wonStageId });
+    await move(t, seed, lostStageId);
     expect((await onlyFollowUp(t)).status).toBe("queued");
   });
 });
