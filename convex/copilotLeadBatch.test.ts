@@ -619,6 +619,13 @@ describe("modo automático do Telegram", () => {
   test("o teto de 5 vale, e a orientação não cita o cartão de lote", async () => {
     const s = await seed();
     const leads = await addLeads(s, 6);
+    // No modo automático só o cliente do evento é alcançado: os 6 leads são da mesma pessoa, a da conversa em foco.
+    const focusConversationId = await t.run(async (ctx) => {
+      const base = { organizationId: s.organizationId, createdAt: Date.now(), updatedAt: Date.now() };
+      const contactId = await ctx.db.insert("contacts", { ...base, firstName: "Marina", tags: [] });
+      for (const id of leads) await ctx.db.patch(id, { contactId });
+      return await ctx.db.insert("conversations", { ...base, leadId: leads[0], channel: "whatsapp", status: "active", messageCount: 0 });
+    });
     const threadId = await threadOf(s, "marta");
     const turnStartedAt = Date.now();
     const agentRunId = await t.mutation(internal.agentRuns.internalStartRun, {
@@ -628,7 +635,7 @@ describe("modo automático do Telegram", () => {
     for (const id of leads) {
       const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
         name: "moveLead", argsJson: JSON.stringify(move(id).args), organizationId: s.organizationId, memberId: s.marta.memberId,
-        threadId, turnStartedAt, agentRunId, via: "telegram_auto", assistantMode: "auto",
+        threadId, turnStartedAt, agentRunId, via: "telegram_auto", assistantMode: "auto", focusConversationId,
       });
       // O laço do turno grava cada resultado antes da ferramenta seguinte.
       await t.mutation(internal.copilot.internalAppendMessage, {
