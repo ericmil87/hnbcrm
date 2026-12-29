@@ -9,7 +9,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para uma etapa de perda, a IA não manda mais o retorno que estava agendado. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois.
 - **Vale também para o que já está agendado:** depois desta versão, retornos marcados em leads que hoje estão perdidos deixam de sair.
 - **Lead ganho não muda:** o retorno continua saindo (cobrar o comprovante, confirmar o horário).
-- **O que acontece com a tarefa:** a que a própria IA criou é cancelada, com um comentário dizendo o motivo. Se uma pessoa criou a tarefa e a entregou à IA, ou se o retorno foi combinado perto da perda ou depois dela, a tarefa volta para a equipe com aviso no sino.
+- **O que acontece com a tarefa:** a que a própria IA criou é cancelada, com um comentário dizendo o motivo. Se uma pessoa criou a tarefa e a entregou à IA, ela volta para a equipe com aviso no sino. O mesmo acontece quando é a própria IA que fecha o lead como perdido logo depois de combinar o retorno, ou combina o retorno com o lead já perdido. Quando é uma pessoa que marca o lead como perdido, o retorno que a IA tinha combinado é cancelado sem aviso, só com o comentário na tarefa.
 - **Lead já perdido:** quando a IA combina um retorno, a tarefa nasce para a equipe, e o botão "IA executa" é recusado com o motivo.
 - **Lead perdido ou arquivado enquanto a IA está escrevendo o retorno:** a mensagem não sai. O rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno encerrado.
 
