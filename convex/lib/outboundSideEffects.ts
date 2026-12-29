@@ -56,6 +56,8 @@ export async function applyOutboundMessageSideEffects(
     lastMessageAt: now,
     messageCount: conversation.messageCount + 1,
     updatedAt: now,
+    // Respondido: some o "volta para a IA às HH:MM" (`lib/assumeIdle`; o despertar relê e se encerra sozinho).
+    ...(args.contact === "human" || args.contact === "ai" ? { aiAutoReturnAt: undefined } : {}),
     ...firstResponsePatch(conversation, actorType, now),
     // Prévia da lista (fase 4c) — a mensagem já foi inserida pelo chamador.
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),

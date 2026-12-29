@@ -32,7 +32,7 @@ import { isOtherAppEcho } from "./attendantClassify";
 import { sha256Hex } from "./auditText";
 import { effectiveRelation, isOffBusiness } from "./contactRelation";
 import { aiPauseFields, humanReplyHeldUntil, isHumanReplyHeld, isPauseOwnedByReply } from "./conversationAiMode";
-import { isDeviceAutoReply } from "./deviceAutoReply";
+import { AUTO_REPLY_CLOCK_SKEW_MS, isDeviceAutoReply } from "./deviceAutoReply";
 import { getRuntime, upsertRuntime, type ConversationRuntime } from "./conversationRuntime";
 import { getLeadRef } from "./leadRef";
 
@@ -311,6 +311,43 @@ export async function noteHumanReply(
     });
   }
   return { held: true, until };
+}
+
+// ── O que conta como resposta ──
+
+/**
+ * Esta saída responde o cliente? Mais larga que `isRealHumanReply` de propósito: template, agendada, Telegram,
+ * Copiloto, agente e a própria IA também responderam, e repetir a resposta é pior que deixar a pendência. Fica de fora
+ * o que sai sozinho: saudação/ausência (marcada ou já aprendida), campanha, boas-vindas, aviso da agenda, comando de
+ * teste e envio que nunca saiu.
+ */
+export async function answersCustomer(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  message: Doc<"messages">,
+  now: number
+): Promise<boolean> {
+  const meta = (message.metadata ?? {}) as Record<string, unknown>;
+  if (isDeviceAutoReply({ metadata: meta }) || neverLeft(message)) return false;
+  if (meta.campaign !== undefined || meta.inboundWelcome !== undefined || meta.testCommand === true) return false;
+  const notice = meta.schedNotice as { event?: string } | undefined;
+  if (notice && notice.event !== "presence_confirmed") return false;
+  if (meta.via === "device" && conversation.channelConfigId) {
+    if (await isKnownAutoText(ctx, conversation.channelConfigId, message, now)) return false;
+  }
+  return true;
+}
+
+/**
+ * A saída veio depois da pergunta? `createdAt` sozinho não basta: o inbound leva a hora em que o servidor o gravou e a
+ * mensagem do celular, o carimbo do WhatsApp. Vale também a GRAVADA depois do inbound (menos histórico importado) e,
+ * na ordem inversa, a do celular até `AUTO_REPLY_CLOCK_SKEW_MS` antes dele.
+ */
+export function cameAfter(reply: Doc<"messages">, inbound: Doc<"messages">): boolean {
+  if (reply.createdAt >= inbound.createdAt) return true;
+  if (reply.metadata?.importedFromHistory === true) return false;
+  if (reply._creationTime > inbound._creationTime) return true;
+  return reply.metadata?.via === "device" && inbound.createdAt - reply.createdAt <= AUTO_REPLY_CLOCK_SKEW_MS;
 }
 
 // ── Retomada no vencimento (o job é `humanHold.internalWake`) ──

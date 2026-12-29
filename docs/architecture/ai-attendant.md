@@ -213,7 +213,7 @@ Quem atende pelo celular não pausa nada: a resposta da pessoa entrava como `out
 - **Desligar a opção** não apaga esperas já gravadas: as com prazo vencem (com retomada, ver abaixo), as "até devolver" ficam até alguém devolver.
 - **Agente de fora:** pausa com prazo faria `conversationAiMode(now)` virar `off` e a guarda `native_ai_active` deixaria de barrar. `assertNoHumanReplyHold` (`lib/restSendGuard.ts`) recusa com 409 `human_owns_conversation` + `humanReplied`. Em `send`, `send-template` e `/start` vale por lead (conversas 1:1 não arquivadas); em `ai-pause` (os dois sentidos), arquivar, desarquivar e aceite de repasse vale a própria conversa. O aceite por agente só passa direto quando uma PESSOA pediu o repasse depois da última resposta (`aiPauseInfo.at <= handoff.createdAt`): um repasse das 10:00 não apaga a resposta das 10:01. Recusar um repasse não desfaz a espera. Chave de pessoa retoma pela REST. `ai-state` só considera o relógio quando há a marca; com pausa de agente por baixo, `aiPausedUntil` segue indefinido e o `heldUntil` do 409 é o prazo.
 - **Contato fora do CRM** (`ignoredChatsOps.quietConversation`): só `aiPauseInfo` sai; `aiPausedByAgentId` é preservado, como antes desta mudança.
-- **Limites desta fase:** (a) sem "volta depois de assumir"; (b) sem tela; (c) os envios humanos de "Não pausa" acima; (d) follow-up da IA que já estava na fila quando a equipe respondeu (claim ou commit) vira `needs_human`, como antes; (e) eco que chega mais de 2 min depois de a linha do CRM ter sido criada ainda pausa a IA; (f) a pessoa que digita, no celular, exatamente o texto de um envio pendente é tratada como eco; (g) o início da espera gera `auditLogs`, não `activities`.
+- **Limites desta fase:** (a) "volta depois de assumir" é outra opção (seção própria, abaixo); (b) a tela está em `inbox.md`; (c) os envios humanos de "Não pausa" acima; (d) follow-up da IA que já estava na fila quando a equipe respondeu (claim ou commit) vira `needs_human`, como antes; (e) eco que chega mais de 2 min depois de a linha do CRM ter sido criada ainda pausa a IA; (f) a pessoa que digita, no celular, exatamente o texto de um envio pendente é tratada como eco; (g) o início da espera gera `auditLogs`, não `activities`.
 
 ### Retomada no vencimento e "Voltar agora" (`humanHold.ts`, 28/12/2026)
 
@@ -224,6 +224,31 @@ A parte preguiçosa já existia (vencida a pausa, o próximo inbound passa na co
 - **"Respondeu" é mais largo que `isRealHumanReply`** de propósito (template, agendada, Telegram, Copiloto, agente, IA): responder de novo é pior que deixar pendência. Não conta o que sai sozinho: saudação/ausência marcada ou aprendida (`deviceAutoTexts`), campanha, boas-vindas, aviso da agenda (menos a resposta à presença), teste e falha antes do envio.
 - **`resumeAiNow`** (`inbox:reply` + carteira): só tira espera que é SÓ da resposta humana; com agente por baixo ou outra pausa, recusa e aponta "Devolver à IA". Usa `setAiPausedCore` (grava `aiResumedAt`) e a mesma função de retomada; fora do expediente arma o despertar com `resumedAt`, que o job confere no lugar da marca apagada. Não reatribui o lead. Retorno: `pending`, `leadHeldByPerson`, `willReply` e `blockedReason`. Com cliente esperando, a elegibilidade é avaliada ANTES (no instante da resposta: agora ou a abertura): recusada, nada é enfileirado e `blockedReason` leva o código dela (ou `too_old`, `modo_so_classificar`, `plano_inativo`). Teto de gastos e franquia só aparecem no claim. O despertar não avalia antes: enfileira, e a recusa vira o motivo do chip.
 - **Follow-up:** `fire` com pausa só de resposta e com prazo remarca para o vencimento (antes `needs_human`). "Até devolver", agente por baixo e opção desligada seguem como antes.
+
+### Volta depois de assumir (`lib/assumeIdle.ts`, 29/12/2026)
+
+`aiConfig.humanHold.assumeIdleMinutes` (60/240/720/1440; ausente = nunca) devolve à IA a conversa 1 a 1 com pausa INDEFINIDA de pessoa (sem `aiPauseInfo` nem `aiPausedByAgentId`) cujo cliente ficou sem resposta. `armAssumeIdle` roda no enqueue pulado por `ia_pausada` e em quem assume (`assumeConversationCore`, `setAiPausedCore` de pessoa, `acceptHandoffCore`); grava `conversationRuntime.assumeIdle` (`wakeAt`, `takeoverAt`, `takeoverBy`) e `conversations.aiAutoReturnAt` (só para a tela; `aiPauseFields` limpa). Resposta da equipe não desarma nada: `humanHold.internalAssumeIdleWake` relê tudo com `planAssumeIdle` e rearma ou encerra. No vencimento, a elegibilidade é avaliada com as travas humanas neutralizadas e o teto de gastos e a franquia do mês pelo `attendantBudgetGate` (`dryRun`, sem gravar) ANTES de tirar o lead da pessoa; passando, chama `returnToAiCore` com `member: null` (ator `system`, `source: "assume_idle"`; não limpa suspeita de robô nem cancela repasse) e enfileira `internalEnqueueFromInbound`. Depois de devolver, avisa o dono do lead e o responsável pela conversa (uma vez cada, e só quem via a conversa antes da volta); para quem perdeu o acesso com a volta (carteira), o aviso é gravado SEM `conversationId`, porque sino, push e Telegram releem a visibilidade na entrega.
+
+**NÃO volta para a IA** (na dúvida fica com a pessoa):
+
+- opção desligada, IA ou Atendente desligados, grupo, conversa arquivada ou fechada, lead fechado ou arquivado (`isLeadInPlay`);
+- pausa que não é indefinida de pessoa (espera por resposta, agente), ou lead com um agente de integração;
+- suspeita de robô aberta, repasse pendente, contato com opt-out de IA ou que não é cliente;
+- alguma mensagem sem resposta pede uma pessoa (`matchesHandoffKeyword`, no texto ou na transcrição do áudio): devolver abriria outro repasse, em laço a cada aceite;
+- a última mensagem sem resposta não tem item em `aiReplyQueue` (qualquer status, sem `origin`; vale também o item de outra mensagem esperando criado depois dela, caso da rajada durante a geração): entrada REST de chave agente, `skipAiEnqueue`, "sim" que confirmou presença;
+- outra conversa 1 a 1 não arquivada do lead com pessoa atendendo (pausa indefinida ou espera por resposta viva);
+- atendente fora do modo "responder sozinha" (`suggest`, `classify`) ou sem atendente para o número;
+- janela de atendimento fechada no vencimento (`aiWindowClosed`: API oficial, Instagram, Messenger);
+- mensagem agendada `pending`: a volta é remarcada para 5 min depois dela;
+- só no despertar (a tela ainda mostrava o horário): heurística anti-robô que dispararia (`botHeuristicVerdict`, só leitura), teto de gastos em `block`, limite mensal de conversas, franquia esgotada, plano inativo, limites de respostas, outro app no controle e as demais recusas de `evaluateEligibility`;
+- última mensagem do cliente mais velha que `prazo + 12 h` no vencimento.
+
+Transferir ou atribuir a uma pessoa recomeça a contagem para ela (`transferConversationCore`, `assignConversationCore`; troca só do responsável do LEAD não recomeça, não há porta única); o Desfazer do Telegram que devolve uma pausa de pessoa também. Depois de qualquer "não", só um inbound novo, um assumir ou uma transferência arma de novo.
+
+- **Passivo:** `assumeIdleSince` nasce quando a opção é ligada; mensagem anterior não conta. Desligar não apaga agendamentos: o job relê a opção, e a lista esconde o instante.
+- **12 h:** a regra da retomada é contada a partir do vencimento (`prazo + 12 h` desde a última mensagem). Sem isso 12 h e 24 h nunca responderiam.
+- **`aiAutoReturnAt` é promessa, não garantia:** saídas fora de `sendMessage`, envio interno, aparelho, agendada e `applyOutboundMessageSideEffects` só o apagam no despertar. Teto de gastos, franquia e a saúde da conexão da Página são conferidos no despertar, não ao armar. A camada do modelo do anti-bot (`flagAutomatedSender`) só roda no turno, depois da devolução.
+- **Troca de prazo** com despertar armado: um prazo maior é respeitado no disparo; um menor só vale no próximo armar.
 
 ## Item zumbi na fila da IA (`lib/aiQueueZombies.ts`, 14/12/2026)
 

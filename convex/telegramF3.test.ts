@@ -1210,6 +1210,39 @@ const undoRecord = (s: Seed, messageId: number, steps: any[]) =>
   );
 
 describe("Desfazer não pisa em mudança posterior (review #6)", () => {
+  test("o Desfazer que devolve a pausa de uma pessoa recomeça a contagem da volta à IA", async () => {
+    const s = await seed({ attendantMode: "autopilot" });
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, {
+        settings: { ...org.settings, aiConfig: { ...org.settings.aiConfig!, humanHold: { assumeIdleMinutes: 60, assumeIdleSince: now - 3600_000 } } },
+      });
+      await ctx.db.patch(s.conversationId, { lastInboundAt: now });
+      const messageId = await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "inbound",
+        senderType: "contact", content: "Quanto custa?", contentType: "text", isInternal: false, createdAt: now,
+      });
+      await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, triggerMessageId: messageId,
+        agentMemberId: s.agentId, status: "skipped", error: "ia_pausada", attempts: 0, nextAttemptAt: now,
+        createdAt: now, updatedAt: now,
+      });
+    });
+    // O registro guarda a pausa de antes (assumida); a conversa está devolvida à IA.
+    await undoRecord(s, 840, [{
+      kind: "instruct", refId: s.conversationId,
+      before: { aiPausedUntil: Number.MAX_SAFE_INTEGER, leadId: s.leadId, leadAssignedTo: s.adminId },
+    }]);
+    await tap(840, `un:${s.conversationId}`);
+    // `tap` drena o agendador (o despertar armado já rodou): a prova é o "assumir" registrado para quem desfez.
+    const runtime = await t.run((ctx) =>
+      ctx.db.query("conversationRuntime").withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId)).first(),
+    );
+    const audits = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).filter((a) => a.metadata?.source === "assume_idle"));
+    expect(runtime?.assumeIdle?.takeoverBy ?? audits[0]?.changes?.before?.assignedTo).toBe(s.adminId);
+  });
+
   test("Ana assume no app depois da instrução automática → Desfazer mantém a Ana e avisa", async () => {
     const s = await seed();
     const handoffId = await pendingHandoff(s);

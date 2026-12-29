@@ -26,6 +26,7 @@ import {
 import { buildAuditDescription } from "./auditDescription";
 import { isTtsVoice, voiceNoticeError } from "./tts";
 import { HUMAN_REPLY_HOLD_MINUTES, isAllowedReplyHold } from "./humanHold";
+import { ASSUME_IDLE_MINUTES, isAllowedAssumeIdle } from "./assumeIdle";
 import { OPENCODE_GO_MODELS, OPENROUTER_ONLY_MODELS, isRetiredModel } from "./llm/registry";
 
 // `onboarding` = aplicação do Rascunho de Operação pelo clique do usuário
@@ -586,36 +587,51 @@ export async function setFeatureTogglesCore(
 }
 
 /**
- * "A IA espera quando a equipe responde" (`lib/humanHold.ts`). `null` = "Não esperar": o campo sai, e a conta volta a
- * ser igual a antes. Esperas já gravadas seguem até vencer (ou até alguém devolver). `assumeIdleMinutes` é preservado.
+ * "A IA espera quando a equipe responde" (`lib/humanHold.ts`) e "volta depois de assumir" (`lib/assumeIdle.ts`).
+ * Por campo: ausente = não muda; `null` = desliga. Esperas já gravadas seguem até vencer (ou até alguém devolver);
+ * voltas agendadas são descartadas pelo próprio job. `assumeIdleSince` nasce quando a volta é ligada (o que o cliente
+ * escreveu antes não conta) e sobrevive à troca de um prazo por outro.
  */
 export async function setHumanHoldCore(
   ctx: MutationCtx,
   params: {
     org: Doc<"organizations">;
     member: Doc<"teamMembers">;
-    replyHoldMinutes: number | "until_returned" | null;
+    replyHoldMinutes?: number | "until_returned" | null;
+    assumeIdleMinutes?: number | null;
     via?: ConfigVia;
   }
 ): Promise<null> {
-  const { org, member, replyHoldMinutes } = params;
+  const { org, member } = params;
   if (member.organizationId !== org._id) throw new Error("Organização não encontrada");
   const current = org.settings.aiConfig;
   if (!current) throw new ConvexError("Ative a IA primeiro");
-  if (replyHoldMinutes !== null && !isAllowedReplyHold(replyHoldMinutes)) {
+  const { humanHold: previous, ...rest } = current;
+  const before = {
+    replyHoldMinutes: previous?.replyHoldMinutes ?? null,
+    assumeIdleMinutes: previous?.assumeIdleMinutes ?? null,
+  };
+  const after = {
+    replyHoldMinutes: params.replyHoldMinutes === undefined ? before.replyHoldMinutes : params.replyHoldMinutes,
+    assumeIdleMinutes: params.assumeIdleMinutes === undefined ? before.assumeIdleMinutes : params.assumeIdleMinutes,
+  };
+  if (params.replyHoldMinutes != null && !isAllowedReplyHold(params.replyHoldMinutes)) {
     throw new ConvexError(
       `Espera inválida: escolha ${HUMAN_REPLY_HOLD_MINUTES.join(", ")} minutos, até alguém devolver ou não esperar.`
     );
   }
-  const before = current.humanHold?.replyHoldMinutes ?? null;
-  if (before === replyHoldMinutes) return null;
+  if (params.assumeIdleMinutes != null && !isAllowedAssumeIdle(params.assumeIdleMinutes)) {
+    throw new ConvexError(`Prazo inválido: escolha ${ASSUME_IDLE_MINUTES.join(", ")} minutos ou nunca.`);
+  }
+  if (before.replyHoldMinutes === after.replyHoldMinutes && before.assumeIdleMinutes === after.assumeIdleMinutes) return null;
 
-  const { humanHold: previous, ...rest } = current;
-  const humanHold = {
-    ...(previous?.assumeIdleMinutes !== undefined ? { assumeIdleMinutes: previous.assumeIdleMinutes } : {}),
-    ...(replyHoldMinutes !== null ? { replyHoldMinutes } : {}),
-  };
   const now = Date.now();
+  const humanHold = {
+    ...(after.replyHoldMinutes !== null ? { replyHoldMinutes: after.replyHoldMinutes } : {}),
+    ...(after.assumeIdleMinutes !== null
+      ? { assumeIdleMinutes: after.assumeIdleMinutes, assumeIdleSince: previous?.assumeIdleSince ?? now }
+      : {}),
+  };
   await ctx.db.patch(org._id, {
     settings: {
       ...org.settings,
@@ -630,9 +646,9 @@ export async function setHumanHoldCore(
     action: "update",
     actorId: member._id,
     actorType: "human",
-    changes: { before: { replyHoldMinutes: before }, after: { replyHoldMinutes } },
+    changes: { before, after },
     metadata: { aiConfig: true, ...(params.via ? { via: params.via } : {}) },
-    description: "Alterou a espera da IA quando a equipe responde",
+    description: "Alterou quando a IA espera a equipe e quando volta a atender",
     severity: "medium",
     createdAt: now,
   });

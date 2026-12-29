@@ -323,13 +323,16 @@ const aiConfigValidator = v.object({
   ),
   // "A IA espera quando a equipe responde" (`lib/humanHold.ts`). AUSENTE = como
   // sempre: resposta humana não pausa nada. `replyHoldMinutes` é o quanto a IA
-  // espera depois de cada resposta humana; `assumeIdleMinutes` (volta depois de
-  // assumir) ainda não é lido por ninguém. Valores permitidos são validados no
-  // core (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
+  // espera depois de cada resposta humana; `assumeIdleMinutes` é quanto tempo o
+  // cliente pode ficar sem resposta numa conversa ASSUMIDA antes de ela voltar à IA
+  // (`lib/assumeIdle.ts`), e `assumeIdleSince` é quando isso foi ligado (só conta
+  // mensagem posterior). Valores permitidos são validados no core
+  // (`setHumanHoldCore`), não aqui, para a lista mudar sem migração.
   humanHold: v.optional(
     v.object({
       replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"))),
       assumeIdleMinutes: v.optional(v.number()),
+      assumeIdleSince: v.optional(v.number()),
     })
   ),
   // Passe de visão: descrever imagens recebidas (comprovante, documento, foto)
@@ -1886,6 +1889,9 @@ const applicationTables = {
         heldUntil: v.optional(v.number()),
       })
     ),
+    // "Volta para a IA às HH:MM se ninguém responder" (`lib/assumeIdle.ts`): só para a tela.
+    // Toda escrita de pausa limpa (`aiPauseFields`); a lista só o devolve com a opção ligada.
+    aiAutoReturnAt: v.optional(v.number()),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -2053,6 +2059,15 @@ const applicationTables = {
     // Instante do despertar armado para o cliente que escreveu durante a espera por resposta humana
     // (`lib/humanHold.armHumanHoldWake`). O job só age se o valor ainda for o dele. Ausente = nenhum.
     humanHoldWakeAt: v.optional(v.number()),
+    // Volta à IA de conversa assumida (`lib/assumeIdle.ts`): `wakeAt` = despertar armado (o job só age se o valor
+    // ainda for o dele); `takeoverAt`/`takeoverBy` = último "Assumir"/"Pausar" de pessoa, onde a contagem recomeça.
+    assumeIdle: v.optional(
+      v.object({
+        wakeAt: v.optional(v.number()),
+        takeoverAt: v.optional(v.number()),
+        takeoverBy: v.optional(v.id("teamMembers")),
+      })
+    ),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -3102,6 +3117,7 @@ const applicationTables = {
       v.literal("ai_followup_needs_human"),
       // MVP Central — conversa transferida para um setor/membro.
       v.literal("conversation_transferred"),
+      v.literal("conversation_returned_to_ai"),
       // T02 — o número do bridge perdeu a sessão (logout/ban/desatualizado/queda persistente).
       v.literal("channel_session_lost"),
       // v0.69 — gasto de IA do mês cruzou o aviso (default 80%) / atingiu o
