@@ -272,12 +272,20 @@ describe("CopilotPanel: cartões de proposta", () => {
   it("sai com o painel fechado: o aviso está lá ao abrir, sem repetir anúncio", () => {
     const view = open();
     view.rerender(ui("org1", false));
-    const region = screen.getByRole("status");
     leaves(view, "expired", false);
     view.rerender(ui());
     expect(screen.getByTestId("proposal-notice")).toHaveTextContent("Esta proposta venceu");
-    expect(screen.getByRole("status")).toBe(region);
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("a região de anúncio fica dentro do diálogo, montada vazia antes do primeiro texto", () => {
+    const view = open();
+    const region = screen.getByRole("status");
+    expect(screen.getByRole("dialog")).toContainElement(region);
     expect(region.textContent).toBe("");
+    leaves(view, "expired");
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("venceu");
   });
 
   it("anúncio velho some ao fechar e reabrir", () => {
