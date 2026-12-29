@@ -12,6 +12,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { COPILOT_READ_TOOLS, COPILOT_WRITE_TOOLS } from "./lib/agentTools";
+import { wrapUntrustedJson } from "./lib/promptEnvelope";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_KEY = btoa("A".repeat(32));
@@ -162,5 +163,71 @@ describe("copiloto × campanhas", () => {
       (await ctx.db.query("auditLogs").collect()).find((a) => /Cancelou a campanha/.test(a.description ?? ""))
     );
     expect(audit?.metadata?.via).toBe("copilot");
+  });
+});
+
+describe("rascunho de campanha confere as datas", () => {
+  /** 28/12/2026, segunda, 12:00 em São Paulo. */
+  const DEC_28 = Date.UTC(2026, 11, 28, 15);
+  type Seeded = Awaited<ReturnType<typeof seed>> & { threadId: Id<"copilotThreads"> };
+
+  async function setupThread() {
+    const t = setup();
+    vi.setSystemTime(DEC_28);
+    const s = await seed(t);
+    const threadId: Id<"copilotThreads"> = await t.mutation(internal.copilot.internalGetOrCreateThread, { organizationId: s.organizationId, memberId: s.adminId });
+    return { t, s: { ...s, threadId } };
+  }
+  /** Executa a ferramenta como o loop: grava o resultado na thread antes da seguinte. */
+  async function run(t: TestConvex<typeof schema>, s: Seeded, name: string, args: Record<string, unknown>, turnStartedAt = DEC_28): Promise<Record<string, any>> {
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name, argsJson: JSON.stringify(args), organizationId: s.organizationId, memberId: s.adminId, threadId: s.threadId, turnStartedAt,
+    });
+    await t.run((ctx) =>
+      ctx.db.insert("copilotMessages", {
+        organizationId: s.organizationId, threadId: s.threadId, role: "tool", content: wrapUntrustedJson(`resultado de ${name}`, result), createdAt: Date.now(),
+      })
+    );
+    return result;
+  }
+  const draft = (t: TestConvex<typeof schema>, s: Seeded, variants: string[], turnStartedAt?: number) =>
+    run(t, s, "createCampaignDraft", { name: "Recesso", variants, audience: { kind: "manual", phones: ["5511999990002"] } }, turnStartedAt);
+  const campaigns = (t: TestConvex<typeof schema>) => t.run((ctx) => ctx.db.query("campaigns").collect());
+
+  test("data sem ano, em qualquer variante: devolve uma vez sem gravar; na segunda cria e avisa", async () => {
+    const { t, s } = await setupThread();
+    const variants = ["Oi {{nome}}, bom descanso!", "Recesso: fechado dia 31/12"];
+    const first = await draft(t, s, variants);
+    expect(first.status).toBe("revisar_datas");
+    expect(first.next).toContain('"31/12" está sem ano.');
+    expect(await campaigns(t)).toEqual([]);
+
+    const second = await draft(t, s, variants);
+    expect(second.status).toBe("rascunho_criado");
+    expect(second.next).toContain("O lançamento é feito por um humano");
+    expect(second.next).toContain('aviso de data: "31/12" está sem ano.');
+    expect(await campaigns(t)).toMatchObject([{ status: "draft" }]);
+  });
+
+  test("a devolução é uma por turno, somada às outras ferramentas; pedido novo devolve de novo", async () => {
+    const { t, s } = await setupThread();
+    expect((await run(t, s, "createQuickReply", { shortcut: "recesso", content: "Fechado dia 31/12" })).status).toBe("revisar_datas");
+    expect((await draft(t, s, ["Fechado dia 31/12"])).status).toBe("rascunho_criado");
+    vi.setSystemTime(DEC_28 + 60_000);
+    expect((await draft(t, s, ["Fechado dia 31/12"], DEC_28 + 60_000)).status).toBe("revisar_datas");
+  });
+
+  test("data que não existe: cria e avisa no resultado", async () => {
+    const { t, s } = await setupThread();
+    const result = await draft(t, s, ["Aula no dia 31/02/2027"]);
+    expect(result.status).toBe("rascunho_criado");
+    expect(result.next).toContain('aviso de data: "31/02/2027" não existe no calendário.');
+  });
+
+  test('"hoje" numa campanha é o dia do envio: sem devolução nem aviso', async () => {
+    const { t, s } = await setupThread();
+    const result = await draft(t, s, ["Hoje tem aula! Inscrições até 05/01/2027."]);
+    expect(result.status).toBe("rascunho_criado");
+    expect(result.next).not.toContain("aviso de data");
   });
 });

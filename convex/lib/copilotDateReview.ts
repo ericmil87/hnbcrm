@@ -30,8 +30,12 @@ const REVIEWING_TOOLS = [
   "createQuickReply",
   "createTask",
   "createGroupPostDraft",
+  "createCampaignDraft",
 ] as const;
 export type DateReviewingTool = (typeof REVIEWING_TOOLS)[number];
+
+/** O texto sai na data de envio, que é própria: "hoje" e "amanhã" ali são os do dia em que a pessoa lê. */
+const SENT_ON_ITS_OWN_DATE: ReadonlySet<DateReviewingTool> = new Set(["createGroupPostDraft", "createCampaignDraft"]);
 
 /** Linhas por seção do cartão; o resto vira uma contagem. */
 const MAX_ITEMS = 20;
@@ -160,14 +164,12 @@ export async function reviewDatedText(
 ): Promise<DateReview> {
   const { timezone, locale, now, threadId, turnStartedAt } = opts;
   const all = datedTextChecker({ now, timezone, locale });
-  // Publicação em grupo sai no dia em que é lida: "hoje" e "amanhã" ali estão certos.
-  const check =
-    opts.tool === "createGroupPostDraft"
-      ? (text: string) => {
-          const result = all(text);
-          return { ...result, findings: result.findings.filter((f) => f.type !== "relative_word") };
-        }
-      : all;
+  const check = SENT_ON_ITS_OWN_DATE.has(opts.tool)
+    ? (text: string) => {
+        const result = all(text);
+        return { ...result, findings: result.findings.filter((f) => f.type !== "relative_word") };
+      }
+    : all;
   const { findings, lines } = check(opts.text);
   const fresh = opts.replaced ? newFindings(findings, opts.text, opts.replaced, check) : findings;
 

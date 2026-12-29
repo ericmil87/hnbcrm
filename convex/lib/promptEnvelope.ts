@@ -17,6 +17,15 @@ function neutralizeDelimiters(raw: string): string {
   return raw.replace(/<\/?crm_data[^>]*>/gi, "[crm_data-tag-removida]");
 }
 
+/**
+ * O mesmo, sobre JSON já serializado: a tag só casa DENTRO de uma string (para na aspa que a fecha). Um nome de cliente
+ * com "<crm_data" sem ">" casaria até o ">" do cliente seguinte: o JSON quebrava e os registros do meio sumiam para o
+ * modelo. Sem ">" na mesma string, só o começo da tag sai.
+ */
+function neutralizeDelimitersInJson(json: string): string {
+  return json.replace(/<\/?crm_data(?:(?:[^>"\\]|\\.)*>)?/gi, "[crm_data-tag-removida]");
+}
+
 /** Envelopa um bloco de dado não-confiável com um rótulo do que ele é. */
 export function wrapUntrusted(label: string, data: string): string {
   return `${OPEN_TAG}\n<!-- ${label} -->\n${neutralizeDelimiters(data)}\n${CLOSE_TAG}`;
@@ -24,7 +33,7 @@ export function wrapUntrusted(label: string, data: string): string {
 
 /** Envelopa um objeto serializado (contexto de lead/contato/histórico). */
 export function wrapUntrustedJson(label: string, data: unknown): string {
-  return wrapUntrusted(label, JSON.stringify(data, null, 1));
+  return wrapUntrusted(label, neutralizeDelimitersInJson(JSON.stringify(data, null, 1)));
 }
 
 /**
