@@ -44,7 +44,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Criar lead via captura universal",
-        "description": "Cria um novo lead com contato e mensagem opcionais. O telefone do contato é normalizado para dígitos E.164 sem o sinal de mais (números sem código do país recebem o DDI padrão da organização — Brasil +55 se não configurado; + ou 00 sempre vencem: +55 (11) 98765-4321 → 5511987654321) e gravado em phone e whatsappNumber; contato existente com o mesmo número ou e-mail é reaproveitado. sourceId precisa ser da organização da chave (senão 400). Regras de roteamento por tag da organização escolhem board/estágio (a primeira tag que casar vence; sem regra = board padrão ativo). Boas-vindas automáticas pelo WhatsApp (opt-in por organização): com telefone e uma das tags de consentimento configuradas, UMA mensagem sai do número configurado (nunca duas vezes para o mesmo contato, nunca para opt-out; falha de entrega abre repasse humano) e o lead ganha a tag contato:iniciado. Para criar lead interno sem nada disso, use POST /api/v1/leads/create. Aceita Idempotency-Key. Quando a boas-vindas se aplica ou channel = whatsapp, message vira NOTA INTERNA («Formulário do site: …») na conversa do WhatsApp — nunca é enviada ao cliente. Requer permissão leads: edit_own na chave de API.",
+        "description": "A resposta traz phoneNotSaved: true quando o telefone enviado NÃO foi gravado no contato (ele fica numa nota no lead). Cria um novo lead com contato e mensagem opcionais. O telefone do contato é normalizado para dígitos E.164 sem o sinal de mais (números sem código do país recebem o DDI padrão da organização — Brasil +55 se não configurado; + ou 00 sempre vencem: +55 (11) 98765-4321 → 5511987654321) e gravado em phone e whatsappNumber; contato existente com o mesmo número ou e-mail é reaproveitado. sourceId precisa ser da organização da chave (senão 400). Regras de roteamento por tag da organização escolhem board/estágio (a primeira tag que casar vence; sem regra = board padrão ativo). Boas-vindas automáticas pelo WhatsApp (opt-in por organização): com telefone e uma das tags de consentimento configuradas, UMA mensagem sai do número configurado (nunca duas vezes para o mesmo contato, nunca para opt-out; falha de entrega abre repasse humano) e o lead ganha a tag contato:iniciado. Para criar lead interno sem nada disso, use POST /api/v1/leads/create. Aceita Idempotency-Key. Quando a boas-vindas se aplica ou channel = whatsapp, message vira NOTA INTERNA («Formulário do site: …») na conversa do WhatsApp — nunca é enviada ao cliente. Requer permissão leads: edit_own na chave de API.",
         "operationId": "createInboundLead",
         "requestBody": {
           "required": true,
@@ -244,7 +244,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Excluir lead",
-        "description": "Remove um lead permanentemente. Requer permissão leads: full na chave de API.",
+        "description": "Remove um lead permanentemente. Chave agente não exclui o lead que uma pessoa atende (assumiu a conversa) nem um com repasse esperando uma pessoa: 409 code human_owns_conversation. Lead só atribuído, sem conversa assumida, pode ser excluído. Requer permissão leads: full na chave de API.",
         "operationId": "deleteLead",
         "requestBody": {
           "required": true,
@@ -265,6 +265,7 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "Só chave agente: cliente atendido por uma pessoa (code human_owns_conversation, ownerMemberId, nextStep). Nada muda" },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -273,7 +274,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Mover lead de estágio",
-        "description": "Move um lead para um estágio diferente do MESMO funil. Entrar num estágio de ganho/perda fecha o lead (closedAt/closedType) e dispara o webhook lead.won/lead.lost uma única vez; voltar a um estágio aberto reabre (limpa os campos de fechamento). O lead.stage_changed traz closedType, reopened e actorType (api nesta rota). Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
+        "description": "Move um lead para um estágio diferente do MESMO funil. Entrar num estágio de ganho/perda fecha o lead (closedAt/closedType) e dispara o webhook lead.won/lead.lost uma única vez; voltar a um estágio aberto reabre (limpa os campos de fechamento). Chave agente não leva a ganho/perda o lead que uma pessoa atende ou com repasse esperando uma pessoa: 409 code human_owns_conversation. O lead.stage_changed traz closedType, reopened e actorType (api nesta rota). Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
         "operationId": "moveLeadStage",
         "requestBody": {
           "required": true,
@@ -293,6 +294,7 @@ const OPENAPI_BASE = `{
           }
         },
         "responses": {
+          "409": { "description": "Só chave agente: fechar um lead atendido por uma pessoa (code human_owns_conversation, ownerMemberId, nextStep). Nada muda" },
           "200": { "$ref": "#/components/responses/Success" },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
@@ -531,7 +533,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Contatos"],
         "summary": "Atualizar contato",
-        "description": "Atualiza os campos de um contato existente. Requer permissão contacts: edit na chave de API (era contacts: view). Mudar relation exige chave de membro humano (chave de membro IA recebe 403).",
+        "description": "Atualiza os campos de um contato existente. Requer permissão contacts: edit na chave de API (era contacts: view). Mudar relation exige chave de membro humano (chave de membro IA recebe 403). Chave agente não muda phone/whatsappNumber de um cliente que uma pessoa atende, nem põe o número dele em outro contato: 409 code human_owns_conversation.",
         "operationId": "updateContact",
         "requestBody": {
           "required": true,
@@ -584,6 +586,7 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "Só chave agente: cliente atendido por uma pessoa (code human_owns_conversation, ownerMemberId, nextStep). Nada muda" },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -592,7 +595,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Contatos"],
         "summary": "Enriquecer contato",
-        "description": "Enriquece um contato com dados de uma fonte externa. Usado por agentes de IA para adicionar informações descobertas. Requer permissão contacts: edit na chave de API.",
+        "description": "Enriquece um contato com dados de uma fonte externa. Usado por agentes de IA para adicionar informações descobertas. Chave agente não muda phone/whatsappNumber de um cliente que uma pessoa atende, nem põe o número dele em outro contato: 409 code human_owns_conversation. Requer permissão contacts: edit na chave de API.",
         "operationId": "enrichContact",
         "requestBody": {
           "required": true,
@@ -616,6 +619,7 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "Só chave agente: cliente atendido por uma pessoa (code human_owns_conversation, ownerMemberId, nextStep). Nada muda" },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -688,7 +692,7 @@ const OPENAPI_BASE = `{
           "Leads"
         ],
         "summary": "Criar lead (uso interno)",
-        "description": "Cria um lead SEM enviar nada ao cliente: sem boas-vindas, sem conversa, sem mensagem. Contato por contactId ou por contact (uma busca só, na mesma transação: reaproveita o contato com o mesmo telefone normalizado ou e-mail, sem diferenciar caixa; e-mail de um contato e telefone de OUTRO = 409 ambiguous_contact com emailContactId e phoneContactId, nada é criado; telefone de outro contato nunca é gravado no reaproveitado). Criar contato ou completar o telefone do achado exige contacts: edit nas permissões efetivas: sem ela, o contato existente é reaproveitado SEM mudança e o que precisaria ser criado = 403 contact_edit_required (nada é criado). assignedTo de outro membro segue a regra próprio × de todos (leads: edit_all). Sem boardId vale o roteamento por tag / board padrão, primeiro estágio, sem atribuição automática ao Atendente. note vira nota interna (atividade) no lead. Aceita Idempotency-Key. Requer permissão leads: edit_own na chave de API.",
+        "description": "A resposta traz phoneNotSaved: true quando o telefone enviado NÃO foi gravado no contato (ele fica numa nota no lead). Cria um lead SEM enviar nada ao cliente: sem boas-vindas, sem conversa, sem mensagem. Contato por contactId ou por contact (uma busca só, na mesma transação: reaproveita o contato com o mesmo telefone normalizado ou e-mail, sem diferenciar caixa; e-mail de um contato e telefone de OUTRO = 409 ambiguous_contact com emailContactId e phoneContactId, nada é criado; telefone de outro contato nunca é gravado no reaproveitado). Criar contato ou completar o telefone do achado exige contacts: edit nas permissões efetivas: sem ela, o contato existente é reaproveitado SEM mudança e o que precisaria ser criado = 403 contact_edit_required (nada é criado). assignedTo de outro membro segue a regra próprio × de todos (leads: edit_all). Sem boardId vale o roteamento por tag / board padrão, primeiro estágio, sem atribuição automática ao Atendente. note vira nota interna (atividade) no lead. Aceita Idempotency-Key. Requer permissão leads: edit_own na chave de API.",
         "operationId": "createLeadInternal",
         "parameters": [
           {
@@ -1601,7 +1605,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Iniciar conversa pelo WhatsApp",
-        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). Chave agente: com content, uma pessoa que assumiu qualquer conversa 1 a 1 não arquivada do mesmo lead (outro canal) ou um repasse esperando uma pessoa = 409 human_owns_conversation; sem content, o agente não troca o número nem desarquiva conversa assumida por uma pessoa ou com repasse do lead esperando uma pessoa (mesmo 409). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta).",
+        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). Chave agente: com content, uma pessoa que assumiu qualquer conversa 1 a 1 não arquivada do mesmo lead (outro canal) ou um repasse esperando uma pessoa = 409 human_owns_conversation; sem content, o agente não troca o número nem desarquiva conversa assumida por uma pessoa ou com repasse do lead esperando uma pessoa (mesmo 409). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta). Entre os leads do contato, o atendido por uma pessoa vence o mais recente (vale para todos; lead ganho, perdido ou arquivado não conta). Chave agente: 409 human_owns_conversation com heldVia: contact quando uma pessoa atende o mesmo cliente em outro lead, ou em contato com o mesmo número.",
         "operationId": "startConversation",
         "requestBody": {
           "required": true,
@@ -1770,7 +1774,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar template do WhatsApp",
-        "description": "Envia um template aprovado do WhatsApp Cloud API (reengajamento fora da janela de 24 h). Só vale em conversas de WhatsApp com número oficial (Meta): em conversa de Instagram ou Messenger responde 400 «Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.»; bridge e outros canais também 400. Opt-out: mesma regra do /conversations/start — número em opt-out (qualquer grafia) responde 409 com optOut: true até reenviar com optOutAck=true (aceite explícito, auditado com severidade alta). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), válida por 24 h; mesma chave com os mesmos dados devolve a 1ª mensagem (200, created: false) sem reenviar; mesma chave com outros dados = 409 code idempotency_key_reused. Erros de validação são sempre 4xx (não repita). Requer permissão inbox: reply na chave de API.",
+        "description": "Envia um template aprovado do WhatsApp Cloud API (reengajamento fora da janela de 24 h). Só vale em conversas de WhatsApp com número oficial (Meta): em conversa de Instagram ou Messenger responde 400 «Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.»; bridge e outros canais também 400. Opt-out: mesma regra do /conversations/start — número em opt-out (qualquer grafia) responde 409 com optOut: true até reenviar com optOutAck=true (aceite explícito, auditado com severidade alta). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), válida por 24 h; mesma chave com os mesmos dados devolve a 1ª mensagem (200, created: false) sem reenviar; mesma chave com outros dados = 409 code idempotency_key_reused. Erros de validação são sempre 4xx (não repita). Requer permissão inbox: reply na chave de API. Chave agente: 409 human_owns_conversation com heldVia: contact quando uma pessoa atende o mesmo cliente em outro lead, ou em contato com o mesmo número.",
         "operationId": "sendTemplate",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
@@ -1854,7 +1858,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, nextStep, ... } e nada gravado (nextStep diz ao agente o que fazer agora): destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, nela e em qualquer outra conversa 1 a 1 do mesmo lead enquanto a da pessoa não estiver arquivada, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); a equipe respondeu o cliente e a IA está esperando (opção da conta; conta resposta digitada no app, encaminhamento, catálogo e celular; não conta template, 1ª mensagem de Nova conversa, envio de pessoa por REST, Telegram ou Copiloto, mensagem agendada nem rascunho aprovado), nesta ou em outra conversa 1 a 1 do lead = só para chave agente, 409 human_owns_conversation com humanReplied true, heldUntil (milissegundos; null = até alguém devolver), retryAfterSeconds (só com prazo), ownerMemberId (ou null) e nextStep; teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, nextStep, ... } e nada gravado (nextStep diz ao agente o que fazer agora): destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, nela e em qualquer outra conversa 1 a 1 do mesmo lead enquanto a da pessoa não estiver arquivada, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); a equipe respondeu o cliente e a IA está esperando (opção da conta; conta resposta digitada no app, encaminhamento, catálogo e celular; não conta template, 1ª mensagem de Nova conversa, envio de pessoa por REST, Telegram ou Copiloto, mensagem agendada nem rascunho aprovado), nesta ou em outra conversa 1 a 1 do lead = só para chave agente, 409 human_owns_conversation com humanReplied true, heldUntil (milissegundos; null = até alguém devolver), retryAfterSeconds (só com prazo), ownerMemberId (ou null) e nextStep; teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API. Chave agente: 409 human_owns_conversation com heldVia: contact quando uma pessoa atende o mesmo cliente em outro lead, ou em contato com o mesmo número.",
         "operationId": "sendMessage",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }

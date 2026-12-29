@@ -40,6 +40,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | Lead hard delete | `hardDeleteLead` (`lib/leadCascade.ts`); snapshot by default; `redactPersonalData:true` (no snapshot) ONLY for private contacts (`ignoredChats`) | `leadDelete.test.ts` |
 | Contact type ("não é cliente") | `setContactRelationCore` (`lib/contactRelationOps.ts`, human actors, `contacts:edit`); leads via `setLeadArchivedCore` | `contactRelation.test.ts` |
 | Follow-up outcomes | `resolveFollowUpOutcome` (`lib/followUpOps.ts`) | `attendantFollowUp.test.ts` |
+| "A person is serving this customer" (assumed or handoff pending) | `lib/personHold.ts` (routing `lib/leadChannel.ts`; agent guards `lib/restSendGuard.ts`, `lib/restAgentOwnership.ts`) | `agentContactHold.test.ts`, `leadChannelSticky.test.ts` |
 | Private contacts (`ignoredChats`) | writes only `lib/ignoredChatsOps.ts`; reads only `lib/ignoredChatsDb.ts`; new ingest path passes `lib/ignoredChatsGate.ts` first; never name/full phone (`maskPhoneLast4`) | `ignoredChatsWritePort.test.ts`, `ignoredChatsGatePort.test.ts` |
 | Bridge number check / "Sem WhatsApp" | `lib/bridgeNumberCheck.ts`; `lib/whatsappCheck.ts` (`assertManualSendAllowed` on human sends) | `bridgeNumberSelfHeal.test.ts` |
 | Bridge send errors | `classifyBridgeSendError` (`lib/bridgeSendError.ts`); verdict `whatsapp.internalDecideBridgeFailure` | `lib/bridgeSendError.test.ts` |

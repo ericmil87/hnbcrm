@@ -395,6 +395,27 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(201);
   });
 
+  test("contorno 3: outro lead do contato não desvia o /start: com content 409, sem content devolve a conversa da pessoa", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(first.json.leadId))! as any;
+      const { _id, _creationTime, assignedTo, ...rest } = lead;
+      await ctx.db.insert("leads", { ...rest, title: "Outro" });
+    });
+
+    const refused = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" });
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    const opened = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    expect(opened.json).toMatchObject({ conversationId: first.json.conversationId, leadId: first.json.leadId, createdConversation: false });
+    expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(1);
+    expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
+  });
+
   test("sem content: agente não troca o número nem desarquiva conversa que está com uma pessoa (409); pessoa troca", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
