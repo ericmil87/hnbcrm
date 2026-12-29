@@ -30,5 +30,6 @@ describe("compareRows", () => {
     expect(row("Grupos").slice(1)).toEqual(["Incluído", "Incluído", "Incluído"]);
     expect(row("Departamentos")).toEqual(["Não incluído", "Incluído", "Incluído", "Incluído"]);
     expect(row("Central")).toEqual(["Não incluído", "Não incluído", "Não incluído", "Incluído"]);
+    expect(row("API, webhooks e MCP")).toEqual(["Incluído", "Incluído", "Incluído", "Incluído"]);
   });
 });

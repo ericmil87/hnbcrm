@@ -55,7 +55,7 @@ describe("valueToInput", () => {
       aiAttendancesPerMonth: 100,
       byo: false,
       units: undefined,
-      needs: { groups: true, departments: true, translation: true, api: true },
+      needs: { groups: true, departments: true, translation: true },
       cycle: "annual",
     });
     expect(valueToInput({ ...base, multiUnit: true, units: 4 }, "monthly").units).toBe(4);
