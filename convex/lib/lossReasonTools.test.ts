@@ -31,7 +31,7 @@ describe("lossReasonKey nas tools da IA", () => {
     });
     const copilot = COPILOT_WRITE_TOOLS.find((t) => t.name === "moveLead")!;
     expect(copilot.description).toBe(
-      "Move um lead para outro estágio. Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse)."
+      "Move um lead para outro estágio (mais de 5 leads: moveLeadsBatch). Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse)."
     );
     expect(copilot.parameters.properties).toEqual({
       leadId: { type: "string" },
