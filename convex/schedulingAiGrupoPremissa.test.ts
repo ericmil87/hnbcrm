@@ -151,6 +151,17 @@ async function staffBook(s: AiSeed, startTime: number) {
 describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma pessoa", () => {
   const GROUP_MSG = "Oi! Queria uma massagem casal segunda eu e a Ana, juntas no mesmo horário";
 
+  test("grupo dito DEPOIS da oferta para 1: a reserva é recusada, a IA consulta para 2 e nada sai registrado para uma pessoa só", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    await turn(s, s.ana, "Oi, tem horário de massagem na segunda?");
+    const m = stubModel([bookFirst, find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await turn(s, s.ana, "Pode ser o primeiro. São 2 meninos.");
+    expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "oferta_para_menos_pessoas" });
+    expect(toolResults(m.calls()[2]).at(-1)).toMatchObject({ status: "ok" });
+    expect(await appointments()).toHaveLength(0);
+  });
+
   test("busca SEM people: recusada (pedido_de_grupo), a IA pergunta quantas são, nenhuma oferta; com a resposta, busca com people 2 e registra o GRUPO", async () => {
     const s = await seedAiAgenda(t);
     stubModel([

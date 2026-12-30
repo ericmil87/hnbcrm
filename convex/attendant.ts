@@ -116,6 +116,7 @@ import {
   askIfCameBefore,
   BOOK_TOOL,
   newPeopleOf,
+  offerTooSmall,
   withDepositParam,
   CONFIRM_CANCEL_TOOL,
   FIND_RESCHEDULE_TOOL,
@@ -2368,7 +2369,7 @@ type GroupRefusal = { answered: number | "grupo" | null; unconfirmed?: true };
 function groupRefusalNextStep(r: GroupRefusal | null): string {
   if (r?.unconfirmed) {
     // Revisão do #259 (B3): na dúvida entre recusar um grupo real e aceitar um falso, o erro barato é PERGUNTAR (nunca "consulte para um").
-    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
+    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora nem cite dia ou hora na resposta: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
   }
   if (r && typeof r.answered === "number") {
     return r.answered <= 4
@@ -2378,7 +2379,7 @@ function groupRefusalNextStep(r: GroupRefusal | null): string {
   if (r && r.answered === "grupo") {
     return "O cliente respondeu que vai mais alguém junto. NÃO consulte para uma pessoa: se ele disse quantas são, consulte com people (2 a 4, mesmo horário); se não disse, pergunte só quantas pessoas são ao todo. Mais de 4 ou horários diferentes: requestHandoff.";
   }
-  return "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.";
+  return "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário, sem citar dia nem hora na pergunta. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.";
 }
 
 /**
@@ -6057,6 +6058,8 @@ export const internalProcessQueueItem = internalAction({
                         // Modo sugestão: a reserva NUNCA grava na hora (rascunho descartado deixaria agendamento órfão);
                         // vira ação proposta e só roda quando o humano aprova o rascunho. Autopilot grava na hora.
                         mode: effectiveMode === "suggest" ? "preview" : "commit",
+                        // "São 2 meninos" dito DEPOIS da oferta para 1: a porta recusa o código e a IA consulta de novo
+                        ...(mentionsGroup(customerTextForGroup(context.history)) ? { groupSaid: true } : {}),
                       });
                 if (out.control.booked && out.control.bookedStartTime !== undefined) {
                   schedTurn.booked.push({ startTime: out.control.bookedStartTime, status: out.control.booked });
@@ -8266,7 +8269,11 @@ export const simulateAttendant = action({
                     // Prazo do sinal: a mesma decisão da produção, sem contato (ninguém é da casa no simulador).
                     const sinal = context.sched?.deposit;
                     const who = sinal ? newPeopleOf({ people, said: parsedBook.newPeople, house: false, trustClientWord: sinal.trust }) : null;
-                    if (who?.ask) {
+                    const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, groupSaid: mentionsGroup(customerTextForGroup(args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content })))) });
+                    if (tooSmall) {
+                      simResult = projectToolResult(toolSpecByName(name)!, tooSmall);
+                      actions.push("Consulta era para menos pessoas: buscar de novo");
+                    } else if (who?.ask) {
                       simResult = projectToolResult(toolSpecByName(name)!, askIfCameBefore(people));
                       actions.push("Perguntou se o cliente já foi atendido (prazo do sinal)");
                     } else {

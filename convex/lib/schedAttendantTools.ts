@@ -239,6 +239,20 @@ export function formatOfferLine(code: string, startTime: number, now: number, tz
 
 const PERIOD_LABEL: Record<SchedPeriod, string> = { manha: "de manhã", tarde: "à tarde", noite: "à noite", qualquer: "" };
 
+/**
+ * O que a busca por turno NÃO olhou. "À tarde" acaba antes das 18h: sem isto, "estes são TODOS os horários" fazia a IA dizer que as 18h,
+ * livres, estavam ocupadas (simulação de 29/12).
+ */
+const PERIOD_UNSEEN: Partial<Record<SchedPeriod, string>> = {
+  manha: "Esta busca só olhou ANTES das 12h; de 12h em diante NÃO foi consultado",
+  tarde: "Esta busca só olhou de 12h até ANTES das 18h; 18h e depois (fim do dia) NÃO foi consultado, nem a manhã",
+  noite: "Esta busca só olhou de 18h em diante; antes disso NÃO foi consultado",
+};
+function periodUnseenLines(period: SchedPeriod | undefined): string[] {
+  const unseen = period && PERIOD_UNSEEN[period];
+  return unseen ? [`${unseen}: não diga que está ocupado nem que não tem. Se puder servir ao cliente, consulte de novo SEM period antes de responder.`] : [];
+}
+
 /** "Você pediu: qui, 26/11/2026, à tarde, para 2 pessoas." Eco de como o servidor entendeu o pedido. */
 export function formatEcho(echo: string, period: SchedPeriod | undefined, people: number | undefined): string {
   const parts = [echo];
@@ -374,6 +388,21 @@ export function newPeopleOf(input: { people: number; said: number | undefined; h
   return { ask: false, newPeople: Math.min(said, most), markHouse: said === 0 && !house };
 }
 
+/**
+ * A oferta foi consultada para menos gente do que o cliente quer? A vaga foi conferida só para `people`: reservar assim registrava UMA pessoa
+ * e dizia "os dois" ao cliente (simulação de 29/12). `said` = quantas pessoas novas a IA informou; `groupSaid` = o cliente falou em grupo
+ * depois da oferta. `null` = pode seguir.
+ */
+export function offerTooSmall(input: { people: number; said: number | undefined; groupSaid: boolean }): ToolText | null {
+  const { people, said } = input;
+  const more = said !== undefined && said > people;
+  if (!more && !(people === 1 && input.groupSaid)) return null;
+  return toolError(
+    "oferta_para_menos_pessoas",
+    `Nada foi registrado: este código foi consultado para ${people === 1 ? "1 pessoa" : `${people} pessoas`}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${more ? said : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não sabe quantas são, pergunte antes.`
+  );
+}
+
 export function askIfCameBefore(people: number): ToolText {
   return toolError(
     "falta_saber_se_ja_veio",
@@ -409,6 +438,12 @@ export function matchService<T extends ServiceChoice>(services: readonly T[], in
   const exact = services.filter((s) => normalizeText(s.name) === wanted);
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) return null;
+  // O contexto lista "Sessão (1 h)" e o modelo repete a linha inteira: sem isto a primeira busca de cada conversa era recusada (simulação de 29/12).
+  const bare = normalizeText(input.replace(/\s*\([^()]*\)\s*$/, ""));
+  if (bare && bare !== wanted) {
+    const named = services.filter((s) => normalizeText(s.name) === bare);
+    if (named.length > 0) return named.length === 1 ? named[0] : null;
+  }
   if (services.length > MAX_SERVICES_IN_PROMPT) {
     const partial = services.filter((s) => normalizeText(s.name).includes(wanted));
     if (partial.length === 1) return partial[0];
@@ -509,11 +544,18 @@ export function findSlotsResult(input: {
   /** Só quando o cliente pediu uma hora: `available` = o horário pedido é a primeira linha. */
   wanted?: { timeMin: number; available: boolean };
   professional?: ProfessionalNote;
+  /** O turno pedido não tinha vaga: as linhas são do mesmo dia, em outro turno. */
+  periodMissed?: SchedPeriod;
   /** Grupo em serviço que pode dividir: cada linha diz se ficam juntos ou separados. */
   placement?: boolean;
 }): ToolText {
   const shown = input.lines.length;
   const body: string[] = [formatEcho(input.echo, input.period, input.people), ...professionalLines(input.professional)];
+  // com a hora pedida livre não há o que procurar em outro turno
+  if (!input.wanted?.available) body.push(...periodUnseenLines(input.period));
+  if (input.periodMissed) {
+    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`);
+  }
   if (input.wanted) {
     const label = formatTimeLabel(input.wanted.timeMin);
     body.push(
@@ -553,6 +595,7 @@ export function noSlotsResult(input: {
     resultado: [
       formatEcho(input.echo, input.period, input.people),
       ...professionalLines(input.professional),
+      ...periodUnseenLines(input.period),
       input.wanted ? `Horário pedido (${formatTimeLabel(input.wanted.timeMin)}) INDISPONÍVEL: não há horário livre nesse pedido.` : "Não há horário livre nesse pedido.",
       input.nextDateLabel ? `A próxima data com horário livre é ${input.nextDateLabel}.` : "Não há horário livre nos próximos 7 dias.",
     ].join("\n"),

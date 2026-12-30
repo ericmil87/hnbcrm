@@ -142,6 +142,11 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     expect(mentionsGroup(text)).toBe(false);
   });
 
+  test.each(["Sexta às 18h serve. São 2 meninos.", "são duas pessoas", "É pra 3 amigas", "Sábado às 14h dá pra dois meninos"])("número de gente sem outra palavra de intenção: %s", (text) =>
+    expect(mentionsGroup(text)).toBe(true)
+  );
+  test.each(["São 2 sessões", "são duas da tarde", "são 2 horas de viagem", "É só pra uma pessoa", "são duas opções, né?"])("número que não é de gente: %s", (text) => expect(mentionsGroup(text)).toBe(false));
+
   test("a intenção 'grupo' sai dos positivos", () => {
     expect(detectCustomerIntent("Eu, minha mãe e minha tia queremos marcar")).toBe("grupo");
     expect(detectCustomerIntent("Quero marcar massagem de casal")).toBe("grupo");
@@ -238,4 +243,28 @@ describe("groupAnsweredIn: resposta à pergunta de quantas pessoas, em qualquer 
     expect(groupAnsweredIn([{ de: "cliente", texto: "eu e a Bia trabalhamos juntas" }])).toBe(false);
     expect(groupAnsweredIn([{ de: "ia", texto: "Que dia fica melhor?" }, { de: "cliente", texto: "eu e minha filha" }])).toBe(false);
   });
+});
+
+/** Simulação de 29/12 com modelo real: pedidos de grupo que o detector não via (a busca com `people` era recusada e o turno acabava em texto padrão). */
+describe("mentionsGroup: \"para mim e Caio\", \"somos 4 amigos\", \"levar minha irmã comigo\"", () => {
+  test.each([
+    "Oi, sábado de manhã cabe às 10:00 para mim e Caio",
+    "tem horário pra mim e o Caio amanhã?",
+    "Queria marcar para mim e Ana Paula, sábado",
+    "Boa tarde, somos 4 amigos, dá pra atender todo mundo amanhã às 10h?",
+    "somos três irmãs, tem vaga sábado?",
+    "Oi! quero levar minha irmã comigo amanhã às 16h. eu já fui, ela não",
+  ])("grupo: %s", (text) => expect(mentionsGroup(text)).toBe(true));
+  test.each([
+    "queria um horário para mim e Caio me indicou vocês",
+    "tem vaga pra mim e Sexta seria melhor",
+    "quero marcar um horário para mim e Obrigado pela atenção",
+    "tem horário pra mim e Dezembro ainda dá?",
+    "somos amigos há 4 anos, queria marcar uma sessão",
+    "Fomos eu e minha irmã aí semana passada. Queria marcar uma sessão",
+    "Minha mãe já foi aí. Queria um horário amanhã",
+    "queria marcar só pra mim, somos 3 irmãs mas elas moram fora",
+    "quero levar minha irmã comigo amanhã pra ela ver a clínica",
+    "quero trazer minha mãe comigo da viagem",
+  ])("não é grupo: %s", (text) => expect(mentionsGroup(text)).toBe(false));
 });

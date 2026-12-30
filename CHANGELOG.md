@@ -2,6 +2,17 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Agenda: a IA deixa de travar em conversas simples
+
+- **Pedido para mais de uma pessoa.** "Para mim e Caio", "quero levar minha irmã comigo amanhã" e "somos 4 amigos… todos já fomos aí" agora são entendidos como grupo. Antes, a IA perguntava de novo e acabava passando para a equipe.
+- **Vaga para todos, ou nada.** Se a IA procurou horário para uma pessoa e o cliente diz depois que são duas, ela agora procura de novo para duas. Antes, podia registrar uma vaga só e responder como se fossem duas.
+- **Menos "Vou confirmar os horários com a equipe".** Frases como "hoje a clínica está fechada", "a gente atende das 9h às 12h" e "combinado, quando souber o dia me chama" não são mais confundidas com horário marcado. A proteção contra confirmar um horário que não existe continua igual.
+- **A mensagem do sinal chega ao cliente.** "Aviso com menos de 12h", "de 45 minutos a uma hora" e "as duas são primeira vez", "as duas ficam juntas" eram lidos como hora marcada, e a mensagem com o Pix era trocada por um texto padrão.
+- **"Hoje está cheio" só quando está.** Se não há vaga à tarde, mas há às 18h, a IA agora oferece as 18h. E, quando ela consulta só a tarde, não diz mais que as 18h estão ocupadas sem ter olhado.
+- **Consulta de horários mais direta.** A IA não perde mais a primeira busca por escrever o serviço com a duração junto, como em "Sessão (1 h)".
+
 ## [0.105.0] - 2026-12-29
 
 ### Veja quem na equipe tem cliente esperando (chega às contas aos poucos)

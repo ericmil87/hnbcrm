@@ -84,6 +84,12 @@ const DURATION_RES: RegExp[] = [
   new RegExp(`(?<=\\b(?:dura|duram|durar|leva|levam)[ \\t]+)entre[ \\t]+\\d{1,2}[ \\t]*(?:h|hs|hrs)?(?:[ \\t]*\\d{2})?[ \\t]+e[ \\t]+${DUR}`, "g"),
   // "dura 1h", "leva cerca de 1h30", "duração: 1h", "dura de 1 a 2h"
   new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*:?[ \\t]*${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|-|–)[ \\t]*)?${DUR}`, "g"),
+  // "de 45 minutos a uma hora": por extenso ("uma hora da tarde" continua hora)
+  /\b\d{1,3}[ \t]*min(?:utos?)?[ \t]+(?:a|ou)[ \t]+uma[ \t]+hora\b(?![ \t]+(?:da|do|em)\b)(?![ \t]+e[ \t]+(?:meia|quinze|trinta|vinte|dez|\d))/g,
+  // "falta ou aviso com menos de 12h": prazo, não hora do dia
+  /\bcom[ \t]+(?:menos|mais)[ \t]+de[ \t]+\d{1,2}[ \t]*(?:h|hs|hrs|horas?)\b(?![ \t]*\d)/g,
+  // "como as duas são primeira vez", "as três querem": gente, não "às duas"
+  /\bas[ \t]+(?:duas|tres|quatro)(?=[ \t]+(?:sao|querem|ja|pessoas|juntas|vieram|nunca|podem|preferem|ficam|ficariam|na[ \t]+mesma[ \t]+sala|em[ \t]+salas)\b)/g,
   // "1h de duração", "12 h de antecedência" (aqui a palavra prova: qualquer número)
   /\b\d{1,2}[ \t]*(?:h|hs|hrs)(?:[ \t]*\d{2})?(?=[ \t]+de[ \t]+(?:duracao|antecedencia)\b)/g,
 ];

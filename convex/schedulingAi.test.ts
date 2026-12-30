@@ -92,6 +92,17 @@ describe("findAvailableTimes", () => {
     for (const m of (out.result.resultado ?? "").matchAll(/às (\d{2}):\d{2}/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(12);
   });
 
+  test("turno sem vaga num dia que tem vaga em outro turno: oferece o do mesmo dia e diz que o dia não está cheio", async () => {
+    const s = await seedAiAgenda(t);
+    const out = await find(s, s.ana, { service: "Consulta", dateRef: "2026-06-15", period: "noite" });
+    expect(out.result.status).toBe("ok");
+    expect(out.result.resultado).toContain("Não há horário livre à noite nesse dia, mas há em OUTRO turno");
+    expect(out.result.resultado).toMatch(/^h1 — .*15\/06/m);
+    expect((await stateOf(s.ana.conversationId))!.offers.length).toBeGreaterThan(0);
+    // dia sem vaga nenhuma: continua "sem horário" com a próxima data
+    expect((await find(s, s.ana, { service: "Consulta", dateRef: "2026-06-14", period: "noite" })).result.status).toBe("sem_horarios");
+  });
+
   test("token relativo vira data no fuso da org (hoje = sexta 12/06)", async () => {
     const s = await seedAiAgenda(t);
     const out = await find(s, s.ana, { service: "Consulta", dateRef: "hoje" });

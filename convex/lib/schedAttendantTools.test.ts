@@ -119,6 +119,14 @@ describe("matchService", () => {
     expect(matchService(list, "sessao de MASSAGEM")?.id).toBe("2");
     expect(matchService(list, "consulta")?.id).toBe("1");
   });
+  test("aceita o nome copiado da lista do contexto, com a duração entre parênteses", () => {
+    expect(matchService(list, "Consulta (1 h)")?.id).toBe("1");
+    expect(matchService(list, "Sessão de massagem (45 min)")?.id).toBe("2");
+    expect(matchService(list, "Massagem (45 min)")).toBeNull();
+    expect(matchService(list, "(1 h)")).toBeNull();
+    // cadastro que já tem parênteses no nome: o exato vence
+    expect(matchService([...list, { id: "3", name: "Consulta (retorno)", durationMin: 30 }], "Consulta (retorno)")?.id).toBe("3");
+  });
   test("nome parcial só vale com a lista cortada (> 15 serviços)", () => {
     expect(matchService(list, "massagem")).toBeNull();
     const many = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `Serviço ${i}X`, durationMin: 30 }));
@@ -273,6 +281,14 @@ describe("D2 — textos da busca", () => {
     expect(findSlotsResult({ ...base, total: 40 }).resultado).toContain("Há muitos outros horários livres");
     expect(findSlotsResult({ ...base, hasMore: false, total: 3 }).resultado).toContain("Estes são TODOS os horários livres neste pedido;");
     for (const t of [5, 11, 40, 3]) expect(findSlotsResult({ ...base, total: t }).resultado).not.toMatch(new RegExp(`\\b${t} horários`));
+  });
+  test("busca por turno avisa o que NÃO olhou (18h não é 'à tarde'); sem turno, ou com a hora pedida livre, não avisa", () => {
+    const tarde = { ...base, period: "tarde" as const, hasMore: false, total: 3 };
+    expect(findSlotsResult(tarde).resultado).toContain("18h e depois (fim do dia) NÃO foi consultado");
+    expect(findSlotsResult({ ...tarde, wanted: { timeMin: 1140, available: false } }).resultado).toContain("consulte de novo SEM period");
+    expect(noSlotsResult({ echo: "x", period: "manha", people: 1 }).resultado).toContain("de 12h em diante NÃO foi consultado");
+    expect(findSlotsResult({ ...tarde, wanted: { timeMin: 840, available: true } }).resultado).not.toContain("NÃO foi consultado");
+    for (const period of [undefined, "qualquer"] as const) expect(findSlotsResult({ ...tarde, period }).resultado).not.toContain("NÃO foi consultado");
   });
   test("hora pedida: disponível × indisponível", () => {
     expect(findSlotsResult({ ...base, total: 5, wanted: { timeMin: 840, available: true } }).resultado).toContain("Horário pedido (14:00) DISPONÍVEL: é o primeiro da lista");

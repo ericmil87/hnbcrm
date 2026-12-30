@@ -254,7 +254,10 @@ describe("hora pedida e contagem de horários livres", () => {
     const s = await seedAiAgenda(t);
     const out = await find(s, s.ana, { service: "Consulta", dateRef: "2026-06-15" });
     expect(out.result.resultado).toMatch(/Há (?:alguns|vários|muitos) outros horários livres neste pedido/);
-    const none = await find(s, s.bia, { service: "Sessão", dateRef: "2026-06-15", period: "noite" });
+    // turno sem vaga num dia com vaga: mostra as do mesmo dia (simulação de 29/12); dia fechado continua sem horário
+    const other = await find(s, s.bia, { service: "Sessão", dateRef: "2026-06-15", period: "noite" });
+    expect(other.result.resultado).toContain("mas há em OUTRO turno do mesmo dia");
+    const none = await find(s, s.bia, { service: "Sessão", dateRef: "2026-06-14", period: "noite" });
     expect(none.result.status).toBe("sem_horarios");
   });
 

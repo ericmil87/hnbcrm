@@ -27,6 +27,8 @@ const BOOK_VERB = "(?:fazer|marcar|agendar|cortar|querer)";
 const GRUPO_COUNT = new RegExp(
   `\\b(?:(?:para|pra)\\s+${NUM}\\s+pessoas|(?:para|pra)\\s+nos\\s+${NUM}|(?:somos|seremos|vamos em)\\s+(?:em\\s+)?${NUM}\\b|a gente\\s+(?:e|eh|somos|vai ser|vamos ser)\\s+(?:em\\s+)?${NUM}\\b|somos\\s+(?:um|uma)\\s+(?:casal|dupla|trio|familia)|(?:nos|a gente)\\s+(?:dois|duas|tres)\\s+(?:queremos|quer|gostariamos|vamos\\s+${BOOK_VERB})|nos\\s+(?:dois|duas|tres)\\s+(?:juntos|juntas))\\b`
 );
+/** "São 2 meninos", "somos duas amigas": número + gente, sem outra palavra de intenção. Idade ("são 2 crianças de 5 anos") não muda nada. */
+const COUNT_FOLKS = new RegExp(`\\b(?:sao|serao|vao ser|eh)\\s+(?:para\\s+|pra\\s+)?${NUM}\\s+(?:pessoas|menin[oa]s|rapazes|mocas|homens|mulheres|amig[oa]s|criancas|adultos|clientes)\\b`);
 /** Companhia/parentesco: exige também intenção de marcar (`BOOKING_INTENT`). */
 const GRUPO_KIN = new RegExp(
   `\\b(?:(?:eu|nos)\\s+e\\s+(?:(?:a|o)\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|gostariamos|precisamos|querem|(?:vamos|vem|vao)\\s+${BOOK_VERB})\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer|vai|vem|gostaria|precisa)\\b)`
@@ -93,6 +95,14 @@ function mentionsCompanionByName(n: string): boolean {
  */
 const PRA_MIM_N = new RegExp(`\\b(?:para|pra)\\s+mim\\s+e\\s+(?:(?:para|pra)\\s+(?:ela|ele|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,})|(?:para|pra|pro)\\s+(?:a\\s+|o\\s+)?(?:minha|meu)\\s+${KIN})\\b`);
 const PRA_MIM_CAP = /\b(?:[Pp]ara|[Pp]ra)\s+[Mm]im\s+[Ee]\s+(?:[Pp]ara|[Pp]ra|[Pp]ro)\s+(?:[ao]\s+)?\p{Lu}\p{Ll}+/u;
+/**
+ * "para mim e Caio", "pra mim e o Caio" (sem repetir a preposição; simulação de 29/12): o nome com MAIÚSCULA tem de FECHAR a oração, para
+ * "pra mim e Caio me indicou" (quem indicou) não virar grupo. Dia, mês e saudação com maiúscula não são gente.
+ */
+const PRA_MIM_NAME =
+  /\b(?:[Pp]ara|[Pp]ra)\s+[Mm]im\s+[Ee]\s+(?:[ao]\s+)?(?!(?:Segunda|Ter[cç]a|Quarta|Quinta|Sexta|S[aá]bado|Domingo|Hoje|Amanh[aã]|Janeiro|Fevereiro|Mar[cç]o|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro|Natal|Obrigad[oa]|Bom|Boa|Pix|Doutora?|Dra?)(?!\p{L}))\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?\s*(?=$|[.!?,;\n]|(?:juntos|juntas|na|no|[àa]s|amanh[aã]|hoje|dia)(?!\p{L}))/u;
+/** "quero levar minha irmã comigo amanhã às 16h": só com data ou hora na mesma frase; a que só vai ver/esperar sai antes (`VIEW_ONLY`). */
+const BRING_KIN_SLOT = new RegExp(`\\b(?:quero|queria|gostaria de|vou)\\s+(?:levar|trazer)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+(?:comigo|junto)\\b[^.!?]{0,40}?(?:\\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|dia\\s+\\d)|\\bas\\s+\\d)`);
 
 /** "É" sozinho vira "eh" ANTES de normalizar: "pra mim é pro final do mês" não pode virar "pra mim e pro final…". */
 function withEh(text: string): string {
@@ -131,10 +141,17 @@ const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cor
 export function mentionsGroup(text: string): boolean {
   const raw = withEh(text);
   const n = norm(raw);
-  if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
-  if (GRUPO_COUNT.test(n) || PRA_N_PEOPLE.test(n)) return true;
+  if (ONLY_ME.test(n) || COMPANION_ONLY.test(n)) return false;
+  if (PAST.test(n)) {
+    // "Somos 4 amigos, dá pra amanhã às 10h? Todos já fomos aí": o passado de uma frase não apaga o pedido feito em OUTRA (simulação de 29/12).
+    const others = raw.split(/[.!?\n]+/).filter((p) => p.trim() && !PAST.test(norm(p)));
+    return others.length > 0 && raw.split(/[.!?\n]+/).filter((p) => p.trim()).length > 1 && others.some((p) => mentionsGroup(p));
+  }
+  if (GRUPO_COUNT.test(n) || COUNT_FOLKS.test(n) || PRA_N_PEOPLE.test(n)) return true;
   // 2ª revisão do #259: "vou levar minha filha também, ela corta junto" dita SOZINHA não tem verbo de marcar e é grupo; a que só vai ver/assistir não
   if ((BRING_KIN.test(n) || OTHER_TOO.test(n)) && !VIEW_ONLY.test(n)) return true;
+  if (BRING_KIN_SLOT.test(n) && !VIEW_ONLY.test(n)) return true;
+  if (PRA_MIM_NAME.test(raw)) return true;
   if (!BOOKING_INTENT.test(n)) return false;
   if (PRA_KIN_MIM.test(n)) return true;
   if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;

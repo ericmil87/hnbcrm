@@ -576,3 +576,69 @@ describe("schedClaimGuard — estrutura", () => {
     expect(claimNudge("reschedule_claim", { changeTools: true })).toMatch(/Só diga que remarcou ou cancelou com o resultado da ferramenta/);
   });
 });
+
+/** Simulação de 29/12 com modelo real: falas de FUNCIONAMENTO e de escuta barradas como se fossem horário marcado. */
+describe("schedClaimGuard: lugar fechado, faixa de atendimento e \"anotei o que você contou\"", () => {
+  const ok = [
+    "Hoje a clínica está fechada (domingo), mas amanhã a gente atende sim. Qual turno fica melhor pra você?",
+    "Sobre os horários: de segunda a sexta a gente atende das 8h às 11h e das 13h às 18h. Qual dia fica melhor?",
+    "Anotei aqui o que você me contou. Qual dia fica melhor pra você?",
+    "Combinado! 😊 Fico no aguardo. Quando souber o dia e turno que fica melhor pra vocês, é só chamar por aqui.",
+    "Domingo fechado. Qual dia fica melhor pra você?",
+    "A sessão dura de 45 minutos a uma hora e sai por R$ 140. Qual dia fica melhor?",
+    "Domingo fica fechado. Qual dia fica melhor pra você?",
+    "Tudo certo por aqui 😊 Aqui é o atendimento da clínica. Como posso ajudar?",
+    "Tudo certinho por aqui! O que você está sentindo?",
+    "A sessão dura de 45 minutos a uma hora. Qual dia fica melhor pra você?",
+    "O sinal é de R$ 50 (metade da sessão), e o restante fica para o dia. Qual turno você prefere?",
+    "Anotei aqui o que você me passou sobre os valores. Qual turno você prefere?",
+    "Falta ou aviso com menos de 12h não tem devolução do sinal. Qual dia fica melhor?",
+    "Como as duas são primeira vez, o sinal é de R$ 50 por pessoa. Qual dia fica melhor?",
+    "Nos dois horários as duas ficam juntas na mesma sala. Pode ser assim?",
+    "Hoje a agenda está com as duas na mesma sala. Prefere outro dia?",
+    "Ao meio-dia a clínica está fechada para o almoço: a gente atende das 8h às 11h e das 13h às 18h. Qual turno prefere?",
+    "Às 12h não tem atendimento, a clínica para pro almoço. Qual turno prefere?",
+  ];
+  test.each(ok)("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, noOffers)).toBeNull());
+  test.each([
+    "Quinta às 10h na clínica está fechado!",
+    "Fechado, quinta às 10h",
+    "Fechado, te esperamos quinta às 10h!",
+    "A clínica está fechada com você quinta às 10h",
+    "Marcado, a gente atende das 9h às 12h",
+    "Anotei aqui você na quinta às 10h",
+    "Anotei aqui o seu horário",
+    "Combinado! Quando você souber quem vem junto me avisa. Quinta às 10h então.",
+    "Combinado, está marcado! Quando souber o nome da sua irmã, me chama.",
+    "Domingo fica fechado às 10h então",
+    "Domingo fechado às 10h, te espero!",
+    "Tenho vaga em 45 minutos a uma hora e meia de quinta",
+    "Tudo certo por aqui, quinta às 10h!",
+    "Tudo certo por aqui! Seu horário está marcado.",
+    "A sessão dura de 45 minutos a uma hora e está marcada para quinta às 10h",
+    "Tenho quinta às 11h45 livre",
+    "A sessão leva 45 minutos a uma hora da tarde de quinta, tenho vaga",
+    "Sua sessão fica para o dia 20",
+    "Tenho vaga às duas na quinta",
+    "Tenho quinta às quatro, na mesma sala",
+    "Fechado para quinta às 10h, depois do almoço",
+    "Fechado, quinta às 10h, antes do almoço",
+    "Tenho quinta às três da tarde livre",
+  ])("continua barrando: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).not.toBeNull());
+  test("repasse para uma pessoa da equipe pelo nome só vale com o repasse criado e sem destino de horário", () => {
+    const handoff = { ...none, handoff: true };
+    expect(detectUnbackedBookingClaim("Já passei seu pedido pro Marcos, com a queixa da sua esposa. Ele te responde por aqui.", handoff)).toBeNull();
+    expect(detectUnbackedBookingClaim("Já passei seu pedido pro Marcos.", none)).not.toBeNull();
+    for (const text of ["Passei seu pedido para quinta", "Passei seu pedido para o outro dia", "Passei seu pedido pra tarde", "Passei seu pedido pro Marcos e agora ficou para sexta", "Passei seu pedido pro Marcos às 10h de sexta"])
+      expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+  });
+  test("mensagem do pedido registrado com sinal: prazo, duração e pessoas não são horário; confirmação falsa continua barrada", () => {
+    const base = "Pedido registrado para quinta-feira, 18/06, às 10:00, aguardando confirmação da equipe.";
+    expect(detectUnbackedBookingClaim(`${base}\nComo as duas são primeira vez, o sinal é de R$ 140. A sessão dura de 45 minutos a uma hora. Falta ou aviso com menos de 12h não devolve o sinal. O horário é confirmado depois do OK final da equipe.`, pend)).toBeNull();
+    for (const x of ["Seu horário é confirmado, pode vir!", "O horário está confirmado depois do seu Pix", "Está confirmado para quinta às 10h."]) expect(detectUnbackedBookingClaim(x, pend), x).not.toBeNull();
+  });
+  test("a nova tentativa manda fazer SÓ a pergunta, sem repetir dia e hora", () => {
+    expect(claimNudge("claim_without_booking")).toMatch(/faça SÓ essa pergunta, sem repetir dia e hora/);
+    expect(claimNudge("time_not_offered")).toMatch(/faça SÓ a pergunta, sem repetir o dia nem a hora/);
+  });
+});

@@ -64,8 +64,10 @@ import {
   type DepositNote,
   formatTimeLabel,
   newPeopleOf,
+  offerTooSmall,
   type ToolText,
   toolError,
+  type SchedPeriod,
 } from "./schedAttendantTools";
 import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
 import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore, isDepositOpen, isExpiredProposalRow, isHouseClient } from "./schedBookingOps";
@@ -720,6 +722,8 @@ export type FindSearchOutcome =
       wanted?: { timeMin: number; available: boolean };
       /** O que o servidor fez com o profissional/sala pedido (só com `args.professional`). */
       professional?: ProfessionalNote;
+      /** O turno pedido não tinha vaga: os `slots` são do mesmo dia, em outro turno. */
+      periodMissed?: SchedPeriod;
       /** Nome do recurso que TODAS as ofertas têm (filtro honrado); as ofertas e a reserva o fixam. */
       named?: string;
     };
@@ -813,6 +817,26 @@ export async function runFindSearch(
         "Não consegui verificar a agenda agora. Diga ao cliente que a equipe confirma o horário e chame requestHandoff."
       ),
     };
+  }
+  // "Tem hoje à tarde?" com só 18h livre: a busca por turno vinha vazia e a IA dizia "hoje está cheio" (simulação de 29/12). Turno sem vaga
+  // = oferece o que há no MESMO dia em outro turno, avisando. Só data de um dia: em faixa de dias a próxima data já responde.
+  const askedPeriod = args.period && args.period !== "qualquer" ? args.period : undefined;
+  if (found.slots.length === 0 && !wantedHit && askedPeriod && args.timeMin === undefined && !args.professional && when.from === when.to) {
+    const sameDay = await searchSlots(ctx, { ...base, period: undefined });
+    if (sameDay.slots.length > 0) {
+      return {
+        kind: "slots",
+        service,
+        args: { ...args, period: undefined },
+        echo: when.echo,
+        tz: access.tz,
+        now,
+        slots: sameDay.slots,
+        hasMore: sameDay.totalFree > sameDay.slots.length,
+        total: sameDay.totalFree,
+        periodMissed: askedPeriod,
+      };
+    }
   }
   if (found.slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
@@ -958,9 +982,10 @@ export async function findAvailableTimesCore(
   return outcome(
     findSlotsResult({
       echo: searched.echo,
-      period: parsed.args.period,
+      period: searched.args.period,
       people: parsed.args.people,
       lines,
+      ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
       hasMore: searched.hasMore,
       total: searched.total,
       placement: issued.issued.some((o) => o.placement !== undefined),
@@ -1017,6 +1042,8 @@ export async function bookOfferedTimeCore(
     argsJson: string;
     /** `preview`: valida tudo e NÃO grava (rascunho do modo sugestão com a política `auto`). */
     mode: "commit" | "preview";
+    /** O cliente falou em mais de uma pessoa depois da oferta (`mentionsGroup`): código consultado para 1 é recusado. */
+    groupSaid?: boolean;
     approvedBy?: Id<"teamMembers">;
     agentRunId?: string;
     /** Relógio do chamador (a aprovação do rascunho lê UMA vez e passa adiante). */
@@ -1069,6 +1096,8 @@ export async function bookOfferedTimeCore(
   }
 
   const people = offer.people ?? 1;
+  const tooSmall = offerTooSmall({ people, said: parsed.newPeople, groupSaid: args.groupSaid === true });
+  if (tooSmall) return outcome(tooSmall);
   // Prazo do sinal (`schedSettings.deposit`): só pessoa nova paga. O servidor decide quem é novo; a IA só repassa o que o cliente disse.
   const sinal = access.settings.deposit;
   let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;

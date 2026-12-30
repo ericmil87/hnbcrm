@@ -59,6 +59,8 @@ export const internalBookOfferedTime = internalMutation({
     argsJson: v.string(),
     /** `preview` = rascunho do modo sugestão com a política `auto`: valida e não grava. */
     mode: v.optional(v.union(v.literal("commit"), v.literal("preview"))),
+    /** O cliente falou em mais de uma pessoa depois da oferta. */
+    groupSaid: v.optional(v.boolean()),
     agentRunId: v.optional(v.string()),
   },
   returns: schedToolOutcomeValidator,
