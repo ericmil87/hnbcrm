@@ -10,6 +10,7 @@ import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
 import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
+import { colleagueCard } from "./lib/memberView";
 import { catalogFileVerdict, detachCatalogFile } from "./lib/catalogFileAccess";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -242,8 +243,14 @@ export const getLeadsWithoutTeamContact = query({
   },
 });
 
-/** Contato, etapa e responsável de cada lead (lista do Kanban/lista/seletores). */
+/** O mesmo, para o app: o responsável vai como cartão (`lib/memberView.ts`), não o cadastro dele. */
 async function withLeadRelations(ctx: QueryCtx, leads: Doc<"leads">[]) {
+  const rows = await leadsWithRelations(ctx, leads);
+  return rows.map((row) => ({ ...row, assignee: row.assignee ? colleagueCard(row.assignee) : null }));
+}
+
+/** Contato, etapa e responsável de cada lead. Direto só na REST (contrato próprio); o app usa `withLeadRelations`. */
+async function leadsWithRelations(ctx: QueryCtx, leads: Doc<"leads">[]) {
   const [contactMap, stageMap, assigneeMap] = await Promise.all([
     batchGet(ctx.db, leads.map(l => l.contactId)),
     batchGet(ctx.db, leads.map(l => l.stageId)),
@@ -285,7 +292,7 @@ export const getLead = query({
       contact,
       stage,
       board,
-      assignee,
+      assignee: assignee ? colleagueCard(assignee) : null,
       source,
     };
   },
@@ -1117,7 +1124,7 @@ export const internalGetLeads = internalQuery({
       });
       // Sem paginação: um corte único (≤ 200) avisado por `truncated`; `hasMore` fica false para os laços de página.
       return {
-        leads: await withLeadRelations(ctx, res.leads),
+        leads: await leadsWithRelations(ctx, res.leads),
         nextCursor: null,
         hasMore: false,
         truncated: res.truncated,
@@ -1159,7 +1166,7 @@ export const internalGetLeads = internalQuery({
       );
       const visible = scope.all ? ofContact : await filterVisibleLeads(ctx, scope, ofContact);
       const { items, nextCursor, hasMore } = paginateResults(visible, limit, buildCursorFromCreationTime);
-      return { leads: await withLeadRelations(ctx, items), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items), nextCursor, hasMore };
     }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
@@ -1179,7 +1186,7 @@ export const internalGetLeads = internalQuery({
             !cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id),
         );
       const { items, nextCursor, hasMore } = paginateResults(scoped, limit, buildCursorFromCreationTime);
-      return { leads: await withLeadRelations(ctx, items), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items), nextCursor, hasMore };
     }
 
     let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
