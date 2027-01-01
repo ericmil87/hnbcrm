@@ -96,8 +96,11 @@ function shortWeekday(value: string): string {
 export function buildCurrentDateTimeBlock(
   now: number,
   timezone?: string | null,
-  /** `nextDays` (1–30): tamanho da régua. Ausente = 7 (padrão inalterado); 14 com o módulo de agendamento ligado. */
-  opts?: { nextDays?: number }
+  /**
+   * `nextDays` (1–30): tamanho da régua. Ausente = 7 (padrão inalterado); 14 com o módulo de agendamento ligado.
+   * `withYear`: cada dia da régua com o ano (só o Copiloto, que escreve datas lidas semanas depois).
+   */
+  opts?: { nextDays?: number; withYear?: boolean }
 ): string {
   const tz = safeTimezone(timezone);
   const nextDays = Math.min(30, Math.max(1, Math.floor(opts?.nextDays ?? NEXT_DAYS)));
@@ -127,11 +130,12 @@ export function buildCurrentDateTimeBlock(
     weekday: "short",
     day: "2-digit",
     month: "2-digit",
+    ...(opts?.withYear ? { year: "numeric" } : {}),
   });
   const upcoming: string[] = [];
   for (let i = 1; i <= nextDays; i++) {
     const p = partsOf(dayFmt, new Date(Date.UTC(year, month - 1, day + i, 12)));
-    upcoming.push(`${shortWeekday(p.weekday)} ${p.day}/${p.month}`);
+    upcoming.push(`${shortWeekday(p.weekday)} ${p.day}/${p.month}${p.year ? `/${p.year}` : ""}`);
   }
 
   return [

@@ -307,7 +307,7 @@ Project-specific rules that change how code must be written. Official Convex rul
 ### Scheduling and crons
 
 - Scheduled jobs carry an anti-zombie token (`tickToken`, `schedulerFnId`) and are canceled through one function before the pointer is cleared (`cancelArmedFollowUp` pattern). Watchdog crons rescue lost jobs; never rely on a single `runAt`.
-- After a Convex backup restore, re-arm: `internalRearmScheduledMessages`, `internalRearmGroupPosts`, `internalRedispatchStuckOutbound`.
+- After a Convex backup restore, re-arm: `internalRearmScheduledMessages`, `internalRearmGroupPosts`, `internalRedispatchStuckOutbound`, `copilot:internalExpireStalePendingActions` (closes only proposals already past `expiresAt`: run it again 30 minutes later).
 
 ### Convex pitfalls (adopted from the official `convex-expert` agent, 22/10/2026)
 
