@@ -261,6 +261,21 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect([reasonOf(a), reasonOf(b)]).toEqual(["sumiu", undefined]);
   });
 
+  test("motivo padronizado (lossReasonKey) no lote: aparece no cartão e é gravado só em quem fecha como perdido", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.after.ids.Perdido, { isClosedLost: false }));
+    const [a] = await addLeads(s, 1, { title: "Bia" });
+    const [b] = await addLeads(s, 1, { title: "Caio", board: "after" });
+    // Só a chave, sem texto: basta para a etapa de perda.
+    const results = await ask(s, "marta", [{ name: "moveLeadsBatch", args: { leadIds: [a, b], stageName: "Perdido", lossReasonKey: "price" } }]);
+    expect(results[0].error).toBeUndefined();
+    const [card] = await pendings();
+    expect(card.preview).toContain("Motivo: Preço");
+    await confirm(s, card._id);
+    const leads = await t.run(async (ctx) => [await ctx.db.get(a), await ctx.db.get(b)]);
+    expect(leads.map((l) => l!.lossReasonKey)).toEqual(["price", undefined]);
+  });
+
   test("leads de várias etapas: a primeira linha diz o que faz; o resumo por origem vem antes da lista", async () => {
     const s = await seed();
     const novos = await addLeads(s, 2);

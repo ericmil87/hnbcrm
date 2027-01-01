@@ -43,7 +43,9 @@ describe("lossReasonKey nas tools da IA", () => {
   test("ligada para a conta: a chave vem com a lista do ramo, e só nas tools que movem lead", () => {
     vi.stubEnv("REPORTS_V2", "orgs:org1");
     const keys = lossReasonsOffered(org);
-    for (const [tools, name] of [[ATTENDANT_TOOLS, "moveThisLead"], [COPILOT_WRITE_TOOLS, "moveLead"]] as const) {
+    const cases = [[ATTENDANT_TOOLS, "moveThisLead"], [COPILOT_WRITE_TOOLS, "moveLead"], [COPILOT_WRITE_TOOLS, "moveLeadsBatch"]] as const;
+    const moving = new Set<string>(cases.map(([, n]) => n));
+    for (const [tools, name] of cases) {
       const offered = withLossReasonKey(tools, keys);
       const move = offered.find((t) => t.name === name)!;
       const props = move.parameters.properties as Record<string, { enum?: string[]; description?: string }>;
@@ -51,7 +53,7 @@ describe("lossReasonKey nas tools da IA", () => {
       expect(props.lossReasonKey.description).toContain("financing_denied");
       expect(move.description).toContain("reason, lossReasonKey ou, melhor, os dois");
       expect(props.reason.description).toContain("se não houver lossReasonKey");
-      expect(offered.filter((t) => t.name !== name)).toEqual(tools.filter((t) => t.name !== name));
+      expect(offered.filter((t) => !moving.has(t.name))).toEqual(tools.filter((t) => !moving.has(t.name)));
     }
   });
 });

@@ -11,7 +11,8 @@ import type { MutationCtx } from "../_generated/server";
 import { memberPermissions } from "./apiKeyModel";
 import { turnToolResults } from "./copilotDateReview";
 import { REACH_LIMIT_STATUS } from "./copilotReach";
-import { closedTypeOfStage, moveLeadToStageCore, planStageMove, sanitizeCloseReason, type ClosedType } from "./leadStageMove";
+import { closedTypeOfStage, moveLeadToStageCore, planStageMove, readModelLossReason, sanitizeCloseReason, type ClosedType } from "./leadStageMove";
+import { lostReasonLine } from "./lostReasonText";
 import type { MemberScope } from "./memberScope";
 import { canSeeLeadDoc } from "./memberScopeDb";
 import { createPendingAction } from "./pendingActionCreate";
@@ -204,9 +205,13 @@ export async function proposeLeadBatch(
     return { status: "nada_a_mover", message: `Nenhum cartão foi criado: não há lead para mover. Ficaram de fora: ${skips.text(stageName)}.` };
   }
 
-  const reason = oneLine(sanitizeCloseReason(args.reason), Infinity);
   const lost = picked.find((p) => p.target.isClosedLost);
-  if (lost && !reason) {
+  // A chave padronizada (relatórios) só é lida quando o destino é de perda, como no movimento de um lead.
+  const loss: ReturnType<typeof readModelLossReason> = lost ? readModelLossReason(args) : { reason: sanitizeCloseReason(args.reason) };
+  const reason = oneLine(loss.reason, Infinity);
+  const lossReasonKey = loss.key;
+  const reasonLine = lostReasonLine(lossReasonKey, reason);
+  if (lost && !reasonLine) {
     return {
       error: `Para mover para "${lost.target.name}" (estágio de perda) informe reason: o motivo curto da perda, um só para todos. Pergunte ao usuário se ele não disse.`,
     };
@@ -217,7 +222,7 @@ export async function proposeLeadBatch(
   const reopened = plans.filter((p) => p.reopened).length;
   const closes = plans.some((p) => p.closedType !== null);
   // Entre etapas do mesmo fechamento não há evento de fechar, mas o motivo novo é gravado por cima.
-  const reasonReplaced = reason ? plans.filter((p) => p.closedType !== null && p.closureEvent === null).length : 0;
+  const reasonReplaced = reasonLine ? plans.filter((p) => p.closedType !== null && p.closureEvent === null).length : 0;
   // Primeira linha: o que o cartão faz e em quantos (a tela só destaca ela). Depois, uma consequência por linha.
   const origins = new Map<string, number>();
   for (const { from } of picked) origins.set(from, (origins.get(from) ?? 0) + 1);
@@ -228,7 +233,7 @@ export async function proposeLeadBatch(
     ...(reopened
       ? [`Reabre ${leadCount(reopened)} ${reopened === 1 ? "fechado" : "fechados"}: a data e o motivo do fechamento são apagados.`]
       : []),
-    ...(closes && reason ? [`Motivo: ${reason}`] : []),
+    ...(closes && reasonLine ? [`Motivo: ${reasonLine}`] : []),
     ...(reasonReplaced
       ? [`${reasonReplaced} já ${reasonReplaced === 1 ? "fechado" : "fechados"}: o motivo atual é substituído por este.`]
       : []),
@@ -260,7 +265,7 @@ export async function proposeLeadBatch(
     requestedBy: scope.member._id,
     threadId: scope.threadId,
     tool: "moveLeadsBatch",
-    args: { moves, stageName, ...(closes && reason ? { reason } : {}) },
+    args: { moves, stageName, ...(closes && reason ? { reason } : {}), ...(lossReasonKey ? { lossReasonKey } : {}) },
     preview: `${header}\n\n${list.join("\n")}`,
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
@@ -288,7 +293,12 @@ export async function executeLeadBatch(
 ): Promise<string> {
   const { pending, member, now, via } = opts;
   const { organizationId } = pending;
-  const { moves, stageName, reason } = pending.args as { moves: BatchMove[]; stageName: string; reason?: string };
+  const { moves, stageName, reason, lossReasonKey } = pending.args as {
+    moves: BatchMove[];
+    stageName: string;
+    reason?: string;
+    lossReasonKey?: string;
+  };
 
   const stages = new Map<string, Doc<"stages"> | null>();
   const stageOf = async (id: Id<"stages">) => {
@@ -324,6 +334,7 @@ export async function executeLeadBatch(
       actor: { type: "human", memberId: member._id },
       // Só o movimento que fecha leva o motivo: no mesmo lote, outro funil pode ter a etapa de mesmo nome aberta.
       closedReason: move.closes ? reason : undefined,
+      lossReasonKey: move.closes === "lost" ? lossReasonKey : undefined,
       metadata: { via, bulk: true },
       auditDescription: `Moveu o lead '${lead.title}' de '${from}' para '${target.name}' (via Copiloto)`,
       activityContent: `Movido de "${from}" para "${target.name}" via Copiloto`,

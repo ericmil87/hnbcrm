@@ -1513,6 +1513,11 @@ const LOSS_KEY_TEXTS: Record<string, { from: string; to: string; reason: string 
     to: "informe o motivo: reason, lossReasonKey ou, melhor, os dois (pergunte ao usuário se ele não disse).",
     reason: "Motivo curto do ganho/perda (em estágio de perda, obrigatório se não houver lossReasonKey)",
   },
+  moveLeadsBatch: {
+    from: "reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
+    to: "informe o motivo, que vale para todos: reason, lossReasonKey ou, melhor, os dois (pergunte se o usuário não disse).",
+    reason: "Motivo curto do ganho/perda, o mesmo para todos (em estágio de perda, obrigatório se não houver lossReasonKey)",
+  },
 };
 
 /**
