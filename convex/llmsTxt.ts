@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (127 tools for AI agents) — the 127th, crm_get_team_report, ships in the next published package version
+- MCP Server: npx hnbcrm-mcp (127 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -1600,7 +1600,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents. The 127th, \`crm_get_team_report\`, ships in the next published package version:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents:
 
 ### Lead Management
 

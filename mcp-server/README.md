@@ -73,7 +73,7 @@ mcp-publisher publish           # run from mcp-server/
 
 ## Release 0.11.0 (127 tools)
 
-Not published yet. Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
+Needs the backend v0.105.0 (live on hnbcrm.com since 2026-12-29), which has `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
 - The answer says what was never measured: `notMeasured` lists the fields whose collection was off or had not started in the period. Those zeros and nulls mean "not measured", not zero; `measuredSince` has the first measured day of each source (`null` = never, or its collection is off for the account).
 - An agent key (every AI member key, and human keys created as agent) sees the whole team, another member and hand-written loss reasons only with `reports: full` on the key; with `reports: view` a human key gets what a salesperson sees about themselves, and an AI member key gets 403 (an AI has no numbers of its own here).

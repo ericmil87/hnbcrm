@@ -881,7 +881,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_whoami" description={t`Quem sou eu: organização, membro, chave (age como agente ou pessoa) e permissões efetivas. Chame primeiro`} params="—" />
                     <ToolRow name="crm_list_team" description={t`Lista membros da equipe`} params="—" />
                     <ToolRow name="crm_get_dashboard" description={t`Retorna analytics do pipeline`} params="—" />
-                    <ToolRow name="crm_get_team_report" description={t`Números da equipe, agora ou num período, com o mesmo acesso das telas. Chega na próxima versão publicada do pacote`} params="view?, from?, to?, memberId?" />
+                    <ToolRow name="crm_get_team_report" description={t`Números da equipe, agora ou num período, com o mesmo acesso das telas`} params="view?, from?, to?, memberId?" />
                   </tbody>
                 </table>
               </div>
