@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useAction } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { toast } from "sonner";
 import { AlertTriangle, AudioLines, Send, SlidersHorizontal, Type } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +24,8 @@ import {
   type SimTransport,
   type SimTurn,
 } from "./attendantSimulatorTypes";
+
+type SimSchedState = FunctionArgs<typeof api.attendant.simulateAttendant>["schedState"];
 
 // ── Chat simulado do Atendente IA (sandbox: não toca o WhatsApp nem os dados do CRM) ──
 
@@ -361,6 +364,12 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
   } = props;
   const simulate = useAction(api.attendant.simulateAttendant);
   const [transcript, setTranscript] = useState<SimTurn[]>([]);
+  // Ofertas da agenda que a simulação deixou: o servidor não guarda nada, então voltam na próxima fala (senão nenhuma reserva simulada conclui).
+  const schedState = useRef<SimSchedState>(undefined);
+  const restart = () => {
+    setTranscript([]);
+    schedState.current = undefined;
+  };
   const [input, setInput] = useState("");
   const [voiceMode, setVoiceMode] = useState(initialVoiceMode);
   const [kind, setKind] = useState<SimKind>(initialVoiceMode ? "audio" : "text");
@@ -403,7 +412,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
           file,
           senderName: from,
         })),
-        ...(groupMode ? { group: SIM_GROUP } : {}),
+        ...(groupMode ? { group: SIM_GROUP } : schedState.current ? { schedState: schedState.current } : {}),
         ...(() => {
           const transportArg = simulatorTransportArg({ voiceOn: voiceMode, metaEnabled, transport });
           return transportArg ? { transport: transportArg } : {};
@@ -419,6 +428,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
       if (result.error) {
         showError(result.error);
       } else if (result.reply) {
+        schedState.current = "schedState" in result ? result.schedState : undefined;
         setTranscript((prev) => [
           ...prev,
           { role: "agent", content: result.reply!, actions: result.actions, ...(result.voice ? { voice: result.voice } : {}) },
@@ -447,7 +457,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
         suggestions={suggestions}
         onSuggestion={(s) => void send(s)}
         onReset={() => {
-          setTranscript([]);
+          restart();
           setChatError(null);
           setInput("");
         }}
@@ -475,7 +485,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
       groupMode={groupMode}
       onGroupModeChange={(v) => {
         setGroupMode(v);
-        setTranscript([]);
+        restart();
       }}
       senderName={senderName}
       onSenderNameChange={setSenderName}
@@ -483,7 +493,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
       transport={transport}
       onTransportChange={(v) => {
         setTransport(v);
-        setTranscript([]);
+        restart();
       }}
       voiceMode={voiceMode}
       onVoiceModeChange={(v) => {

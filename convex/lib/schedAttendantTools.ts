@@ -14,6 +14,7 @@
  */
 import type { AgentToolSpec } from "./agentTools";
 import { MAX_OFFERS } from "./schedConstants";
+import type { PartySignal } from "./schedIntent";
 import { type LocalDate, localDateOf, minutesOfDay, weekdayOf } from "./schedTime";
 
 export const FIND_TOOL = "findAvailableTimes";
@@ -390,17 +391,38 @@ export function newPeopleOf(input: { people: number; said: number | undefined; h
 
 /**
  * A oferta foi consultada para menos gente do que o cliente quer? A vaga foi conferida só para `people`: reservar assim registrava UMA pessoa
- * e dizia "os dois" ao cliente (simulação de 29/12). `said` = quantas pessoas novas a IA informou; `groupSaid` = o cliente falou em grupo
- * depois da oferta. `null` = pode seguir.
+ * e dizia "os dois" ao cliente (simulação de 29/12). `said` = quantas pessoas novas a IA informou; `party` = o que a CONVERSA diz sobre
+ * quantas pessoas vão (`partySignalOf`). `null` = pode seguir.
+ *  - o cliente disse que é só ele: segue sempre (um `said` maior é engano da IA e é cortado em `newPeopleOf`);
+ *  - grupo maior que a oferta: recusa e manda consultar com o número certo;
+ *  - outra pessoa citada sem dizer se é atendida: recusa UMA vez para perguntar; o mesmo código vale depois da resposta.
+ * `coupleUnit` = serviço de casal em que uma vaga já são as duas pessoas.
  */
-export function offerTooSmall(input: { people: number; said: number | undefined; groupSaid: boolean }): ToolText | null {
-  const { people, said } = input;
-  const more = said !== undefined && said > people;
-  if (!more && !(people === 1 && input.groupSaid)) return null;
+export function offerTooSmall(input: { people: number; said: number | undefined; party: PartySignal; coupleUnit?: boolean }): ToolText | null {
+  const { people, said, party } = input;
+  if (party === false) return null;
+  const size = Math.max(said ?? 0, typeof party === "number" ? party : 0);
+  if (input.coupleUnit && people === 1 && size <= 2) return null;
+  const alone = 'Se ele disser que é só ele, reserve com este MESMO código (ou consulte com people = 1).';
+  if (people === 1 && size <= 1 && (party === "duvida" || party === "casal")) {
+    return toolError(
+      "oferta_para_menos_pessoas",
+      `Nada foi registrado ainda: este código é para 1 pessoa e não está claro se mais alguém vai ser ATENDIDO junto (pode ser só companhia). Responda ao cliente fazendo SÓ esta pergunta, sem citar dia nem hora: "Mais alguém vai ser atendido com você?" ${alone} Se forem 2 a ${MAX_PEOPLE}, chame findAvailableTimes com people = o número.`
+    );
+  }
+  if (size <= people && !(people === 1 && party === true)) return null;
+  const count = people === 1 ? "1 pessoa" : `${people} pessoas`;
   return toolError(
     "oferta_para_menos_pessoas",
-    `Nada foi registrado: este código foi consultado para ${people === 1 ? "1 pessoa" : `${people} pessoas`}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${more ? said : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não sabe quantas são, pergunte antes.`
+    size > MAX_PEOPLE
+      ? `Nada foi registrado: este código foi consultado para ${count} e são ${size}. Mais de ${MAX_PEOPLE} é com a equipe: chame requestHandoff.`
+      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora. ${people === 1 ? alone : ""}`.trim()
   );
+}
+
+/** Serviço de casal (pelo nome) em que UMA vaga já são as duas pessoas: nenhum recurso dele recebe dois atendimentos juntos. */
+export function isCoupleUnit(service: { name: string; splitParty?: boolean }, groupRoom: boolean): boolean {
+  return /\bcasa(?:l|is)\b/.test(normalizeText(service.name)) && service.splitParty !== true && !groupRoom;
 }
 
 export function askIfCameBefore(people: number): ToolText {
@@ -427,6 +449,9 @@ export function parseBookArgs(argsJson: string): { ok: true; offer: string; newP
 
 export type ServiceChoice = { id: string; name: string; durationMin: number };
 
+/** O conteúdo do parêntese da lista do contexto: "1 h", "1 h 30 min", "45 min", "1h30", "1 h, R$ 150,00" (texto já normalizado). */
+const DURATION_NOTE = /^(?:\d{1,3}\s*(?:h|hs|hora|horas|min|mins|minuto|minutos)|\d{1,2}\s*(?:h|hora|horas)\s*(?:e\s*)?\d{1,2}\s*(?:min|minutos)?)(?:\s*,\s*[a-z]{0,3}\$\s*[\d.,]+)?$/;
+
 /**
  * Serviço citado pelo modelo: nome exato (sem acento nem caixa). Acima de `MAX_SERVICES_IN_PROMPT` serviços a lista
  * do prompt é cortada, então um nome parcial único também vale. Ambíguo ou desconhecido: `null` (quem chama devolve a
@@ -439,8 +464,10 @@ export function matchService<T extends ServiceChoice>(services: readonly T[], in
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) return null;
   // O contexto lista "Sessão (1 h)" e o modelo repete a linha inteira: sem isto a primeira busca de cada conversa era recusada (simulação de 29/12).
-  const bare = normalizeText(input.replace(/\s*\([^()]*\)\s*$/, ""));
-  if (bare && bare !== wanted) {
+  // Só duração (e o preço que a lista põe ao lado): "Massagem (casal)" é OUTRO serviço, não "Massagem".
+  const paren = /^(.*\S)\s*\(([^()]*)\)$/.exec(wanted);
+  const bare = paren && DURATION_NOTE.test(paren[2].trim()) ? paren[1] : "";
+  if (bare) {
     const named = services.filter((s) => normalizeText(s.name) === bare);
     if (named.length > 0) return named.length === 1 ? named[0] : null;
   }
@@ -589,13 +616,15 @@ export function noSlotsResult(input: {
   nextDateLabel?: string;
   wanted?: { timeMin: number };
   professional?: ProfessionalNote;
+  /** O dia INTEIRO já foi olhado (não só o turno) e não tem vaga: mandar "consultar sem period" seria uma busca à toa. */
+  wholeDaySeen?: boolean;
 }): ToolText {
   return {
     status: "sem_horarios",
     resultado: [
       formatEcho(input.echo, input.period, input.people),
       ...professionalLines(input.professional),
-      ...periodUnseenLines(input.period),
+      ...(input.wholeDaySeen ? [] : periodUnseenLines(input.period)),
       input.wanted ? `Horário pedido (${formatTimeLabel(input.wanted.timeMin)}) INDISPONÍVEL: não há horário livre nesse pedido.` : "Não há horário livre nesse pedido.",
       input.nextDateLabel ? `A próxima data com horário livre é ${input.nextDateLabel}.` : "Não há horário livre nos próximos 7 dias.",
     ].join("\n"),

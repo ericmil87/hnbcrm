@@ -61,6 +61,7 @@ import {
   type SchedUpcoming,
   serviceListText,
   askIfCameBefore,
+  isCoupleUnit,
   type DepositNote,
   formatTimeLabel,
   newPeopleOf,
@@ -75,6 +76,7 @@ import { depositApplies, findDepositReceipt, receiptFromWithdrawn } from "./sche
 import { setHouseClientCore } from "./houseClientOps";
 import { DEPOSIT_RECEIPT_LOOKBACK_MS, MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
+import type { PartySignal } from "./schedIntent";
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
 import { type ResolvedDeposit, resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
@@ -821,6 +823,7 @@ export async function runFindSearch(
   // "Tem hoje à tarde?" com só 18h livre: a busca por turno vinha vazia e a IA dizia "hoje está cheio" (simulação de 29/12). Turno sem vaga
   // = oferece o que há no MESMO dia em outro turno, avisando. Só data de um dia: em faixa de dias a próxima data já responde.
   const askedPeriod = args.period && args.period !== "qualquer" ? args.period : undefined;
+  let wholeDaySeen = false;
   if (found.slots.length === 0 && !wantedHit && askedPeriod && args.timeMin === undefined && !args.professional && when.from === when.to) {
     const sameDay = await searchSlots(ctx, { ...base, period: undefined });
     if (sameDay.slots.length > 0) {
@@ -837,6 +840,7 @@ export async function runFindSearch(
         periodMissed: askedPeriod,
       };
     }
+    wholeDaySeen = sameDay.reason !== "unverifiable";
   }
   if (found.slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
@@ -849,6 +853,7 @@ export async function runFindSearch(
         nextDateLabel: next,
         ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin } } : {}),
         ...(professional ? { professional } : {}),
+        ...(wholeDaySeen ? { wholeDaySeen } : {}),
       }),
     };
   }
@@ -946,8 +951,12 @@ export async function chargeFindCall(
     conversationId: args.conversationId,
     existing: state,
     // Busca ACEITA pelo atendente: a pergunta de quantas pessoas (se houve) foi respondida; sem a marca, a rede de grupo volta a olhar
-    // desde a última oferta (um pedido de grupo em duas falas dentro das 6 h não passa sem `people`).
-    patch: { findCalls: { windowStart, count }, ...(state?.groupAskedAt !== undefined ? { clearGroupAsked: true } : {}) },
+    // desde a última oferta (um pedido de grupo em duas falas dentro das 6 h não passa sem `people`). Marca posta DEPOIS da última fala do
+    // cliente fica: a pergunta ainda não foi respondida (recusa e busca no mesmo turno), e sem ela a resposta vaga reabria a pergunta.
+    patch: {
+      findCalls: { windowStart, count },
+      ...(state?.groupAskedAt !== undefined && state.groupAskedAt < (access.conversation?.lastInboundAt ?? Infinity) ? { clearGroupAsked: true } : {}),
+    },
     now,
   });
   return null;
@@ -1042,8 +1051,8 @@ export async function bookOfferedTimeCore(
     argsJson: string;
     /** `preview`: valida tudo e NÃO grava (rascunho do modo sugestão com a política `auto`). */
     mode: "commit" | "preview";
-    /** O cliente falou em mais de uma pessoa depois da oferta (`mentionsGroup`): código consultado para 1 é recusado. */
-    groupSaid?: boolean;
+    /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`); ver `offerTooSmall`. */
+    groupSaid?: PartySignal;
     approvedBy?: Id<"teamMembers">;
     agentRunId?: string;
     /** Relógio do chamador (a aprovação do rascunho lê UMA vez e passa adiante). */
@@ -1096,8 +1105,16 @@ export async function bookOfferedTimeCore(
   }
 
   const people = offer.people ?? 1;
-  const tooSmall = offerTooSmall({ people, said: parsed.newPeople, groupSaid: args.groupSaid === true });
-  if (tooSmall) return outcome(tooSmall);
+  // Rascunho aprovado por uma pessoa: isto já foi conferido na prévia, com a conversa na mão (a aprovação não a relê).
+  const tooSmall =
+    args.approvedBy === undefined
+      ? offerTooSmall({ people, said: parsed.newPeople, party: args.groupSaid, coupleUnit: coupleUnitOf(access, offer.serviceId) })
+      : null;
+  if (tooSmall) {
+    // Marca a pergunta: no próximo turno a resposta do cliente vale mesmo que a IA pergunte com outras palavras (a recusa não vira laço).
+    await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { groupAskedAt: now }, now });
+    return outcome(tooSmall);
+  }
   // Prazo do sinal (`schedSettings.deposit`): só pessoa nova paga. O servidor decide quem é novo; a IA só repassa o que o cliente disse.
   const sinal = access.settings.deposit;
   let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;
@@ -1180,7 +1197,7 @@ export async function bookOfferedTimeCore(
       conversationId: args.conversationId,
       existing: state,
       // Reserva fechada: o contador de "horário tomado" recomeça (o repasse é para quem perdeu 2 horários SEGUIDOS).
-      patch: { offers: consumeOffer(offers, code), slotTakenCount: 0 },
+      patch: { offers: consumeOffer(offers, code), slotTakenCount: 0, clearGroupAsked: true },
       now,
     });
     const row = await ctx.db.get(result.appointmentId);
@@ -1219,6 +1236,20 @@ export async function bookOfferedTimeCore(
     toolError("precisa_de_pessoa", "Não foi possível registrar este horário: um repasse foi criado. Diga ao cliente que a equipe confirma."),
     { handoff }
   );
+}
+
+/** Serviço de casal em que uma vaga já são as duas pessoas (nenhum recurso do requisito recebe dois atendimentos ao mesmo tempo). */
+function coupleUnitOf(access: Extract<SchedAiAccess, { ok: true }>, serviceId: string): boolean {
+  const service = access.services.find((x) => x._id === serviceId);
+  if (!service) return false;
+  const groupRoom = service.requirements.some(
+    (r) =>
+      r.exclusive !== true &&
+      access.resources.some(
+        (x) => (r.resourceIds?.length ? r.resourceIds.includes(x._id) : x.kind === r.kind && (r.tag === undefined || (x.tags ?? []).includes(r.tag))) && x.capacity >= 2 * (r.units ?? 1)
+      )
+  );
+  return isCoupleUnit(service, groupRoom);
 }
 
 /** O sinal do agendamento REAL (o retry devolve os minutos que faltam, não o prazo inteiro). */

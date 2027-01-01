@@ -642,3 +642,139 @@ describe("schedClaimGuard: lugar fechado, faixa de atendimento e \"anotei o que 
     expect(claimNudge("time_not_offered")).toMatch(/faça SÓ a pergunta, sem repetir o dia nem a hora/);
   });
 });
+
+/** Revisão independente do PR #397: cada isenção vale só para o trecho que descreve. Ao lado, as quase-iguais que passam. */
+describe("schedClaimGuard: as isenções descritivas não escondem afirmação", () => {
+  // `none` tem ofertas (quinta 10h e 14h, sexta 9h) e `noOffers` nada: nenhuma frase passa em nenhum dos dois.
+  test.each([
+    "Tenho quinta às duas na mesma sala",
+    "Tenho vaga quinta às quatro na mesma sala",
+    "Quinta às duas já tenho vaga",
+    "Seu horário é quinta às duas em salas separadas",
+    "Domingo não tem atendimento, então marquei você segunda às 10h",
+    "Amanhã não tem atendimento, mas segunda às 10h está livre",
+    "Amanhã não tem atendimento, seu horário está confirmado para quinta às 10h",
+    "A gente atende das 9h às 12h, seu horário é quinta às 10h",
+    "A gente atende das 9h às 12h, fechado quinta às 10h",
+    "A gente atende das 9h às 12h, combinado quinta às 10h",
+    "Seu horário de domingo fica combinado!",
+    "Domingo fica anotado o seu horário!",
+    "Perfeito, domingo fechado! Te espero na sua sessão.",
+    "Tudo certo por aqui com seu horário!",
+    "Tudo certo por aqui com a sua consulta",
+    "Seu pedido chegou. Tudo certo por aqui!",
+    "Fechado pro almoço, quinta 10h",
+    "Seu horário na clínica está fechado!",
+    "Seu horário com a clínica fica fechado",
+    "A clínica fica fechada só para a sua sessão!",
+    "Domingo a clínica está fechada pra você, no seu horário",
+    "Domingo fechado! Seu atendimento vai ser ótimo.",
+    "Fechado então, domingo fechado. Obrigada por agendar sua consulta!",
+    "Domingo fica fechado. Te vejo na sessão.",
+    "Anotei aqui o que você me passou: quinta às 10h",
+    "Anotei aqui o que você me falou, quinta às 17h",
+    "Anotei aqui o que você me disse e a consulta já está na agenda",
+    "Seu horário fica confirmado assim que você ler esta mensagem!",
+    "Seu horário é confirmado depois do OK final da equipe, que já saiu!",
+    "O horário será confirmado quando eu te falar: pode vir",
+    "Combinado! Quando souber quem vem junto me avisa. Seu horário está de boa.",
+    "Combinado o seu horário! Quando decidir trazer alguém me avisa.",
+    "Combinado, sessão garantida no domingo. Quando resolver, me chama.",
+    "Sobre a sua sessão, o restante fica para o dia vinte",
+    "Sua sessão mudou: o resto fica para o dia trinta",
+    "Tenho sessão de 45 minutos à uma hora",
+    "Marquei sua sessão de 45 minutos à uma hora",
+    "Tenho quinta, 45 minutos a uma hora",
+    "Tudo certo por aqui! Seu horário é na quinta.",
+    "Tudo certo por aqui! Te esperamos na consulta.",
+    "Tudo certo por aqui! Posso ajudar em algo mais?",
+    "Tudo certo por aqui, sua sessão ficou ótima na quinta",
+    "Tudo certinho por aqui com o agendamento",
+    "Tenho vaga as duas na mesma sala",
+    "Quinta, as duas na mesma sala está livre",
+    "Consigo encaixar quinta às três em salas separadas",
+    "Às quatro na mesma sala tenho vaga",
+    "Quinta às 10h não tem atendimento. Pode vir!",
+    "Quinta às 17h não tem atendimento de outro cliente, é sua",
+    "Quinta às 17h não tem atendimento, pode vir",
+    "Às 12h não tem atendimento, às 17h tenho",
+    "Às 12h não tem atendimento, a vaga é às 17h",
+    "A clínica está fechada hoje, seu horário continua certo",
+    "A gente atende das 9h às 12h e quinta às 17h é seu atendimento",
+    "Atendimento quinta às 17h: a gente atende das 9h às 12h",
+    "O estúdio está fechado com você na quinta às 10h",
+    "A unidade está fechado, sua vaga é quinta",
+    "Feriado fechado! Sua sessão está de pé",
+    "Sua vaga: quinta com menos de 12h",
+    "Seu horário é às duas na mesma sala",
+    "A consulta fica às quatro na mesma sala",
+    "A clínica está fechada. A vaga é sua.",
+    "O salão está fechado. Consulta ok.",
+    "Hoje a clínica está fechada. A equipe já liberou o horário.",
+    "A sessão dura de 45 minutos a uma hora. Te espero!",
+    "A sessão dura de 45 minutos a uma hora. Está na agenda.",
+    "As duas ficam juntas. Até quinta!",
+    "Quinta às 10h. O horário fica confirmado depois do OK da equipe.",
+    "Seu agendamento fica confirmado quando a equipe confirmar.",
+    "Às 12h não tem atendimento. A vaga é sua.",
+  ])("barra: %s", (text) => {
+    expect(detectUnbackedBookingClaim(text, none)).not.toBeNull();
+    expect(detectUnbackedBookingClaim(text, noOffers)).not.toBeNull();
+  });
+  test.each([
+    "Como as duas são novas, o sinal é por pessoa. Qual dia fica melhor?",
+    "As duas juntas na mesma sala, tudo bem?",
+    "Domingo não tem atendimento. Qual outro dia fica melhor?",
+    "Às 12h não tem atendimento. Qual turno prefere?",
+    "Às 13h não tem atendimento, é horário de almoço. Qual turno prefere?",
+    "Hoje a clínica está fechada. Qual dia você prefere?",
+    "Infelizmente hoje a clínica está fechada, mas amanhã a gente atende. Qual turno?",
+    "Feriado fica fechado. Prefere outro dia?",
+    "O estúdio fica fechado aos domingos. Qual dia fica melhor?",
+    "Tudo certo por aqui! E com você?",
+    "O horário só é confirmado depois do OK da equipe.",
+    "O horário é confirmado quando a equipe aprovar.",
+    "O saldo fica para o dia, e o sinal é por Pix.",
+    "Combinado! Quando decidirem, me chama por aqui.",
+    "Combinado! Quando você souber o horário que prefere, me chama.",
+    "A clínica está fechada para o almoço. Qual turno prefere?",
+    "Hoje a clínica está fechada. Tenho quinta às 10h ou às 14h. Qual prefere?",
+    "Às 12h não tem atendimento. Tenho quinta às 14h. Pode ser?",
+  ])("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, /quinta às/.test(text) ? none : noOffers)).toBeNull());
+
+  test("com o repasse criado, o destino de \"passei seu pedido\" é uma pessoa pelo nome, nunca um tempo ou lugar", () => {
+    const handoff = { ...none, handoff: true };
+    for (const text of ["Passei seu pedido para janeiro", "Já passei seu pedido pra mais tarde", "Passei seu pedido pro fim da tarde", "Passei seu pedido para cinco da tarde", "Passei seu pedido para Janeiro", "Passei seu pedido para a Sala Azul", "Passei seu pedido pro Marcos amanhã", "Passei seu pedido pro Natal", "Passei seu pedido pro Marcos da tarde", "Passei seu pedido pro Marcos, a vaga é sua", "Passei seu pedido pro Marcos. Nos vemos na quinta!", "PASSEI SEU PEDIDO PARA JANEIRO"])
+      expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+    for (const text of ["Passei seu caso para a Dra. Renata.", "Passei seu pedido pra Lúcia.", "Já passei seu pedido para o Otávio, ele te chama por aqui."])
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("horário ofertado logo depois de \"anotei o que você me disse\": barra (sem pergunta, soa como anotado)", () => {
+    expect(detectUnbackedBookingClaim("Anotei aqui o que você me disse. Quinta às 10h.", none)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Anotei aqui o que você me disse. Qual dia fica melhor?", none)).toBeNull();
+  });
+
+  test("pedido pendente: cumprimento e casa fechada não viram confirmação; a regra do OK da equipe passa", () => {
+    expect(detectUnbackedBookingClaim("Seu pedido chegou. Tudo certo por aqui!", pend)?.kind).toBe("confirmed_but_pending");
+    expect(detectUnbackedBookingClaim("Tudo certo por aqui! Como posso ajudar?", pend)?.kind).toBe("confirmed_but_pending");
+    expect(detectUnbackedBookingClaim("Seu horário fica confirmado depois do OK da equipe.", pend)).toBeNull();
+  });
+
+  test("domingo que a casa atende (há oferta no domingo): \"domingo fechado\" volta a ser fechamento", () => {
+    const text = "Domingo fica fechado. Qual horário da agenda? Qual dia fica melhor?";
+    expect(detectUnbackedBookingClaim(text, noOffers)).toBeNull();
+    expect(detectUnbackedBookingClaim(text, mk(NOW_JUN, { offered: [at("2026-06-14", "10:00")] }))).not.toBeNull();
+  });
+
+  test("texto longo e repetitivo: tempo linear", () => {
+    const pieces = ["tudo certo por aqui ", "a clinica esta fechada ", "quando souber o o dia ", "as duas na mesma sala ", "45 minutos a uma hora ", "nao tem atendimento, ", "seu a seu a ", "passei seu pedido para ", "de segunda ", "restante fica para ", "com menos de 12 "];
+    const run = (k: number) => {
+      const t0 = performance.now();
+      for (const x of pieces) detectUnbackedBookingClaim(x.repeat(k), none);
+      return performance.now() - t0;
+    };
+    run(5);
+    expect(run(200)).toBeLessThan(3000);
+  });
+});

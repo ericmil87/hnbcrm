@@ -59,8 +59,8 @@ export const internalBookOfferedTime = internalMutation({
     argsJson: v.string(),
     /** `preview` = rascunho do modo sugestão com a política `auto`: valida e não grava. */
     mode: v.optional(v.union(v.literal("commit"), v.literal("preview"))),
-    /** O cliente falou em mais de uma pessoa depois da oferta. */
-    groupSaid: v.optional(v.boolean()),
+    /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`): número, grupo sem tamanho (`true`), só ele (`false`) ou dúvida. */
+    groupSaid: v.optional(v.union(v.number(), v.boolean(), v.literal("duvida"), v.literal("casal"))),
     agentRunId: v.optional(v.string()),
   },
   returns: schedToolOutcomeValidator,
@@ -150,6 +150,8 @@ export const internalSimulateFind = internalQuery({
         timezone: v.string(),
         hasMore: v.boolean(),
         period: v.optional(v.string()),
+        /** O turno pedido não tinha vaga: as ofertas são do mesmo dia, em outro turno (e `period` vem ausente). */
+        periodMissed: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"), v.literal("qualquer"))),
         people: v.number(),
         startTimes: v.array(v.number()),
         /** Alinhado a `startTimes`, só para grupo em serviço que pode dividir. */
@@ -176,7 +178,9 @@ export const internalSimulateFind = internalQuery({
         echo: searched.echo,
         timezone: searched.tz,
         hasMore: searched.hasMore,
-        ...(parsed.args.period ? { period: parsed.args.period } : {}),
+        // `searched.args`: a busca pode ter trocado o turno pedido pelo dia inteiro
+        ...(searched.args.period ? { period: searched.args.period } : {}),
+        ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
         people: parsed.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
         ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),

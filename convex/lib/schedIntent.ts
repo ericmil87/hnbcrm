@@ -21,18 +21,30 @@ const PRESENCA = /\b(?:confirm\w*\s+(?:a\s+|minha\s+|nossa\s+)?presenca|presenca
 /** Parentesco/companhia: sem isto, "eu e a Maria", "meu cabelo também" ou "para mim" não são grupo. */
 const KIN = "(?:filho|filha|marido|esposa|esposo|mulher|namorad[oa]|amig[oa]|mae|pai|irma[o]?|prima|primo|tia|tio|avo|neto|neta|sobrinh[oa]|colega|noiv[oa]|genro|nora|vizinh[oa])";
 const NUM = "(?:duas|dois|tres|quatro|2|3|4)";
+/** `GRUPO_COUNT` aceita grupos maiores que o teto da IA ("somos 5 pessoas"): a recusa manda repassar. */
+const NUM_ANY = "(?:duas|dois|tres|quatro|cinco|seis|[2-9])";
 /** Verbo de marcar logo depois de "vamos/vão/vêm" ("vamos fazer", "vão marcar"): "vamos viajar", "vão levar" não são o pedido. */
 const BOOK_VERB = "(?:fazer|marcar|agendar|cortar|querer)";
 /** Número de pessoas dito às claras ("pra nós três", "somos em 3", "a gente é em 3", "somos um casal"): vale sem outra palavra de intenção. */
 const GRUPO_COUNT = new RegExp(
-  `\\b(?:(?:para|pra)\\s+${NUM}\\s+pessoas|(?:para|pra)\\s+nos\\s+${NUM}|(?:somos|seremos|vamos em)\\s+(?:em\\s+)?${NUM}\\b|a gente\\s+(?:e|eh|somos|vai ser|vamos ser)\\s+(?:em\\s+)?${NUM}\\b|somos\\s+(?:um|uma)\\s+(?:casal|dupla|trio|familia)|(?:nos|a gente)\\s+(?:dois|duas|tres)\\s+(?:queremos|quer|gostariamos|vamos\\s+${BOOK_VERB})|nos\\s+(?:dois|duas|tres)\\s+(?:juntos|juntas))\\b`
+  `\\b(?:(?:para|pra)\\s+${NUM_ANY}\\s+pessoas|(?:para|pra)\\s+nos\\s+${NUM}|(?:somos|seremos|vamos em)\\s+(?:em\\s+)?${NUM_ANY}\\b|a gente\\s+(?:e|eh|somos|vai ser|vamos ser)\\s+(?:em\\s+)?${NUM}\\b|somos\\s+(?:um|uma)\\s+(?:casal|dupla|trio|familia)|(?:nos|a gente)\\s+(?:dois|duas|tres)\\s+(?:queremos|quer|gostariamos|vamos\\s+${BOOK_VERB})|nos\\s+(?:dois|duas|tres)\\s+(?:juntos|juntas))\\b`
 );
-/** "São 2 meninos", "somos duas amigas": número + gente, sem outra palavra de intenção. Idade ("são 2 crianças de 5 anos") não muda nada. */
-const COUNT_FOLKS = new RegExp(`\\b(?:sao|serao|vao ser|eh)\\s+(?:para\\s+|pra\\s+)?${NUM}\\s+(?:pessoas|menin[oa]s|rapazes|mocas|homens|mulheres|amig[oa]s|criancas|adultos|clientes)\\b`);
+const FOLKS = "(?:pessoas|menin[oa]s|rapazes|mocas|homens|mulheres|amig[oa]s|criancas|adultos|clientes)";
+/** "É pra 3 amigas": número + gente com "para". ("Somos 2 amigas" já é `GRUPO_COUNT`.) */
+const COUNT_FOR = new RegExp(`\\b(?:sao|serao|vao ser|eh)\\s+(?:para|pra)\\s+${NUM}\\s+${FOLKS}\\b`);
+/** "São 2 meninos." como frase INTEIRA (sem "?"): é a contagem de quem vai. */
+const COUNT_ALONE = new RegExp(`^\\W*(?:(?:sim|isso|entao|ah|olha|na verdade)\\W+)?(?:sao|serao|vao ser|eh)\\s+${NUM}\\s+${FOLKS}\\W*$`);
+/** No meio de outra frase é só um indício ("sábado, são 2 meninos"); "tenho filhos, são 2 meninos" e "são 2 pessoas atendendo" não são quem vai. */
+const COUNT_LOOSE = new RegExp(`\\b(?:sao|serao|vao ser|eh)\\s+${NUM}\\s+${FOLKS}\\b(?!\\s+(?:que\\s+)?(?:\\w+ndo|atendem|trabalham)\\b)`);
+const HAS_KIDS = /\b(?:tenho|temos|tem)\b/;
+/** Frases com a própria pontuação ("?" muda o sentido da contagem). */
+const sentencesOf = (raw: string): string[] => (raw.match(/[^.!?\n]+[.!?\n]*/g) ?? []).filter((x) => /[\p{L}\d]/u.test(x));
 /** Companhia/parentesco: exige também intenção de marcar (`BOOKING_INTENT`). */
 const GRUPO_KIN = new RegExp(
-  `\\b(?:(?:eu|nos)\\s+e\\s+(?:(?:a|o)\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|gostariamos|precisamos|querem|(?:vamos|vem|vao)\\s+${BOOK_VERB})\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer|vai|vem|gostaria|precisa)\\b)`
+  `\\b(?:(?:eu|nos)\\s+e\\s+(?:(?:a|o)\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|gostariamos|precisamos|querem|(?:vamos|vem|vao)\\s+${BOOK_VERB})\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer(?!\\s+(?:ir|vir)\\b)|gostaria|precisa)\\b)`
 );
+/** "Meu marido vai comigo", "vou com minha mãe": vai junto, mas pode ser só companhia (indício, não certeza). */
+const KIN_COMES = new RegExp(`\\b(?:vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:quer|vai|vem)\\s+(?:ir|vir)\\s+(?:junto|comigo))|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:vai|vem|quer)\\b)`);
 /** Palavras que NÃO são nome de acompanhante: título ("eu e o Dr. Paulo"), coisa ("eu e o plano"), possessivo, dia, advérbio. */
 const NOT_PERSON =
   "(?:dr|dra|doutor|doutora|professor|professora|prof|profa|plano|convenio|cartao|seguro|banco|sistema|site|app|aplicativo|horario|dia|resto|final|fim|minha|meu|minhas|meus|sua|seu|uma|um|voce|voces|vc|vcs|que|nao|isso|melhor|hoje|amanha|depois|semana|manha|tarde|noite|segunda|terca|quarta|quinta|sexta|sabado|domingo|agora|logo|cedo|mais|ja|so|marcar|agendar)";
@@ -100,7 +112,7 @@ const PRA_MIM_CAP = /\b(?:[Pp]ara|[Pp]ra)\s+[Mm]im\s+[Ee]\s+(?:[Pp]ara|[Pp]ra|[P
  * "pra mim e Caio me indicou" (quem indicou) não virar grupo. Dia, mês e saudação com maiúscula não são gente.
  */
 const PRA_MIM_NAME =
-  /\b(?:[Pp]ara|[Pp]ra)\s+[Mm]im\s+[Ee]\s+(?:[ao]\s+)?(?!(?:Segunda|Ter[cç]a|Quarta|Quinta|Sexta|S[aá]bado|Domingo|Hoje|Amanh[aã]|Janeiro|Fevereiro|Mar[cç]o|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro|Natal|Obrigad[oa]|Bom|Boa|Pix|Doutora?|Dra?)(?!\p{L}))\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?\s*(?=$|[.!?,;\n]|(?:juntos|juntas|na|no|[àa]s|amanh[aã]|hoje|dia)(?!\p{L}))/u;
+  /\b(?:[Pp]ara|[Pp]ra)\s+[Mm]im\s+[Ee]\s+(?:[ao]\s+)?(?!(?:Segunda|Ter[cç]a|Quarta|Quinta|Sexta|S[aá]bado|Domingo|Hoje|Amanh[aã]|Janeiro|Fevereiro|Mar[cç]o|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro|Natal|Obrigad[oa]|Bom|Boa|Pix|Doutora?|Dra?|Perfeito|Perfeita|[OÓ]timo|[OÓ]tima|Maravilha|Beleza|Blz|Certo|Certinho|Show|Legal|Massa|Top|Valeu|Ok|Okay|Sim|N[aã]o|Isso|Fechado|Combinado|Ent[aã]o|Tamb[eé]m|Por|Pode|Posso|Quero|Queria|Gostaria|Qual|Quando|Quanto|Como|Onde|Tem|Tenho|Se|Mas|Agora|Depois|Seria|Prefiro|Aguardo|Espero|Ol[aá]|Oi|Ah|Muito|Mais|Nada|S[oó]|Aqui|Esse|Essa|Este|Esta|Urgente)(?!\p{L}))\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?\s*(?=$|[.!?,;\n]|(?:juntos|juntas|na|no|[àa]s|amanh[aã]|hoje|dia)(?!\p{L}))/u;
 /** "quero levar minha irmã comigo amanhã às 16h": só com data ou hora na mesma frase; a que só vai ver/esperar sai antes (`VIEW_ONLY`). */
 const BRING_KIN_SLOT = new RegExp(`\\b(?:quero|queria|gostaria de|vou)\\s+(?:levar|trazer)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+(?:comigo|junto)\\b[^.!?]{0,40}?(?:\\b(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|dia\\s+\\d)|\\bas\\s+\\d)`);
 
@@ -119,7 +131,7 @@ const NOS_N_PAST = /\bja\b|\b(?:conversamos|falamos|fizemos|viemos|tivemos|vimos
 /** "Só pra mim", "só eu", "a sessão é só minha", "apenas eu": negação explícita vence qualquer menção a outra pessoa. */
 const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|meu|uma\s+pessoa)\b|\bsou so eu\b|\bsou eu mesm[oa]\b|\b(?:1|uma)\s+pessoa\b|^\s*(?:so\s+)?(?:1|uma|eu)\s*[.!]?\s*$|\beh\s+(?:so\s+)?(?:pra|para)\s+mim\b(?!\s+e\b)/;
 /** A companhia só espera/acompanha: não é mais uma pessoa a atender. */
-const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:espera\w*|acompanha\w*|assiste|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
+const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:vai\s+|vem\s+)?(?:me\s+)?(?:espera\w*|acompanha\w*|assist\w+|leva\w*|busca\w*|dirig\w+|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
 const MARCAR = /\b(?:marcar|agendar|horario|vaga|consulta|sessao|atendimento|agenda)\b/;
 
 /**
@@ -134,30 +146,49 @@ const PRA_N_PEOPLE =
   /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
 const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
 /** A companhia só vai ver/assistir/acompanhar ("vou levar minha filha também pra ela ver"). */
-const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:assistir|olhar|esperar|acompanhar)\b/;
+const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:me\s+)?(?:assistir|olhar|esperar|acompanhar)\b|\b(?:fica|ficar|ficam)\s+(?:so\s+)?(?:\w+\s+){0,2}?(?:esperando|aguardando|assistindo|olhando|na\s+recepcao|no\s+carro)\b|\b(?:ela|ele)\s+(?:me\s+)?(?:espera|aguarda)\b/;
+/** Quem só dá carona ("ela me leva de carro", "é ele quem dirige"). */
+const RIDE_ONLY = /\b(?:me|nos)\s+(?:leva|levar|busca|buscar|deixa|deixar|traz)\b|\b(?:ela|ele|quem|que)\s+(?:vai\s+)?(?:dirige|dirigir|dirigindo)\b|\bde\s+carona\b/;
+const notServed = (n: string): boolean => VIEW_ONLY.test(n) || RIDE_ONLY.test(n);
 const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cortar)|quer\s+(?:fazer|cortar))\s+(?:junto|tambem)\b/;
+
+/**
+ * O quanto o texto prova que vai MAIS DE UMA pessoa ser atendida:
+ *  - `certo`: disse o número, ou pediu para si e para outra pessoa;
+ *  - `duvida`: outra pessoa vai junto, mas não se sabe se ela é atendida ("meu marido vai comigo");
+ *  - `casal`: o nome do serviço já fala em duas pessoas ("massagem de casal"): depende de como ele está cadastrado.
+ */
+export type GroupEvidence = "certo" | "duvida" | "casal";
+export function groupEvidence(text: string): GroupEvidence | null {
+  const raw = withEh(text);
+  const n = norm(raw);
+  if (ONLY_ME.test(n) || COMPANION_ONLY.test(n)) return null;
+  if (PAST.test(n)) {
+    // "Somos 4 amigos, dá pra amanhã às 10h? Todos já fomos aí": o passado de uma frase não apaga o pedido feito em OUTRA (simulação de 29/12).
+    const all = sentencesOf(raw);
+    const found = all.filter((p) => !PAST.test(norm(p))).map((p) => (all.length > 1 ? groupEvidence(p) : null));
+    return found.find((x) => x === "certo") ?? found.find((x) => x !== null) ?? null;
+  }
+  const booking = BOOKING_INTENT.test(n);
+  const unserved = notServed(n);
+  const sentences = sentencesOf(raw).map((p) => ({ n: norm(p), asks: p.includes("?") }));
+  if (GRUPO_COUNT.test(n) || COUNT_FOR.test(n) || PRA_N_PEOPLE.test(n) || sentences.some((p) => !p.asks && COUNT_ALONE.test(p.n))) return "certo";
+  if (OTHER_TOO.test(n) && !unserved) return "certo";
+  if (PRA_MIM_NAME.test(raw)) return "certo";
+  if (booking) {
+    if (PRA_KIN_MIM.test(n) || GRUPO_KIN.test(n)) return "certo";
+    if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return "certo";
+    if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw) || mentionsCompanionByName(n)) return "certo";
+  }
+  // 2ª revisão do #259: "vou levar minha filha também" dita SOZINHA não tem verbo de marcar e conta; a que só vai ver/esperar/dar carona não
+  if (!unserved && (BRING_KIN.test(n) || BRING_KIN_SLOT.test(n) || (booking && KIN_COMES.test(n)))) return "duvida";
+  if (sentences.some((p) => !p.asks && COUNT_LOOSE.test(p.n) && !HAS_KIDS.test(p.n))) return "duvida";
+  return booking && CASAL.test(n) ? "casal" : null;
+}
 
 /** O texto fala de MAIS DE UMA pessoa que querem marcar? (número de pessoas, ou parentesco/companhia + intenção de marcar; "só eu" vence.) */
 export function mentionsGroup(text: string): boolean {
-  const raw = withEh(text);
-  const n = norm(raw);
-  if (ONLY_ME.test(n) || COMPANION_ONLY.test(n)) return false;
-  if (PAST.test(n)) {
-    // "Somos 4 amigos, dá pra amanhã às 10h? Todos já fomos aí": o passado de uma frase não apaga o pedido feito em OUTRA (simulação de 29/12).
-    const others = raw.split(/[.!?\n]+/).filter((p) => p.trim() && !PAST.test(norm(p)));
-    return others.length > 0 && raw.split(/[.!?\n]+/).filter((p) => p.trim()).length > 1 && others.some((p) => mentionsGroup(p));
-  }
-  if (GRUPO_COUNT.test(n) || COUNT_FOLKS.test(n) || PRA_N_PEOPLE.test(n)) return true;
-  // 2ª revisão do #259: "vou levar minha filha também, ela corta junto" dita SOZINHA não tem verbo de marcar e é grupo; a que só vai ver/assistir não
-  if ((BRING_KIN.test(n) || OTHER_TOO.test(n)) && !VIEW_ONLY.test(n)) return true;
-  if (BRING_KIN_SLOT.test(n) && !VIEW_ONLY.test(n)) return true;
-  if (PRA_MIM_NAME.test(raw)) return true;
-  if (!BOOKING_INTENT.test(n)) return false;
-  if (PRA_KIN_MIM.test(n)) return true;
-  if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;
-  if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return true;
-  if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw)) return true;
-  return mentionsCompanionByName(n);
+  return groupEvidence(text) !== null;
 }
 
 /** O cliente fala do PRÓPRIO horário ("minha sessão já está marcada", "já tenho horário", "marquei quinta"): só aí o texto seguro da premissa falsa. */
@@ -360,6 +391,147 @@ export function customerTextForGroup(history: ReadonlyArray<{ de: string; texto:
     if (history[i].de === "ia" && /\d{1,2}\s*h(?:\d{2})?\b|\d{1,2}:\d{2}/.test(history[i].texto)) break;
   }
   return customerSinceOffer(history);
+}
+
+/** Sobra do formatador do histórico ("[áudio transcrito]: não", "sim (editada)"). */
+const bareText = (t: string): string => t.replace(/^\s*\[áudio transcrito\]:\s*/i, "").replace(/\s*\(editada\)\s*$/i, "");
+
+const HOUR_CITED = /\d{1,2}\s*(?:h\b|hs\b|hrs\b|horas?\b|:\d{2})|[àÀ]s\s+\d/i;
+/** "pra 2", "pra duas" (hora é feminina: "pra dois" é gente), sem gente logo depois. */
+const PRA_N_HOUR = /\b(?:para|pra)\s+(duas|tr[eê]s|quatro|[2-4])(?![\p{L}\d])(?!\s+(?:pessoas|menin|rapaz|mo[cç]as|homens|mulheres|amig|crian[cç]as|adultos|clientes))/giu;
+
+/**
+ * "Pode marcar pra 2 então" respondendo a uma oferta das 14:00: o 2 é a HORA. Tira o "pra N" quando N bate (em 12 h) com uma hora ofertada e a
+ * própria mensagem não cita a hora de outro jeito ("às 14h pra 2" continua sendo gente).
+ */
+export function withoutOfferHour(text: string, offerHours: readonly number[]): string {
+  if (offerHours.length === 0 || HOUR_CITED.test(text)) return text;
+  return text.replace(PRA_N_HOUR, (all, word: string) => (offerHours.some((h) => h % 12 === (COUNT_WORD[norm(word)] ?? Number(word))) ? "" : all));
+}
+
+/**
+ * O que a conversa diz sobre QUANTAS pessoas vão, para a reserva de um código consultado para menos gente:
+ * número = tamanho dito; `true` = grupo sem tamanho; `"duvida"`/`"casal"` = ver `GroupEvidence`; `false` = o cliente disse que é só ele;
+ * `undefined` = nada dito (ou a dúvida já foi perguntada e a resposta não trouxe ninguém).
+ */
+export type PartySignal = number | boolean | "duvida" | "casal" | undefined;
+
+const ASKS_OTHERS = new RegExp(
+  `\\b(?:mais\\s+alguem|mais\\s+(?:uma\\s+)?pessoas?|outras?\\s+pessoas?|acompanhantes?|alguem\\s+(?:mais|junto|vai|com)|tambem\\s+(?:vai|vao|vem|sera|serao|participa)|(?:vai|vao|vem)\\s+(?:\\w+\\s+){0,4}?(?:tambem|juntos?|juntas?|com\\s+(?:voce|vc))|(?:os|as|voces|vcs)\\s+(?:dois|duas|tres|quatro)|juntos|juntas|(?:seu|sua)\\s+${KIN})\\b`
+);
+const ASKS_ALONE = /\b(?:so|apenas|somente)\s+(?:(?:para|pra)\s+)?(?:voce|vc|uma\s+pessoa)\b|\bsozinh[ao]\b|\b(?:para|pra)\s+(?:uma|1)\s+pessoa\b/;
+const ASKS_COUNT = /\bquant[oa]s\s+(?:pessoas|vao|sao|serao|vem)\b/;
+/** Pergunta de outro assunto (visita anterior): o "não" dela não fala de quantas pessoas vão. */
+const ASKS_VISIT = /\b(?:primeira\s+vez|antes|ja\s+(?:\w+\s+)?(?:veio|vieram|foi|foram|fez|fizeram|conhec\w+)|alguma\s+vez)\b/;
+
+type PartyQuestion = { others: boolean; alone: boolean; count: boolean; mixed: boolean };
+/** A fala da IA/equipe pergunta quantas pessoas vão? `mixed` = há outra pergunta junto: "sim" e "não" soltos não provam nada. */
+function partyQuestionOf(text: string): PartyQuestion | null {
+  const asks = sentencesOf(text).filter((p) => p.includes("?")).map((p) => norm(withEh(p)));
+  const about = asks.filter((p) => !ASKS_VISIT.test(p) && (ASKS_OTHERS.test(p) || ASKS_ALONE.test(p) || ASKS_COUNT.test(p)));
+  if (about.length === 0) return null;
+  const has = (re: RegExp) => about.some((p) => re.test(p));
+  return { others: has(ASKS_OTHERS), alone: has(ASKS_ALONE), count: has(ASKS_COUNT), mixed: asks.length > about.length };
+}
+
+const SAYS_NO = /^\W*(?:nao|ninguem|nenhum[a]?|negativo)\b(?!\s+(?:sei|entendi)\b)/;
+const SAYS_YES = /^\W*(?:sim|isso|vai|vao|vamos|claro|com certeza|exato|aham|uhum|ss?)\b/;
+const NOT_ONLY_ME = /\bnao\s+(?:eh|e|sou|vai\s+ser|seria)\s+(?:so|apenas|somente)\b/;
+const OTHER_SERVED = new RegExp(
+  `\\b(?:ela|ele|elas|eles|(?:minha|meu)\\s+${KIN})\\s+(?:tambem\\b(?!\\s+nao\\b)|(?:vai|vao|quer|querem)\\s+(?:sim|fazer|participar|ser\\s+atendid\\w*))`
+);
+
+const WHO = `(?:(?:minha|meu)\\s+${KIN}|(?:minhas|meus)\\s+[a-z]+s)`;
+/** Respondendo a uma oferta, "minha irmã vai também" ou "vou levar meu filho" já pede a pergunta, mesmo sem verbo de marcar. */
+const SOMEONE_ALONG = new RegExp(
+  `\\b${WHO}\\s+(?:tambem\\s+(?:vai|vao|vem|quer|querem)|(?:vai|vao|vem|quer|querem)\\s+(?:(?:ir|vir|fazer)\\s+)?(?:tambem|junto|comigo))\\b|\\b(?:vou\\s+levar|levo|levarei|vou\\s+com)\\s+(?:(?:a|o)\\s+)?${WHO}(?:\\s+(?:tambem|juntos?|juntas?|comigo))?\\s*(?=$|[.!,;\\n])`
+);
+/** `groupEvidence` de quem está respondendo a uma oferta. */
+function evidenceAtOffer(text: string): GroupEvidence | null {
+  const n = norm(withEh(text));
+  const found = groupEvidence(text);
+  if (found !== null || ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n) || notServed(n)) return found;
+  return SOMEONE_ALONG.test(n) ? "duvida" : null;
+}
+/** Só a pessoa, como resposta a "vai mais alguém?": "minha irmã", "sim, meu marido". */
+const ANSWER_WHO = new RegExp(`^\\W*(?:(?:sim|vai|isso|so)\\W+)*(?:(?:a|o)\\s+)?${WHO}\\W*$`);
+const ANSWER_ONE = /^\W*(?:uma|um)(?:\s+(?:so|mesmo|pessoa))+\W*$/;
+
+const sizeIn = (text: string): number | true => {
+  const n = groupCountAnswer(text);
+  if (typeof n === "number") return n;
+  const m = /\b(?:para|pra|somos|sao|em)\s+(?:nos\s+)?(duas|dois|tres|quatro|cinco|seis|[2-9])\b/.exec(norm(withEh(text)));
+  return m ? (COUNT_WORD[m[1]] ?? Number(m[1])) : true;
+};
+
+/** Resposta do cliente à pergunta de quantas pessoas. `undefined` = não respondeu nada sobre isso. */
+function partyAnswer(raw: string, clean: string, q: PartyQuestion): number | boolean | undefined {
+  const n = norm(withEh(raw));
+  const onlyAlone = q.alone && !q.others && !q.count;
+  const no = SAYS_NO.test(n);
+  if (NOT_ALONE.test(n) || (onlyAlone && NOT_ONLY_ME.test(n))) return true;
+  if (saysAloneNow(raw) || ANSWER_ONE.test(n)) return false;
+  const count = groupCountAnswer(raw);
+  if (typeof count === "number" && count >= 2) return count;
+  if (count === "grupo" && !no) return true;
+  const evidence = evidenceAtOffer(q.count ? raw : clean);
+  if (evidence === "certo") return sizeIn(raw);
+  if (OTHER_SERVED.test(n) && !notServed(n)) return true;
+  if (no) return q.mixed && ANSWER_ALONE.test(n) ? undefined : onlyAlone;
+  if (evidence === "duvida" || (q.others && ANSWER_WHO.test(n))) return true; // perguntado se vai mais alguém, disse quem vai
+  if (!q.mixed && SAYS_YES.test(n) && q.others !== q.alone) return q.others;
+  return undefined;
+}
+
+/**
+ * Lê a conversa (desde a última reserva: o chamador corta) e devolve o que vale AGORA sobre quantas pessoas vão. Cada leva de mensagens do
+ * cliente atualiza o anterior: dizer grupo ou dizer que é só ele vale até ele mesmo mudar. Depois da pergunta de quantas pessoas vão, só a
+ * resposta conta; a DÚVIDA rende uma pergunta só (qualquer resposta que não traga outra pessoa a encerra), o grupo dito com certeza só sai com
+ * uma resposta que o negue. `asked` = uma recusa já mandou perguntar: vale mesmo que a pergunta da IA use outras palavras.
+ */
+export function partySignalOf(history: ReadonlyArray<{ de: string; texto: string }>, opts: { offerHours?: readonly number[]; asked?: boolean } = {}): PartySignal {
+  let now: PartySignal = undefined;
+  let spoken: string[] = [];
+  for (let i = 0; i < history.length; ) {
+    if (history[i].de !== "cliente") {
+      spoken.push(bareText(history[i++].texto));
+      continue;
+    }
+    const burst: string[] = [];
+    while (i < history.length && history[i].de === "cliente") burst.push(bareText(history[i++].texto));
+    const clean = burst.map((x) => withoutOfferHour(x, opts.offerHours ?? []));
+    const asked = spoken.join("\n");
+    spoken = [];
+    const open: boolean = now === "duvida" || now === "casal";
+    const q = partyQuestionOf(asked);
+    if (q) {
+      const answer = partyAnswer(burst.join("\n"), clean.join("\n"), q);
+      if (answer !== undefined) now = answer;
+      else if (open) now = undefined;
+      continue;
+    }
+    if (opts.asked && asked && now !== undefined && now !== false) {
+      // A recusa mandou perguntar e a IA usou outras palavras: "não" seco (fora da pergunta de visita) nega; a dúvida acaba de qualquer jeito.
+      if (asked.includes("?") && !ASKS_VISIT.test(norm(asked)) && ANSWER_ALONE.test(norm(burst.join(" ")))) now = false;
+      else if (open) now = undefined;
+    }
+    let found = false;
+    for (const text of [...clean, ...(clean.length > 1 ? [clean.join("\n")] : [])]) {
+      if (found && text === clean.join("\n")) break; // a leva junta só serve quando nenhuma mensagem, sozinha, disse nada
+      if (saysAloneNow(text)) {
+        now = false;
+        found = true;
+        continue;
+      }
+      const evidence = evidenceAtOffer(text);
+      if (evidence === null) continue;
+      found = true;
+      if (evidence === "certo") now = sizeIn(text);
+      // grupo já dito continua valendo; o indício não o rebaixa, nem reabre a dúvida que a resposta acabou de encerrar
+      else if (now === false || now === undefined) now = opts.asked && open ? undefined : evidence;
+    }
+  }
+  return now;
 }
 
 /** O cliente citou um serviço que NÃO é o do agendamento que já tem? (tem corte marcado e pede horário de barba: não é remarcar.) */

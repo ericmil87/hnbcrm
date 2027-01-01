@@ -11,6 +11,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Menos "Vou confirmar os horários com a equipe".** Frases como "hoje a clínica está fechada", "a gente atende das 9h às 12h" e "combinado, quando souber o dia me chama" não são mais confundidas com horário marcado. A proteção contra confirmar um horário que não existe continua igual.
 - **A mensagem do sinal chega ao cliente.** "Aviso com menos de 12h", "de 45 minutos a uma hora" e "as duas são primeira vez", "as duas ficam juntas" eram lidos como hora marcada, e a mensagem com o Pix era trocada por um texto padrão.
 - **"Hoje está cheio" só quando está.** Se não há vaga à tarde, mas há às 18h, a IA agora oferece as 18h. E, quando ela consulta só a tarde, não diz mais que as 18h estão ocupadas sem ter olhado.
+- **Teste da IA com grupo e sinal.** No simulador do Atendente, a marcação agora se completa ao longo da conversa, inclusive para grupo com sinal.
 - **Consulta de horários mais direta.** A IA não perde mais a primeira busca por escrever o serviço com a duração junto, como em "Sessão (1 h)".
 
 ## [0.105.0] - 2026-12-29

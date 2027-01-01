@@ -83,13 +83,7 @@ const DURATION_RES: RegExp[] = [
   // "dura entre 1h e 1h30" ("tenho vaga entre 2 e 4h" é horário)
   new RegExp(`(?<=\\b(?:dura|duram|durar|leva|levam)[ \\t]+)entre[ \\t]+\\d{1,2}[ \\t]*(?:h|hs|hrs)?(?:[ \\t]*\\d{2})?[ \\t]+e[ \\t]+${DUR}`, "g"),
   // "dura 1h", "leva cerca de 1h30", "duração: 1h", "dura de 1 a 2h"
-  new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*:?[ \\t]*${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|-|–)[ \\t]*)?${DUR}`, "g"),
-  // "de 45 minutos a uma hora": por extenso ("uma hora da tarde" continua hora)
-  /\b\d{1,3}[ \t]*min(?:utos?)?[ \t]+(?:a|ou)[ \t]+uma[ \t]+hora\b(?![ \t]+(?:da|do|em)\b)(?![ \t]+e[ \t]+(?:meia|quinze|trinta|vinte|dez|\d))/g,
-  // "falta ou aviso com menos de 12h": prazo, não hora do dia
-  /\bcom[ \t]+(?:menos|mais)[ \t]+de[ \t]+\d{1,2}[ \t]*(?:h|hs|hrs|horas?)\b(?![ \t]*\d)/g,
-  // "como as duas são primeira vez", "as três querem": gente, não "às duas"
-  /\bas[ \t]+(?:duas|tres|quatro)(?=[ \t]+(?:sao|querem|ja|pessoas|juntas|vieram|nunca|podem|preferem|ficam|ficariam|na[ \t]+mesma[ \t]+sala|em[ \t]+salas)\b)/g,
+  new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*(?::[ \\t]*)?${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|-|–)[ \\t]*)?${DUR}`, "g"),
   // "1h de duração", "12 h de antecedência" (aqui a palavra prova: qualquer número)
   /\b\d{1,2}[ \t]*(?:h|hs|hrs)(?:[ \t]*\d{2})?(?=[ \t]+de[ \t]+(?:duracao|antecedencia)\b)/g,
 ];
@@ -107,6 +101,50 @@ const DESCRIPTION_RES: RegExp[] = [
 ];
 
 const blankOf = (m: string) => " ".repeat(m.length);
+
+const WEEKDAY_WORD = /\b(?:domingo|segunda|terca|quarta|quinta|sexta|sabado|hoje|amanha|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/;
+/** "de 45 minutos a uma hora", por extenso. Com crase ("sessão de 45 minutos à uma hora") ou dia na frase sem verbo de duração é hora. */
+const WORD_DURATION = /\b\d{1,3}[ \t]*min(?:utos?)?[ \t]+(a|ou)[ \t]+uma[ \t]+hora\b(?![ \t]+(?:da|do|de|em|na|no)\b)(?![ \t]+e[ \t]+(?:meia|quinze|trinta|vinte|dez|\d))/g;
+const DURATION_VERB = /\b(?:dura|duram|durar|duracao|leva|levam)[ \t]*(?::[ \t]*)?(?:(?:de|em media|cerca de|entre|uns)[ \t]+){0,2}$/;
+/** "Falta ou aviso com menos de 12h": prazo, não hora do dia (com dia na frase continua hora). */
+const NOTICE_DEADLINE = /\bcom[ \t]+(?:menos|mais)[ \t]+de[ \t]+\d{1,2}[ \t]*(?:h|hs|hrs|horas?)\b(?![ \t]*\d)/g;
+/** "Como as duas são primeira vez", "as duas ficam juntas": GENTE, não "às duas". O que vem depois tem de provar que são pessoas. */
+const PEOPLE_COUNT =
+  /\bas[ \t]+(?:duas|tres|quatro)(?=[ \t]+(?:sao[ \t]+(?:primeira|novas|clientes|amigas|irmas)|querem|pessoas|juntas|(?:ja[ \t]+|nunca[ \t]+)?(?:vieram|fizeram|foram)|preferem|(?:ficam|ficariam)[ \t]+(?:juntas|com|na[ \t]+mesma|no[ \t]+mesmo|em[ \t]+salas)|na[ \t]+mesma[ \t]+sala|em[ \t]+salas)\b)/g;
+/** Oferta ou fechamento antes de "as duas" na frase: sem a crase (que a IA às vezes esquece) também é hora. */
+const SLOT_BEFORE = /\b(?:tenho|temos|tem|ha|vagas?|livres?|horario|hora|consulta|sessao|consigo|encaix\w*|marc\w*|agend(?!a\b)\w*|reserv\w*|confirm\w*|combin\w*|fech\w*|fica|ficou|esper\w*|aguard\w*|pode|vem|venha|atend\w*)\b/;
+
+/** Na dúvida é hora (o guard barra): só apaga o que não tem crase, dia nem oferta por perto. */
+function maskByContext(n: string, raw: string): string {
+  const aligned = raw.length === n.length;
+  const sentenceStart = (at: number) => Math.max(...[".", "!", "?", ";", "\n"].map((c) => n.lastIndexOf(c, at))) + 1;
+  const sentenceEnd = (at: number) => {
+    const k = n.slice(at).search(/[.!?;\n]/);
+    return k < 0 ? n.length : at + k;
+  };
+  return n
+    .replace(WORD_DURATION, (m, link: string, at: number) => {
+      const linkAt = at + m.search(/(?:a|ou)[ \t]+uma[ \t]+hora$/);
+      if (!aligned || (link === "a" && /[àÀ]/.test(raw[linkAt]))) return m;
+      const before = n.slice(sentenceStart(at), at);
+      return DURATION_VERB.test(before) || !WEEKDAY_WORD.test(n.slice(sentenceStart(at), sentenceEnd(at))) ? blankOf(m) : m;
+    })
+    .replace(NOTICE_DEADLINE, (m, at: number) => (WEEKDAY_WORD.test(n.slice(sentenceStart(at), sentenceEnd(at))) ? m : blankOf(m)))
+    .replace(PEOPLE_COUNT, (m, at: number) => {
+      if (!aligned || /[àÀ]/.test(raw[at])) return m;
+      const before = n.slice(sentenceStart(at), at);
+      const withThem = /\bcom[ \t]+$/.test(before);
+      // "As quatro na mesma sala." solto pode ser a hora sem crase: só com "com as…" ou em pergunta
+      if (!withThem && /^[ \t]+(?:na|em)\b/.test(n.slice(at + m.length)) && n[sentenceEnd(at)] !== "?") return m;
+      return withThem || !(WEEKDAY_WORD.test(before) || SLOT_BEFORE.test(before)) ? blankOf(m) : m;
+    });
+}
+
+/** O texto tem "as duas", "a uma hora" ou "menos de 12h" que `maskByContext` leu como gente, duração ou prazo? */
+export function hidesTimeLike(text: string): boolean {
+  const n = norm(text);
+  return maskByContext(n, text.normalize("NFC")) !== n;
+}
 
 /** Troca por espaços (preserva posições) as horas que são DURAÇÃO. "Tenho vaga à 1h" e "terça 1h" continuam sendo hora. */
 function maskDurations(n: string): string {
@@ -141,7 +179,6 @@ function maskNonOffers(n: string, keepRangeStart: boolean): string {
 
 /** Hora logo depois do número ("três DA TARDE", "duas HORAS", "dez EM PONTO"): é hora mesmo depois de "vocês"/"nós". */
 const HOUR_TAIL = /^\s*(?:da\s+(?:tarde|manha|noite|madrugada)|horas?\b|em ponto\b)/;
-const WEEKDAY_WORD = /\b(?:domingo|segunda|terca|quarta|quinta|sexta|sabado|hoje|amanha|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/;
 
 /**
  * `raw` = o texto ORIGINAL (NFC), alinhado posição a posição com `n` (só o acento sai na normalização); vazio quando não alinha.
@@ -274,10 +311,10 @@ export function splitSentences(text: string): Array<{ raw: string; term: string 
   return out;
 }
 
-export function extractAiTimes(text: string, opts: { keepRangeStart?: boolean } = {}): TimeMention[] {
-  const n = maskNonOffers(maskDurations(norm(text)), opts.keepRangeStart === true);
-  const toks: Tok[] = [];
+export function extractAiTimes(text: string, opts: { keepRangeStart?: boolean; keepTimeLike?: boolean } = {}): TimeMention[] {
   const raw = text.normalize("NFC");
+  const n = maskNonOffers(maskDurations(opts.keepTimeLike ? norm(text) : maskByContext(norm(text), raw)), opts.keepRangeStart === true);
+  const toks: Tok[] = [];
   pushTimes(n, toks, raw.length === n.length ? raw : "");
   pushDays(n, toks);
   toks.sort((a, b) => a.at - b.at || (a.kind === "day" ? -1 : 1));
