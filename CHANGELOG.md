@@ -59,6 +59,22 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **O Copiloto enxerga o fim dos textos do Atendente IA.** Ele lia só os primeiros 6.000 caracteres da persona e do conhecimento. Como os acréscimos entram no fim, podia responder que um aviso ainda não tinha sido aplicado quando já estava lá. Agora lê o texto inteiro até 20.000 caracteres e, acima disso, o começo e o fim, sabendo que não viu tudo.
 - **Texto grande demais não é mais trocado por inteiro pelo Copiloto.** Acima de 20.000 caracteres ele recusa substituir a persona ou o conhecimento, para não apagar a parte que não leu. A troca continua possível na tela de configurações da IA.
+## [0.105.1] - 2027-01-01
+
+### Lead perdido não recebe mais o retorno que a IA tinha agendado
+
+- **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para uma etapa de perda, a IA não manda mais o retorno que estava agendado. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois.
+- **Vale também para o que já está agendado:** depois desta versão, retornos marcados em leads que hoje estão perdidos deixam de sair.
+- **Lead ganho não muda:** o retorno continua saindo (cobrar o comprovante, confirmar o horário).
+- **O que acontece com a tarefa:** a que a própria IA criou é cancelada, com um comentário dizendo o motivo. Se uma pessoa criou a tarefa e a entregou à IA, ela volta para a equipe com aviso no sino. O mesmo acontece quando é a própria IA que fecha o lead como perdido logo depois de combinar o retorno, ou combina o retorno com o lead já perdido. Quando é uma pessoa que marca o lead como perdido, o retorno que a IA tinha combinado é cancelado sem aviso, só com o comentário na tarefa.
+- **Lead já perdido:** quando a IA combina um retorno, a tarefa nasce para a equipe, e o botão "IA executa" é recusado com o motivo.
+- **Lead perdido ou arquivado enquanto a IA está escrevendo o retorno:** a mensagem não sai. O rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno encerrado.
+
+### Mover vários leads de uma vez respeita quem pode mexer em quê
+
+- **"Só os próprios leads" vale também no lote.** Quem só pode alterar os próprios leads não move mais, pela seleção na lista do funil, o lead de um colega. Os papéis padrão seguem como antes.
+- **Lead arquivado não é movido no lote.** Restaure antes de mover.
+- O aviso na tela passa a dizer quantos leads foram movidos e quantos não foram. Se nenhum foi, ele diz por quê.
 
 ## [0.105.0] - 2026-12-29
 

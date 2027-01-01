@@ -1724,6 +1724,10 @@ msgstr "{moduleLabel} activado"
 msgid "{monthLabel} · {daysLeft} dias para fechar"
 msgstr "{monthLabel} · {daysLeft} días para el cierre"
 
+#: src/lib/bulkMoveNotice.ts
+msgid "{movedText}. Não movidos: {skipped}"
+msgstr "{movedText}. No movidos: {skipped}"
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "{msg}. Confirmar mesmo assim?"
 msgstr "{msg}. ¿Confirmar de todos modos?"
@@ -1836,7 +1840,7 @@ msgstr "{n} lead archivado"
 msgid "{n} lead atualizado"
 msgstr "{n} lead actualizado"
 
-#: src/components/funnel/useFunnelBulkActions.ts
+#: src/lib/bulkMoveNotice.ts
 msgid "{n} lead movido"
 msgstr "{n} lead movido"
 
@@ -1852,7 +1856,7 @@ msgstr "{n} leads archivados"
 msgid "{n} leads atualizados"
 msgstr "{n} leads actualizados"
 
-#: src/components/funnel/useFunnelBulkActions.ts
+#: src/lib/bulkMoveNotice.ts
 msgid "{n} leads movidos"
 msgstr "{n} leads movidos"
 
@@ -31159,6 +31163,10 @@ msgstr "Ningún lead activo. Mira los archivados abajo."
 msgid "Nenhum lead encontrado"
 msgstr "No se encontró ningún lead"
 
+#: src/lib/bulkMoveNotice.ts
+msgid "Nenhum lead foi movido: {reasons}"
+msgstr "Ningún lead fue movido: {reasons}"
+
 #: src/components/central/MarketingTab.tsx
 msgid "Nenhum lead nem investimento no período."
 msgstr "Ningún lead ni inversión en el período."
@@ -33650,6 +33658,18 @@ msgstr "El lead de este contacto se eliminará."
 msgid "O lead do anúncio chega à noite e esfria até de manhã."
 msgstr "El lead del anuncio llega por la noche y se enfría hasta la mañana."
 
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead é de outra pessoa e você só altera os seus"
+msgstr "el lead es de otra persona y solo puedes modificar los tuyos"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead é de outro funil"
+msgstr "el lead es de otro embudo"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead está arquivado (restaure antes)"
+msgstr "el lead está archivado (restáuralo antes)"
+
 #: src/lib/followUp.ts
 msgid "o lead foi arquivado"
 msgstr "el lead fue archivado"
@@ -33658,6 +33678,14 @@ msgstr "el lead fue archivado"
 msgid "o lead foi excluído"
 msgstr "el lead fue eliminado"
 
+#: src/lib/followUp.ts
+msgid "o lead foi fechado como perdido"
+msgstr "el lead se cerró como perdido"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead já está nesta etapa"
+msgstr "el lead ya está en esta etapa"
+
 #: src/components/catalog/orders/FinishOrderDialog.tsx
 msgid "O lead já estava como ganho."
 msgstr "El lead ya estaba como ganado."
@@ -33665,6 +33693,10 @@ msgstr "El lead ya estaba como ganado."
 #: src/components/funnel/FunnelPage.tsx
 msgid "O lead já mudou de etapa"
 msgstr "El lead ya cambió de etapa"
+
+#: src/lib/bulkMoveNotice.ts
+msgid "o lead não está mais disponível"
+msgstr "el lead ya no está disponible"
 
 #: src/lib/followUp.ts
 msgid "o lead passou a ser de um humano"
