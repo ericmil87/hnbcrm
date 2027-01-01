@@ -88,7 +88,7 @@ import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
 import { notifyProfessionalsOfAct, notifyProfessionalsOfBooking } from "./schedProfessionalNotify";
 import { claimAiCapNoticeDay } from "./schedOutcomeNotice";
 import { AI_DAILY_CAP_SCAN_MAX, DEPOSIT_PAID_CENTS_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_REASON, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
-import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
+import { isValidPartySize, MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, MIN_PARTY_SIZE, sharedResourceIds } from "./schedParty";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import {
   type AppointmentWebhookEvent,
@@ -214,6 +214,8 @@ export type BookArgs = {
   /** Sinal pago registrado por quem marca (só a equipe e a importação). Em grupo, fica na linha principal. */
   depositPaid?: { cents: number; at: number; by?: Id<"teamMembers"> };
   partyKey?: string;
+  /** Só na PRÉVIA de quem vai marcar um grupo: a prévia segue sendo a da pessoa principal, mas as alternativas da recusa servem para as N. */
+  partySize?: number;
   resourceIds?: Id<"schedResources">[];
   /**
    * `false` = o recurso PEDIDO em `resourceIds` nunca é trocado por outro (tela em que a pessoa escolheu a sala ou
@@ -935,7 +937,7 @@ async function loadDayView(
   ctx: MutationCtx,
   rb: ResourceBook,
   bc: BookingContext,
-  reads: WindowReads,
+  reads: Pick<WindowReads, "hypothetical">,
   p: {
     startTime: number;
     preferred: Id<"schedResources">[];
@@ -1036,31 +1038,62 @@ function fallbackPlan(bc: BookingContext, view: DayView, p: { startTime: number;
   return null;
 }
 
+/** Grupo que procura outro horário. `together`: quem marca prometeu a mesma sala (`requireTogether`). */
+type PartySearch = { size: number; together: boolean };
+
+/**
+ * Horários alternativos do mesmo dia. Com `party`, cada início comporta as N pessoas pela MESMA regra da busca e da porta
+ * (`generateCandidates` com `partySize`); a folga conta sempre (`block`), senão o grupo aceitaria a alternativa e seria recusado de novo.
+ */
 function computeAlternatives(
   bc: BookingContext,
   view: DayView,
-  p: { origin: SchedOrigin; now: number; startTime: number; variantKey?: string; current: Id<"schedResources">[] }
+  p: { origin: SchedOrigin; now: number; startTime: number; variantKey?: string; current: Id<"schedResources">[]; party?: PartySearch }
 ): Alternative[] {
   const staff = originClass(p.origin) === "staff";
+  const party = p.party;
   const minNoticeMin = bc.service.minNoticeMin ?? bc.settings.minNoticeMin;
   const maxAdvanceDays = bc.service.maxAdvanceDays ?? bc.settings.maxAdvanceDays;
   const earliest = staff ? p.now : p.now + minNoticeMin * MINUTE_MS;
   const latest = p.now + maxAdvanceDays * DAY_MS;
-  const cands = candidatesOf(bc, view, {
-    startTime: p.startTime,
-    earliest,
-    latest,
-    basis: staff ? "core" : "block",
-    maxPerStart: 1,
-    variantKey: p.variantKey,
-    preferred: p.current,
-  }).filter((c) => c.startTime !== p.startTime);
+  const find = (from: BookingContext) =>
+    candidatesOf(from, view, {
+      startTime: p.startTime,
+      earliest,
+      latest,
+      basis: staff && !party ? "core" : "block",
+      maxPerStart: 1,
+      variantKey: p.variantKey,
+      preferred: p.current,
+      partySize: party?.size,
+    }).filter((c) => c.startTime !== p.startTime && !(party?.together && c.separateRooms));
+  let cands = find(bc);
+  // Serviço sem `splitParty`: a porta ainda separa o grupo que a EQUIPE marca. Só quando o dia não tem nenhum horário com todos juntos.
+  if (party && !party.together && staff && cands.length === 0 && bc.service.splitParty !== true) {
+    cands = find({ ...bc, service: { ...bc.service, splitParty: true } });
+  }
   const picked = cands
     .sort((a, b) => Math.abs(a.startTime - p.startTime) - Math.abs(b.startTime - p.startTime) || a.startTime - b.startTime)
     .slice(0, MAX_ALTERNATIVES)
     .sort((a, b) => a.startTime - b.startTime);
+  const mayShareRoom = party !== undefined && bc.service.splitParty === true && bc.service.requirements.some((r) => r.kind === "room");
   // Formato ÚNICO `Slot` da busca; IA e link nunca recebem nome de recurso, motivo nem pontuação (`reveal:false`).
-  return picked.map((c) => toSlot(c, { now: p.now, tz: bc.tz, resourceNames: view.names, reveal: staff }));
+  return picked.map((c) => toSlot(c, { now: p.now, tz: bc.tz, resourceNames: view.names, reveal: staff, party: mayShareRoom || c.separateRooms === true }));
+}
+
+/**
+ * Alternativas do GRUPO inteiro. Sem `view`, lê o dia de novo: quem chama já desfez as pessoas marcadas nesta tentativa (as alocações
+ * provisórias delas esconderiam horários que cabem o grupo). Sem `partyKey`: o grupo ainda não ocupa nada.
+ */
+async function partyAlternatives(
+  ctx: MutationCtx,
+  bc: BookingContext,
+  args: Pick<BookArgs, "origin" | "startTime" | "variantKey" | "resourceIds">,
+  p: { now: number; party: PartySearch; view?: DayView }
+): Promise<Alternative[]> {
+  const preferred = args.resourceIds ?? [];
+  const view = p.view ?? (await loadDayView(ctx, newResourceBook(bc.org._id), bc, { hypothetical: [] }, { startTime: args.startTime, preferred, partyKey: undefined, all: true }));
+  return computeAlternatives(bc, view, { origin: args.origin, now: p.now, startTime: args.startTime, variantKey: args.variantKey, current: preferred, party: p.party });
 }
 
 // ---------------------------------------------------------------------------
@@ -1073,6 +1106,7 @@ function validateBookInputs(args: BookArgs, now: number): void {
   }
   if (args.startTime % MINUTE_MS !== 0) fail("O horário deve ser em minutos inteiros.");
   if (!Number.isFinite(now)) fail("Relógio inválido.");
+  if (args.partySize !== undefined && !isValidPartySize(args.partySize)) fail(`O número de pessoas deve ser de ${MIN_PARTY_SIZE} a ${MAX_PARTY_SIZE}.`);
   if ((args.resourceIds?.length ?? 0) > 4) fail("Recursos demais para um agendamento.");
   if (args.idempotencyKey !== undefined && (args.idempotencyKey.length < 1 || args.idempotencyKey.length > 160)) {
     fail("Chave de idempotência inválida.");
@@ -1174,7 +1208,8 @@ type Placed =
       /** Ver `InitialDecision.dailyCap`. */
       dailyCap?: number;
     }
-  | { kind: "failed"; failure: BookFailure };
+  /** `retryIn`: a recusa admite outro horário (ausente = problema do pedido: serviço, contato ou recurso inválido). */
+  | { kind: "failed"; failure: BookFailure; retryIn?: BookingContext };
 
 type PlaceOpts = {
   skipDedupe?: boolean;
@@ -1184,6 +1219,8 @@ type PlaceOpts = {
   existingStartTime?: number;
   /** Remarcar: o estado do novo vem do antigo, não da política de marcação. */
   forceStatus?: "pending_approval" | "scheduled";
+  /** Uma pessoa de um grupo: as alternativas são do grupo inteiro e quem as calcula é `bookPartyCore`. */
+  partyMember?: boolean;
 };
 
 async function findDuplicate(
@@ -1278,6 +1315,12 @@ async function evaluateItems(att: Attempt, list: PlanItem[]) {
 }
 
 async function failWith(att: Attempt, violations: Violation[]): Promise<Placed> {
+  if (att.opts.partyMember) return { kind: "failed", failure: { ok: false, violations, alternatives: [] }, retryIn: att.bc };
+  const people = att.args.partySize ?? 1;
+  if (people > 1) {
+    const alternatives = await partyAlternatives(att.ctx, att.bc, att.args, { now: att.now, party: { size: people, together: false } });
+    return { kind: "failed", failure: { ok: false, violations, alternatives } };
+  }
   const view = await dayViewOf(att);
   const alternatives = computeAlternatives(att.bc, view, {
     origin: att.origin, now: att.now, startTime: att.args.startTime, variantKey: att.args.variantKey, current: currentIds(att),
@@ -1769,16 +1812,18 @@ function occupancyOnly(day: DayView["day"]): DayView["day"] {
   return new Map([...day].map(([id, d]) => [id, { ...d, closed: false, blocks: [], open: [{ start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY }] }]));
 }
 
+type PartyPlan = { split: boolean; members: Id<"schedResources">[][] | null; main: Id<"schedResources">[] };
+
 /**
  * Serviço com `splitParty`: decide o lugar do GRUPO INTEIRO antes de marcar a primeira pessoa (senão ela iria para a primeira sala livre e o
- * casal acabaria separado com a sala dupla vaga). Juntos primeiro; dividido só quando não cabe junto. `null` = sem lugar para todos: segue o
- * caminho de sempre, que recusa com as regras e as alternativas.
+ * casal acabaria separado com a sala dupla vaga). Juntos primeiro; dividido só quando não cabe junto. Sem `plan` = sem lugar para todos: segue o
+ * caminho de sempre, que recusa com as regras e as alternativas. `view` é o dia lido ANTES de marcar alguém: serve às alternativas.
  */
 async function planWholeParty(
   ctx: MutationCtx,
   args: Pick<BookArgs, "organizationId" | "serviceId" | "variantKey" | "startTime" | "origin" | "resourceIds">,
   partySize: number
-): Promise<{ split: boolean; members: Id<"schedResources">[][] | null; main: Id<"schedResources">[] } | null> {
+): Promise<{ bc: BookingContext; view: DayView; plan: PartyPlan | null } | null> {
   const service = await ctx.db.get(args.serviceId);
   if (!service || service.organizationId !== args.organizationId || service.splitParty !== true) return null;
   const loaded = await loadContext(ctx, { organizationId: args.organizationId, serviceId: args.serviceId }, assertOrgModule(await ctx.db.get(args.organizationId)), args.origin);
@@ -1816,18 +1861,20 @@ async function planWholeParty(
   // Primeiro o MESMO critério da busca (com a folga): o lugar marcado é o oferecido. Só a equipe aceita aviso de folga ou de expediente.
   const anytime = { ...view, day: occupancyOnly(view.day) };
   const found = find(view, "block") ?? (staff ? (find(view, "core") ?? find(anytime, "block") ?? find(anytime, "core")) : undefined);
-  if (!found) return null;
-  return {
-    split: found.separateRooms === true,
-    members: (found.splitMembers as Id<"schedResources">[][] | undefined) ?? null,
-    main: found.plan.map((x) => x.resourceId as Id<"schedResources">),
-  };
+  const plan = found
+    ? {
+        split: found.separateRooms === true,
+        members: (found.splitMembers as Id<"schedResources">[][] | undefined) ?? null,
+        main: found.plan.map((x) => x.resourceId as Id<"schedResources">),
+      }
+    : null;
+  return { bc, view, plan };
 }
 
 /** Duas ou mais pessoas ao mesmo tempo (casal na sala dupla): TUDO OU NADA. */
 export async function bookPartyCore(
   ctx: MutationCtx,
-  args: Omit<BookArgs, "partyKey" | "conflictToQueue" | "rescheduleOfId"> & {
+  args: Omit<BookArgs, "partyKey" | "partySize" | "conflictToQueue" | "rescheduleOfId"> & {
     companions: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>;
     /** Quem marca prometeu o grupo JUNTO (oferta da IA): se agora só cabe dividido, recusa como horário tomado em vez de separar em silêncio. */
     requireTogether?: boolean;
@@ -1839,11 +1886,6 @@ export async function bookPartyCore(
   if (args.mode === "preview") fail("A prévia de marcação em grupo ainda não existe; use a prévia de cada pessoa.");
   const now = args.now ?? Date.now();
   const { companions, requireTogether, ...base } = args;
-  const separated = (): BookFailure => ({
-    ok: false,
-    violations: [blockOrAlways("CAPACITY_EXCEEDED", args.origin, "Não há mais sala para o grupo ficar junto nesse horário.")],
-    alternatives: [],
-  });
   // Sem chave, contato nem lead (só nomes), cada pedido é um grupo NOVO: chave única. Com um valor fixo, dois grupos no mesmo horário virariam um
   // só (dividiriam a sala, seriam aprovados e venceriam juntos).
   const partyKey = args.idempotencyKey
@@ -1852,8 +1894,17 @@ export async function bookPartyCore(
   // Recurso escolhido por acompanhante manda: aí não há o que planejar.
   const perGuest = companions.some((c) => c.resourceIds !== undefined);
   const repeated = args.idempotencyKey ? await partyAlreadyBooked(ctx, args.organizationId, partyKey) : false;
-  const planned = perGuest || repeated ? null : await planWholeParty(ctx, args, companions.length + 1);
-  if (planned?.split && requireTogether) return separated();
+  const size = companions.length + 1;
+  const place = perGuest || repeated ? null : await planWholeParty(ctx, args, size);
+  const planned = place?.plan ?? null;
+  // Chamar só com as pessoas desta tentativa já desfeitas.
+  const alternativesFor = (bc: BookingContext) => partyAlternatives(ctx, bc, args, { now, party: { size, together: requireTogether === true }, view: place?.view });
+  const separated = async (bc: BookingContext): Promise<BookFailure> => ({
+    ok: false,
+    violations: [blockOrAlways("CAPACITY_EXCEEDED", args.origin, "Não há mais sala para o grupo ficar junto nesse horário.")],
+    alternatives: await alternativesFor(bc),
+  });
+  if (place && planned?.split && requireTogether) return separated(place.bc);
   // Recurso FIXADO por quem marca (`allowResourceFallback: false`): o plano do grupo só vale se a pessoa principal ficar com ele.
   const pinned = args.allowResourceFallback === false ? (args.resourceIds ?? []) : [];
   const whole = planned && pinned.every((id) => planned.main.includes(id)) ? planned : null;
@@ -1889,7 +1940,7 @@ export async function bookPartyCore(
       else if (shared.length > 0) attempt = { ...member, resourceIds: shared };
     }
     // Grupo da IA nunca nasce marcado (a tool pede `pending_approval`): não existe "a IA marcou sozinha" de grupo.
-    const placed = await placeAppointment(ctx, attempt, {}, now);
+    const placed = await placeAppointment(ctx, attempt, { partyMember: true }, now);
     if (index === 0 && placed.kind === "existing" && placed.duplicate) {
       // A pessoa principal já tem esse horário: é o mesmo pedido de grupo repetido, sem acompanhantes duplicados.
       return { ok: true, appointmentIds: [placed.appointment._id], duplicate: true };
@@ -1910,7 +1961,8 @@ export async function bookPartyCore(
       allIds.push(placed.appointment._id);
     } else {
       for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
-      return placed.kind === "failed" ? placed.failure : { ok: false, violations: [], alternatives: [] };
+      if (placed.kind !== "failed") return { ok: false, violations: [], alternatives: [] };
+      return placed.retryIn ? { ...placed.failure, alternatives: await alternativesFor(placed.retryIn) } : placed.failure;
     }
   }
   // Confere o RESULTADO, não o plano: sem plano (opção desligada no meio) ou com recurso fixado, o caminho de sempre ainda separaria.
@@ -1922,7 +1974,7 @@ export async function bookPartyCore(
       .join("|");
   if (requireTogether && placedList.some((x) => roomsOf(x) !== roomsOf(placedList[0]))) {
     for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
-    return separated();
+    return separated(placedList[0].bc);
   }
   for (const [i, placed] of placedList.entries()) {
     // O aviso de pendência do grupo sai UMA vez, pela pessoa principal (a primeira), com o tamanho do grupo.

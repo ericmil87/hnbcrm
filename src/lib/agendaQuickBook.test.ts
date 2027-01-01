@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { ConvexError } from "convex/values";
 import { centsToInput, depositPaidShort, parseMoneyCents } from "./agendaPaid";
 import { canShowAllColumns, readPrefs, writePrefs } from "./agendaPrefs";
-import { clearsAcceptance, quickBookArgs, quickErrors, quickFailure, quickPin, type QuickForm } from "./agendaQuickBook";
+import { clearsAcceptance, dropsPicked, quickBookArgs, quickErrors, quickFailure, quickMore, quickPin, quickPlaces, quickStart, type QuickForm } from "./agendaQuickBook";
+import { zonedAtMinutes } from "./agendaZone";
 import type { ServiceLike } from "./bookingFlow";
 
 const service: ServiceLike = { _id: "s1", name: "Sessão", durationMin: 60, requirements: [{ kind: "room" }] };
-const form: QuickForm = { name: "  Ana   Prado ", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: "s1", variantKey: "", time: "10:30" };
-const ctx = { organizationId: "o1", date: "2026-06-16", tz: "America/Sao_Paulo", service, resource: { _id: "r1", kind: "room" }, idempotencyKey: "k1" };
+const form: QuickForm = { name: "  Ana   Prado ", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: "s1", variantKey: "", date: "2026-06-16", time: "10:30", resourceId: "r1" };
+const ctx = { organizationId: "o1", tz: "America/Sao_Paulo", service, resource: { _id: "r1", kind: "room" }, idempotencyKey: "k1" };
 
 describe("valor do sinal", () => {
   it("lê o que a pessoa digita", () => {
@@ -33,7 +34,7 @@ describe("argumentos da marcação rápida", () => {
     expect([quickPin(1, ctx.resource, only), quickPin(1, ctx.resource, service), quickPin(2, ctx.resource, service)]).toEqual([[], ["r1"], []]);
   });
   it("aviso aceito cai quando muda quem, quando ou o quê; observação e sinal não mudam a regra", () => {
-    expect([{ name: "Bia" }, { contactId: "c2" }, { contactId: null }, { time: "11:00" }, { people: 2 }].map(clearsAcceptance)).toEqual([true, true, true, true, true]);
+    expect([{ name: "Bia" }, { contactId: "c2" }, { contactId: null }, { time: "11:00" }, { people: 2 }, { date: "2026-06-17" }, { resourceId: "" }].map(clearsAcceptance)).toEqual([true, true, true, true, true, true, true]);
     expect([{ notes: "x" }, { deposit: "60" }, { others: ["Davi"] }].map(clearsAcceptance)).toEqual([false, false, false]);
   });
   it("contato escolhido não manda nome nem ligação", () => {
@@ -48,12 +49,26 @@ describe("argumentos da marcação rápida", () => {
     expect(a).not.toHaveProperty("resourceIds");
     expect(a).toMatchObject({ depositPaidCents: 8000, notes: "oi" });
   });
+  it("alternativa aceita vai com o lugar oferecido, também em grupo; 'juntos' é promessa", () => {
+    const group = { ...form, people: 2 };
+    const pin = { resourceIds: ["r2", "p1"], allowResourceFallback: false };
+    expect(quickBookArgs(group, { ...ctx, picked: { resourceIds: ["r2", "p1"], partyPlacement: "together" } })).toMatchObject({ ...pin, requireTogether: true });
+    const split = quickBookArgs(group, { ...ctx, picked: { resourceIds: ["r2", "p1"], partyPlacement: "split" } });
+    expect(split).toMatchObject(pin);
+    expect(split).not.toHaveProperty("requireTogether");
+    expect(quickBookArgs(form, { ...ctx, picked: { resourceIds: ["r2", "p1"] } })).toMatchObject(pin);
+    expect(quickBookArgs(group, { ...ctx, picked: null })).not.toHaveProperty("resourceIds");
+  });
+  it("o lugar aceito cai quando muda dia, hora, serviço, duração, pessoas ou sala; nome e sinal não o soltam", () => {
+    expect([{ date: "2026-06-17" }, { time: "11:00" }, { serviceId: "s2" }, { variantKey: "" }, { people: 3 }, { resourceId: "" }].every(dropsPicked)).toBe(true);
+    expect([{ name: "Bia", contactId: null }, { others: ["Davi"] }, { deposit: "60" }, { notes: "x" }].some(dropsPicked)).toBe(false);
+  });
   it("coluna de um recurso que o serviço não usa não é presa", () => {
     expect(quickBookArgs(form, { ...ctx, resource: { _id: "p1", kind: "person" } })).not.toHaveProperty("resourceIds");
   });
   it("incompleto não vira argumento", () => {
-    const bad = { ...form, name: " ", serviceId: "", time: "", deposit: "x" };
-    expect(Object.keys(quickErrors(bad)).sort()).toEqual(["deposit", "name", "service", "time"]);
+    const bad = { ...form, name: " ", serviceId: "", date: "", time: "", deposit: "x" };
+    expect(Object.keys(quickErrors(bad)).sort()).toEqual(["date", "deposit", "name", "service", "time"]);
     expect(quickBookArgs(bad, ctx)).toBeNull();
   });
 });
@@ -80,5 +95,60 @@ describe("todas as colunas no celular", () => {
     expect(readPrefs("o1", storage).allColumns).toBe(true);
     writePrefs("o1", { allColumns: null }, storage);
     expect(readPrefs("o1", storage)).not.toHaveProperty("allColumns");
+  });
+});
+
+describe("dia e hora de quem abre pelo +", () => {
+  const tz = "America/Sao_Paulo";
+  // 2026-06-16 é terça; salas de segunda a sexta, 09:00-12:00 e 14:00-18:00.
+  const shifts = [1, 2, 3, 4, 5].flatMap((weekday) => [{ weekday, startMin: 540, endMin: 720 }, { weekday, startMin: 840, endMin: 1080 }]);
+  const room = (id: string, weekly = shifts) => ({ _id: id, kind: "room" as const, name: id, capacity: 1, weekly, sortOrder: 0, active: true });
+  const at = (date: string, min: number) => zonedAtMinutes(date, min, tz);
+  const base = { view: "dia" as const, date: "2026-06-16", now: at("2026-06-16", 610), tz, service, resources: [room("r1")], closures: [] };
+
+  it("hoje: a próxima meia hora; antes de abrir e no intervalo, a próxima abertura; depois de fechar, a próxima meia hora", () => {
+    const minuteAt = (min: number) => quickStart({ ...base, now: at("2026-06-16", min) }).minute;
+    expect([610, 400, 725, 1100].map(minuteAt)).toEqual([630, 540, 840, 1110]);
+  });
+  it("outro dia, futuro ou passado: fica no dia da tela, na abertura", () => {
+    expect(quickStart({ ...base, date: "2026-06-18" })).toEqual({ date: "2026-06-18", minute: 540 });
+    expect(quickStart({ ...base, date: "2026-06-12" })).toEqual({ date: "2026-06-12", minute: 540 });
+  });
+  it("dia fechado: não pula de dia e usa a abertura de costume; sem expediente nenhum, 08:00", () => {
+    expect(quickStart({ ...base, date: "2026-06-18", closures: [{ localDate: "2026-06-18", mode: "closed" }] })).toEqual({ date: "2026-06-18", minute: 540 });
+    expect(quickStart({ ...base, date: "2026-06-20" })).toEqual({ date: "2026-06-20", minute: 480 });
+  });
+  it("horário especial e bloqueio do dia valem", () => {
+    const d = "2026-06-18";
+    expect(quickStart({ ...base, date: d, closures: [{ localDate: d, mode: "custom", intervals: [{ startMin: 660, endMin: 900 }] }] }).minute).toBe(660);
+    expect(quickStart({ ...base, date: d, closures: [{ localDate: d, mode: "block", intervals: [{ startMin: 540, endMin: 600 }] }] }).minute).toBe(600);
+  });
+  it("Todas = a primeira sala a abrir; sala escolhida = a abertura dela", () => {
+    const resources = [room("r1"), room("r2", [{ weekday: 4, startMin: 420, endMin: 1080 }])];
+    expect(quickStart({ ...base, date: "2026-06-18", resources }).minute).toBe(420);
+    expect(quickStart({ ...base, date: "2026-06-18", resources, resourceId: "r1" }).minute).toBe(540);
+  });
+  it("sala 24 h com profissional: vale quando os dois estão abertos; só a sala 24 h não sugere meia-noite", () => {
+    const always = room("r1", [{ weekday: 4, startMin: 0, endMin: 1440 }]);
+    const person = { ...room("p1", [{ weekday: 4, startMin: 600, endMin: 1080 }]), kind: "person" as const };
+    const both = { ...service, requirements: [{ kind: "room" }, { kind: "person" }] };
+    expect(quickStart({ ...base, date: "2026-06-18", resources: [always, person], service: both }).minute).toBe(600);
+    expect(quickStart({ ...base, date: "2026-06-18", resources: [always] }).minute).toBe(480);
+  });
+  it("Semana: hoje se ela o contém; senão o primeiro dia em que se atende. Mês: o dia selecionado", () => {
+    expect(quickStart({ ...base, view: "semana", date: "2026-06-19" })).toEqual({ date: "2026-06-16", minute: 630 });
+    expect(quickStart({ ...base, view: "semana", date: "2026-06-25", closures: [{ localDate: "2026-06-22", mode: "closed" }] })).toEqual({ date: "2026-06-23", minute: 540 });
+    expect(quickStart({ ...base, view: "mes", date: "2026-06-19" }).date).toBe("2026-06-19");
+  });
+  it("lugares que o serviço aceita", () => {
+    const only = { ...service, requirements: [{ kind: "room", resourceIds: ["r2"] }] };
+    expect(quickPlaces([room("r1"), room("r2")], only).map((r) => r._id)).toEqual(["r2"]);
+  });
+  it("Mais opções leva o que está na folha; hora só sugerida não vai; dia passado ou vazio vira hoje sem hora", () => {
+    const today = "2026-06-16";
+    expect(quickMore({ date: "2026-06-18", time: "10:30" }, { today })).toEqual({ date: "2026-06-18", minute: 630 });
+    expect(quickMore({ date: "2026-06-18", time: "09:00" }, { today, suggestedTime: "09:00" })).toEqual({ date: "2026-06-18" });
+    expect(quickMore({ date: "2026-06-18", time: "09:30" }, { today, suggestedTime: "09:00" })).toEqual({ date: "2026-06-18", minute: 570 });
+    expect(["2026-06-12", ""].map((date) => quickMore({ date, time: "10:30" }, { today }))).toEqual([{ date: today }, { date: today }]);
   });
 });

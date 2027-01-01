@@ -2,6 +2,17 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Agenda: mais rápida no dia a dia
+
+- **O "+" abre a marcação rápida.** Com a marcação rápida ligada, o "+" e os outros botões "Marcar horário" abrem a folha curta no dia que está na tela, com a hora sugerida. Dia, hora e sala podem ser trocados ali mesmo.
+- **Nomes das salas legíveis no celular.** Com várias colunas na tela, o nome ocupa até duas linhas, em vez de "Sal…".
+- **O toque marca a hora certa.** Tocar num horário vazio preenche a hora cheia ou a meia hora, em vez de 11:15. Arrastar continua de 15 em 15 minutos.
+- **Horário sugerido para o grupo inteiro.** Quando o grupo não cabe no horário pedido, as sugestões comportam todas as pessoas, e a escolhida é marcada nas salas oferecidas.
+- **Agenda a um toque.** Quem tem o perfil "Só agenda" vê Agenda e Contatos na barra de baixo do celular.
+- **Outros ajustes.** "Ligar a um contato" não aparece mais com o título "Marcar horário", e a tela Equipe avisa quando a pessoa não tem permissão para vê-la.
+
 ## [0.105.0] - 2026-12-29
 
 ### Veja quem na equipe tem cliente esperando (chega às contas aos poucos)

@@ -16,8 +16,9 @@ import {
   gridHeight,
   HOUR_PX,
   hourLabels,
-  minuteFromOffset,
   nowLineTop,
+  shortColumnLabels,
+  tapMinuteFromOffset,
   type DayGridModel,
   type DayResource,
   type GridColumn,
@@ -80,10 +81,13 @@ function ColumnHeader({
   canClose,
   isToday,
   narrow,
+  shortLabel,
   onColumnAction,
 }: {
   col: GridColumn;
-  /** Colunas estreitas lado a lado (celular): só o nome e o menu; marcar aqui fica no menu. */
+  /** Nome mostrado na coluna estreita (pode vir sem o começo comum). */
+  shortLabel: string;
+  /** Colunas estreitas lado a lado (celular): nome em até duas linhas e o menu embaixo; marcar aqui fica no menu. */
   narrow: boolean;
   isToday: boolean;
   canBook: boolean;
@@ -112,11 +116,27 @@ function ColumnHeader({
   const closedText = col.kind === "resource" && r?.kind === "room" ? labels.closed.fem : labels.closed.masc;
   const iconBtn =
     "flex h-7 w-7 coarse:h-11 coarse:w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
-  // Uma linha: nome, ocupação "2/2", avisos e as ações (marcar aqui, menu). O motivo do fechamento fica na faixa da coluna.
+  // Larga: uma linha. Estreita: o nome usa a largura toda da coluna e o menu (44 px) vai para baixo.
+  // Na linha larga: nome, ocupação "2/2", avisos e as ações (marcar aqui, menu). O motivo do fechamento fica na faixa da coluna.
   return (
-    <div className="flex min-h-9 coarse:min-h-11 items-center gap-1.5 border-l border-border-subtle px-2 py-0.5" title={col.closedReason ?? (narrow ? col.label : undefined)}>
+    <div
+      className={cn(
+        "flex min-h-9 coarse:min-h-11 min-w-0 items-center border-l border-border-subtle py-0.5",
+        narrow ? "flex-col justify-between px-0.5" : "gap-1.5 px-2"
+      )}
+      title={narrow ? [col.label, col.closedReason].filter(Boolean).join(" · ") : (col.closedReason ?? undefined)}
+    >
       {!narrow && <Icon size={14} className="shrink-0 text-text-muted" aria-hidden="true" />}
-      <p className="min-w-0 truncate text-sm font-semibold text-text-primary">{col.label}</p>
+      {narrow ? (
+        <p className="flex w-full flex-1 items-center justify-center">
+          <span aria-hidden="true" className="line-clamp-2 min-w-0 hyphens-auto break-words text-center text-caption font-semibold leading-tight text-text-primary">
+            {shortLabel}
+          </span>
+          <span className="sr-only">{col.label}</span>
+        </p>
+      ) : (
+        <p className="min-w-0 truncate text-sm font-semibold text-text-primary">{col.label}</p>
+      )}
       {showVacancy && (
         <span className="inline-flex shrink-0 items-center gap-1">
           <VacancyIndicator used={col.load.used} capacity={col.capacity} />
@@ -135,7 +155,7 @@ function ColumnHeader({
           {fillVocab(t.peakOver, { label: `${col.peak}/${col.capacity}` })}
         </span>
       )}
-      <span className="ml-auto flex shrink-0 items-center">
+      <span className={cn("flex shrink-0 items-center", !narrow && "ml-auto")}>
         {r && canBook && !col.closed && !narrow && (
           <button
             type="button"
@@ -208,6 +228,11 @@ export function ResourceDayGrid({
   // Largura do bloco = faixa da coluna (menos a folga); decide o texto sem quebrar palavra.
   const widthOf = (p: PlacedItem) => (colW === undefined ? undefined : colW / p.columns - 4);
 
+  const narrow = !!visibleKeys && columns.length > 1;
+  // Letras por linha na coluna estreita (cerca de 7 px cada em `text-caption` seminegrito).
+  const labels = columns.map((c) => c.label);
+  const shortLabels = narrow && colW !== undefined ? shortColumnLabels(labels, Math.floor((colW - 4) / 7)) : labels;
+
   // Posição inicial: começo do expediente (ou "agora"); só quando o dia, o agrupamento ou a densidade mudam.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -222,7 +247,11 @@ export function ResourceDayGrid({
     if (!e.currentTarget.contains(e.target as Node)) return;
     if (!canBook || col.closed || col.kind === "internal") return;
     const rect = e.currentTarget.getBoundingClientRect();
-    onSlotClick(col.resource, minuteFromOffset(e.clientY - rect.top, model.window.startHour, model.window.endHour, hourPx));
+    // `offHours` termina onde a coluna abre (ou onde começa um bloqueio, que não é abertura).
+    const openStarts = [...col.offHours.map((s) => s.endMin).filter((m) => !col.blocked.some((b) => b.startMin === m)), ...col.blocked.map((s) => s.endMin)];
+    const busy = col.placed.flatMap((p) => (p.item.kind === "appointment" && p.item.expired ? [] : [p.item]));
+    const seats = col.resource ? (col.resource.sharedOnlyWithinParty ? 1 : col.capacity) : undefined;
+    onSlotClick(col.resource, tapMinuteFromOffset(e.clientY - rect.top, model.window.startHour, model.window.endHour, hourPx, { openStarts, busy, seats }));
   };
 
   return (
@@ -231,8 +260,8 @@ export function ResourceDayGrid({
         <div role="group" aria-label={fillVocab(t.ariaLabel, { por: groupLabel })} className="min-w-fit">
           <div className="sticky top-0 z-30 grid border-b border-border bg-surface-raised" style={template}>
             <div aria-hidden="true" className="sticky left-0 z-20 bg-surface-raised" />
-            {columns.map((col) => (
-              <ColumnHeader key={`head:${col.key}`} col={col} narrow={!!visibleKeys && columns.length > 1} canBook={canBook && !slotOnly} canClose={canClose} isToday={isToday} onColumnAction={onColumnAction} />
+            {columns.map((col, i) => (
+              <ColumnHeader key={`head:${col.key}`} col={col} shortLabel={shortLabels[i]} narrow={narrow} canBook={canBook && !slotOnly} canClose={canClose} isToday={isToday} onColumnAction={onColumnAction} />
             ))}
           </div>
 

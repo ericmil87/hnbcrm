@@ -9,7 +9,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { isCalendarItemDraggable } from "@/lib/agendaPermissions";
 import { useColumnWidth } from "./useColumnWidth";
 import { appointmentTone, type ToneContext } from "@/lib/agendaColors";
-import { blockGeometry, gridHeight, hourLabels, HOUR_PX, minuteFromOffset, nowLineTop, type InternalItem } from "@/lib/agendaGrid";
+import { blockGeometry, gridHeight, hourLabels, HOUR_PX, minuteFromOffset, nowLineTop, tapMinuteFromOffset, type InternalItem } from "@/lib/agendaGrid";
 import { initialScrollMinute, scrollTopFor } from "@/lib/agendaScroll";
 import { fillVocab } from "@/lib/agendaCopy";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
@@ -189,12 +189,13 @@ export function AgendaWeekView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollKey, hourPx]);
 
-  const clickDay = (localDate: string, e: MouseEvent<HTMLDivElement>) => {
+  // Sem ocupação aqui: o dia junta várias salas e profissionais, um bloco não quer dizer horário cheio.
+  const clickDay = ({ localDate, offHours }: WeekModel["days"][number], e: MouseEvent<HTMLDivElement>) => {
     // Evento vindo de um portal (cartão, menu) sobe pela árvore do React mas não está dentro da coluna.
     if (!e.currentTarget.contains(e.target as Node)) return;
     if (justDragged.current || !canBookOn(localDate)) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    onSlotClick(localDate, minuteFromOffset(e.clientY - rect.top, WINDOW.startHour, WINDOW.endHour, hourPx));
+    onSlotClick(localDate, tapMinuteFromOffset(e.clientY - rect.top, WINDOW.startHour, WINDOW.endHour, hourPx, { openStarts: offHours.map((s) => s.endMin) }));
   };
 
   return (
@@ -295,7 +296,7 @@ export function AgendaWeekView({
                   data-today={d.isToday ? "true" : undefined}
                   className={cn("relative snap-start border-l border-border-subtle", bookable && "cursor-pointer", d.isToday && "bg-brand-500/5")}
                   style={{ height }}
-                  onClick={(e) => clickDay(d.localDate, e)}
+                  onClick={(e) => clickDay(d, e)}
                 >
                   {hours.map((h, i) => (
                     <div key={`line:${h}`} aria-hidden="true" className="absolute inset-x-0 border-t border-border-subtle" style={{ top: i * hourPx }} />
