@@ -15,7 +15,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Copiloto com modelo novo e instruções mais firmes
 
-- **Modelo padrão do painel.** O Copiloto do app passa a usar o DeepSeek Flash, que numa comparação com casos reais acertou mais e custa cerca de um sexto; as respostas podem levar uns 3 segundos a mais. O modelo anterior fica de reserva e responde se o principal falhar. Contas com provedor próprio não mudam.
+- **Modelo padrão do painel.** O Copiloto do app passa a usar o DeepSeek Flash, que numa comparação com casos reais acertou mais e custa cerca de um sexto; as respostas podem levar uns 3 segundos a mais. O modelo anterior fica de reserva e responde se o principal falhar. Contas que tinham o modelo anterior gravado nas configurações são trocadas em seguida, uma a uma; contas com chave própria de outro provedor continuam no modelo que já usavam.
 - **Aviso de disponibilidade vira proposta.** Ao contar que está lotada, fechada ou quando volta, o Copiloto já propõe o aviso para o Atendente IA, em vez de devolver um menu de opções. Ele grava só o que você disse, sem inventar data de volta.
 - **"Assuma as conversas" gera uma pergunta.** Diante de uma ordem vaga sobre quem atende, o Copiloto pergunta uma vez se o Atendente IA cuida ou se é você quem assume, sem agir antes.
 

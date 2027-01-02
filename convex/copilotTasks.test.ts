@@ -165,9 +165,9 @@ describe("updateTask", () => {
     // Adiamento que terminaria DEPOIS do prazo novo: não pode calar o aviso.
     await t.run((ctx) => ctx.db.patch(taskId as Id<"tasks">, { snoozedUntil: Date.now() + 5 * HOUR }));
 
-    const r = await write(t, s, "updateTask", { taskNumber: 1, dueInHours: 0.25 });
+    const r = await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Beber água", dueInHours: 0.25 });
     expect(r).toEqual({
-      status: "ok", message: "Tarefa atualizada", taskNumber: 1, title: "Beber água", type: "reminder", priority: "medium",
+      status: "ok", message: "Tarefa atualizada.", taskNumber: 1, title: "Beber água", type: "reminder", priority: "medium",
       dueDate: "hoje 12:31", reminderMinutesBefore: null,
     });
     const task = await taskOf(t, taskId);
@@ -187,12 +187,12 @@ describe("updateTask", () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     const taskId = await insertTask(t, s, { title: "Ligar" });
-    expect((await write(t, s, "updateTask", { taskNumber: 1, reminder: true })).status).toBe("revisar");
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar", reminder: true })).status).toBe("revisar");
     expect(await jobs(t)).toEqual([]);
 
-    expect((await write(t, s, "updateTask", { taskNumber: 1, reminder: true, dueInHours: 1 })).type).toBe("reminder");
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar", reminder: true, dueInHours: 1 })).type).toBe("reminder");
     expect(await jobsNamed(t, "triggerReminder")).toHaveLength(1);
-    expect((await write(t, s, "updateTask", { taskNumber: 1, reminder: false })).type).toBe("task");
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar", reminder: false })).type).toBe("task");
     await advance(t, 2 * HOUR);
     expect(await dueNotices(t)).toEqual([]);
     expect((await taskOf(t, taskId)).reminderTriggered).toBe(false);
@@ -202,31 +202,120 @@ describe("updateTask", () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     const taskId = await insertTask(t, s, { title: "Reunião", dueDate: NOW + 2 * HOUR });
-    const r = await write(t, s, "updateTask", { taskNumber: 1, reminderMinutesBefore: 30, title: "Reunião com Bia", description: "levar proposta", priority: "high" });
+    const r = await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Reunião", reminderMinutesBefore: 30, title: "Reunião com Bia", description: "levar proposta", priority: "high" });
     expect(r).toMatchObject({ status: "ok", reminderMinutesBefore: 30, priority: "high" });
     expect((await taskOf(t, taskId)).searchText).toBe("Reunião com Bia levar proposta");
     expect(await jobsNamed(t, "triggerPreDueReminder")).toHaveLength(1);
     await advance(t, 91 * MIN);
     expect(await dueNotices(t)).toHaveLength(1);
-    expect((await write(t, s, "updateTask", { taskNumber: 1, reminderMinutesBefore: 7 })).error).toMatch(/reminderMinutesBefore/);
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Reunião com Bia", reminderMinutesBefore: 7 })).error).toMatch(/reminderMinutesBefore/);
   });
 
   test("texto com data passa pela conferência, sem cobrar o que já estava", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     await insertTask(t, s, { title: "Ligar dia 31/12/2026" });
-    expect((await write(t, s, "updateTask", { taskNumber: 1, description: "Voltamos em 02/01/2026" })).avisosDeData).toHaveLength(1);
-    expect((await write(t, s, "updateTask", { taskNumber: 1, title: "Ligar cedo dia 31/12/2026" })).avisosDeData).toBeUndefined();
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar dia 31/12/2026", description: "Voltamos em 02/01/2026" })).avisosDeData).toHaveLength(1);
+    expect((await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar dia 31/12/2026", title: "Ligar cedo dia 31/12/2026" })).avisosDeData).toBeUndefined();
   });
 
-  test("número inválido responde como completeTask; modo automático é recusado", async () => {
+  test("modo automático é recusado", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     const taskId = await insertTask(t, s, { title: "Ligar" });
-    const bad = await write(t, s, "updateTask", { taskNumber: 9, title: "x" });
-    expect(bad.error).toBe((await write(t, s, "completeTask", { taskNumber: 9 })).error);
-    expect((await write(t, s, "updateTask", { taskNumber: 1, title: "x" }, { via: "telegram_auto" })).error).toMatch(/modo automático/);
+    const r = await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar", title: "x" }, { via: "telegram_auto" });
+    expect(r.error).toMatch(/modo automático/);
     expect((await taskOf(t, taskId)).title).toBe("Ligar");
+  });
+
+  test("prazo novo no passado não rearma nem avisa; no futuro rearma", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const taskId = await insertTask(t, s, {
+      title: "Lembrar", type: "reminder", dueDate: NOW - HOUR, reminderTriggered: true, reminderMinutesBefore: 10,
+    });
+    await t.mutation(internal.tasks.internalUpdateTask, { taskId, teamMemberId: s.memberId, dueDate: NOW - 2 * HOUR });
+    expect(await taskOf(t, taskId)).toMatchObject({ dueDate: NOW - 2 * HOUR, reminderTriggered: true });
+    expect(await jobsNamed(t, "triggerReminder")).toEqual([]);
+    expect(await jobsNamed(t, "triggerPreDueReminder")).toEqual([]);
+
+    await t.mutation(internal.tasks.internalUpdateTask, { taskId, teamMemberId: s.memberId, dueDate: NOW + HOUR });
+    expect((await taskOf(t, taskId)).reminderTriggered).toBe(false);
+    expect(await jobsNamed(t, "triggerReminder")).toHaveLength(1);
+    expect(await jobsNamed(t, "triggerPreDueReminder")).toHaveLength(1);
+  });
+});
+
+describe("número + título atual (complete, snooze e update)", () => {
+  const CALLS = [
+    ["completeTask", {}, (x: Doc<"tasks">) => x.status === "completed"],
+    ["snoozeTask", { until: "1h" }, (x: Doc<"tasks">) => x.snoozedUntil !== undefined],
+    ["updateTask", { priority: "urgent" }, (x: Doc<"tasks">) => x.priority === "urgent"],
+  ] as const;
+
+  async function two(t: T, s: Seed) {
+    return {
+      ana: await insertTask(t, s, { title: "Ligar para Ana", dueDate: NOW + HOUR }),
+      bia: await insertTask(t, s, { title: "Ligar para Bia", dueDate: NOW + 2 * HOUR }),
+    };
+  }
+  const changed = async (t: T, id: Id<"tasks">, did: (x: Doc<"tasks">) => boolean) => did(await taskOf(t, id));
+
+  test.each(CALLS)("%s: número e título batem", async (name, extra, did) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const { ana, bia } = await two(t, s);
+    const r = await write(t, s, name, { taskNumber: 1, currentTitle: "  ligar   para ana ", ...extra });
+    expect(r.status).toBe("ok");
+    expect(r.message).not.toMatch(/pelo título/);
+    expect(await changed(t, ana, did)).toBe(true);
+    expect(await changed(t, bia, did)).toBe(false);
+  });
+
+  test.each(CALLS)("%s: número de um turno anterior, a lista reordenou: vale o título", async (name, extra, did) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const { ana, bia } = await two(t, s);
+    // A pessoa viu Ana = 1; outro turno jogou a Ana para depois da Bia.
+    await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Ligar para Ana", dueInHours: 5 });
+    vi.setSystemTime(NOW + MIN);
+    const r = await write(t, s, name, { taskNumber: 1, currentTitle: "Ligar para Ana", ...extra }, { turnStartedAt: Date.now() });
+    expect(r).toMatchObject({ status: "ok", taskNumber: 2, title: "Ligar para Ana" });
+    expect(r.message).toMatch(/pelo título/);
+    expect(await changed(t, ana, did)).toBe(true);
+    expect(await changed(t, bia, did)).toBe(false);
+  });
+
+  test.each(CALLS)("%s: título que não existe ou repetido não grava e devolve a lista", async (name, extra, did) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const { ana, bia } = await two(t, s);
+    await insertTask(t, s, { title: "Ligar para Ana", dueDate: NOW + 3 * HOUR });
+    for (const args of [
+      { taskNumber: 2, currentTitle: "Ligar para Ana" },
+      { taskNumber: 1, currentTitle: "Ligar para Caio" },
+      { taskNumber: 9, currentTitle: "Ligar para Caio" },
+      { taskNumber: 1 },
+    ]) {
+      const r = await write(t, s, name, { ...args, ...extra });
+      expect(r.status).toBe("revisar");
+      expect(r.tasks.map((x: any) => [x.number, x.title])).toEqual([[1, "Ligar para Ana"], [2, "Ligar para Bia"], [3, "Ligar para Ana"]]);
+    }
+    expect(await changed(t, ana, did)).toBe(false);
+    expect(await changed(t, bia, did)).toBe(false);
+    expect(await audits(t, ana)).toEqual([]);
+    expect(await audits(t, bia)).toEqual([]);
+  });
+
+  test("o título também acha além das 20 mostradas, sem acento", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    for (let i = 0; i < 20; i++) await insertTask(t, s, { title: `T${i}`, dueDate: NOW + (i + 1) * HOUR });
+    const far = await insertTask(t, s, { title: "Reunião anual" });
+    const r = await write(t, s, "completeTask", { taskNumber: 1, currentTitle: "reuniao anual" });
+    expect(r).toMatchObject({ status: "ok", title: "Reunião anual" });
+    expect(r.taskNumber).toBeUndefined();
+    expect((await taskOf(t, far)).status).toBe("completed");
   });
 });
 
@@ -246,11 +335,11 @@ describe("listMyOpenTasks no meio do turno", () => {
     expect(rows.map((r) => [r.number, r.title])).toEqual([[1, "Um"], [2, "Dois"], [3, "Sem prazo"], [4, "Nova"]]);
     expect(rows[3]).toMatchObject({ type: "task", reminderMinutesBefore: null, dueLabel: "hoje 12:08" });
 
-    expect((await write(t, s, "updateTask", { taskNumber: 4, title: "Nova editada" }, { turnStartedAt })).status).toBe("ok");
+    expect((await write(t, s, "updateTask", { taskNumber: 4, currentTitle: "Nova", title: "Nova editada" }, { turnStartedAt })).status).toBe("ok");
     expect((await taskOf(t, created.taskId)).title).toBe("Nova editada");
     // Mandar o #1 para depois do #2 não renumera o turno.
-    await write(t, s, "updateTask", { taskNumber: 1, dueInHours: 10 }, { turnStartedAt });
-    await write(t, s, "updateTask", { taskNumber: 3, dueInHours: 0.05 }, { turnStartedAt });
+    await write(t, s, "updateTask", { taskNumber: 1, currentTitle: "Um", dueInHours: 10 }, { turnStartedAt });
+    await write(t, s, "updateTask", { taskNumber: 3, currentTitle: "Sem prazo", dueInHours: 0.05 }, { turnStartedAt });
     expect((await list(t, s, turnStartedAt)).map((r) => r.title)).toEqual(["Um", "Dois", "Sem prazo", "Nova editada"]);
   });
 

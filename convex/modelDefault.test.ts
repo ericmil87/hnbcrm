@@ -194,6 +194,15 @@ describe("BYO", () => {
     expect(summary(custom)).toEqual([`custom:${OLD}`]);
   });
 
+  test("Copiloto em gateway próprio: alias GRAVADO pela conta segue no equivalente de sempre; sem modelo gravado, no padrão anterior", async () => {
+    envKeys({ go: "go", or: "or" });
+    const custom = { mode: "byo", byo: { provider: "custom", baseUrl: "https://x.test/v1", apiKeyRef: { kind: "orgSecret", id: "s" } } };
+    const gravado = await resolveOrgRoutes(await byoCtx(), "x" as never, { ...custom, models: { copilot: NEW } } as never, NEW, "copilot");
+    expect(summary(gravado)).toEqual([`custom:${OLD}`]);
+    const padrao = await resolveOrgRoutes(await byoCtx(), "x" as never, custom as never, NEW, "copilot");
+    expect(summary(padrao)).toEqual(["custom:kimi-k2.7-code"]);
+  });
+
   test("BYO com id aposentado gravado também vira o alias", async () => {
     const routes = await resolveOrgRoutes(await byoCtx(), "x" as never, cfg("openrouter"), OLD, "attendant");
     expect(routes[0].canonicalModel).toBe(NEW);

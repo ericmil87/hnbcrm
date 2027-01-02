@@ -702,11 +702,16 @@ export async function runCopilotTurn(
     // O cast é porque a atribuição é feita dentro de closure e do laço, e o TS estreita para `null` aqui.
     const open = streamingRow as { messageId: Id<"copilotMessages">; content: () => string } | null;
     if (open) {
-      await ctx.runMutation(internal.copilot.internalPatchMessage, {
-        messageId: open.messageId,
-        content: open.content(),
-        status: "error",
-      });
+      // A conversa pode ter sido apagada no meio do turno: o patch não pode trocar o erro de origem.
+      try {
+        await ctx.runMutation(internal.copilot.internalPatchMessage, {
+          messageId: open.messageId,
+          content: open.content(),
+          status: "error",
+        });
+      } catch {
+        // mensagem já não existe
+      }
     }
     return {
       threadId,

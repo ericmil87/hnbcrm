@@ -237,8 +237,11 @@ export async function resolveOrgRoutes(
         // Chave que não é do OpenRouter não fala o alias: usa o equivalente.
         providerConfig.byo.provider === "openrouter"
           ? canonicalModel
-          : ((isCopilotProduct(product) ? BYO_NON_OPENROUTER_COPILOT_MODEL : BYO_NON_OPENROUTER_MODEL)[canonicalModel] ??
-              canonicalModel)
+          : // Copiloto SEM modelo gravado (padrão do código): segue no modelo que era o padrão
+            // antes da troca. Com o alias GRAVADO pela conta, vale o equivalente de sempre.
+            ((isCopilotProduct(product) && providerConfig.models?.copilot === undefined
+              ? BYO_NON_OPENROUTER_COPILOT_MODEL
+              : BYO_NON_OPENROUTER_MODEL)[canonicalModel] ?? canonicalModel)
       ),
     ];
   } else {

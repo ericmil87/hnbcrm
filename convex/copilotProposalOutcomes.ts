@@ -12,7 +12,7 @@ const MAX_IDS = 20;
 /** O selo mostra "9+". */
 const MAX_COUNTED = 10;
 /** As mais recentes da conversa; a tela mostra no máximo 200 mensagens. */
-const MAX_THREAD_PROPOSALS = 200;
+const MAX_THREAD_PROPOSALS = 100;
 const TITLE_MAX = 200;
 
 const statusValidator = v.union(v.literal("pending"), v.literal("executed"), v.literal("canceled"), v.literal("expired"));

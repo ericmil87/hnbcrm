@@ -210,13 +210,13 @@ describe("caso 40b: tarefa de colega com `tasks: edit_own`", () => {
     ).rejects.toThrow(OTHERS_RECORD_DENIED);
 
     // O id da tarefa não é parâmetro da ferramenta: se o modelo mandar, é ignorado.
-    const refused = await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1, taskId: luzTask });
-    expect(refused.error).toMatch(/Tarefa não encontrada/);
+    const refused = await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1, currentTitle: "Tarefa da Marta", taskId: luzTask });
+    expect(refused).toMatchObject({ status: "revisar", tasks: [] });
 
     const martaTask = await task("Tarefa da Marta", s.marta.memberId);
-    expect((await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1 })).title).toBe("Tarefa da Marta");
+    expect((await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1, currentTitle: "Tarefa da Marta" })).title).toBe("Tarefa da Marta");
     expect((await t.run((ctx) => ctx.db.get(martaTask)))!.status).toBe("completed");
-    expect((await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1 })).error).toMatch(/Tarefa não encontrada/);
+    expect(await write(t, s, s.marta.memberId, "completeTask", { taskNumber: 1, currentTitle: "Tarefa da Marta" })).toMatchObject({ status: "revisar", tasks: [] });
     expect((await t.run((ctx) => ctx.db.get(luzTask)))!.status).toBe("pending");
   });
 });

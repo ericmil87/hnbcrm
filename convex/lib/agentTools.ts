@@ -1250,39 +1250,53 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "completeTask",
-    description: "Conclui uma das suas tarefas abertas pelo número mostrado em listMyOpenTasks.",
+    description: "Conclui uma das suas tarefas abertas pelo número e título mostrados em listMyOpenTasks.",
     parameters: schema(
-      { taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks (1 = primeira)" } },
-      ["taskNumber"]
+      {
+        taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks (1 = primeira)" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
+      },
+      ["taskNumber", "currentTitle"]
     ),
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "title"],
+    resultFields: ["status", "message", "title", "taskNumber", "tasks"],
   },
   {
     name: "snoozeTask",
-    description: "Adia uma das suas tarefas abertas (número de listMyOpenTasks) por 1 hora ou para amanhã às 9h.",
+    description: "Adia uma das suas tarefas abertas (número e título de listMyOpenTasks) por 1 hora ou para amanhã às 9h.",
     parameters: schema(
       {
         taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
         until: { type: "string", enum: ["1h", "amanha_9h"] },
       },
-      ["taskNumber", "until"]
+      ["taskNumber", "currentTitle", "until"]
     ),
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "title", "snoozedUntil"],
+    resultFields: ["status", "message", "title", "snoozedUntil", "taskNumber", "tasks"],
   },
   {
     name: "updateTask",
     description:
-      "Altera uma das suas tarefas abertas pelo número mostrado em listMyOpenTasks: título, descrição, prioridade, prazo, lembrete na hora ou lembrete antecipado. Passe só o que muda. Use esta ferramenta quando a pessoa pedir para mudar uma tarefa que já existe; nunca crie outra igual. Não troca o responsável.",
+      "Altera uma das suas tarefas abertas pelo número e título mostrados em listMyOpenTasks: título, descrição, prioridade, prazo, lembrete na hora ou lembrete antecipado. Passe só o que muda. Use esta ferramenta quando a pessoa pedir para mudar uma tarefa que já existe; nunca crie outra igual. Não troca o responsável.",
     parameters: schema(
       {
         taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks" },
-        title: { type: "string" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
+        title: { type: "string", description: "Novo título (só para renomear)." },
         description: { type: "string" },
         priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
         dueInHours: { type: "number", description: "Novo prazo em horas a partir de agora; aceita fração (0.25 = 15 minutos)." },
@@ -1292,14 +1306,14 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
           description: "Lembrete antecipado, em minutos antes do prazo (10, 30, 60, 180, 1440 ou 2880); 0 desliga.",
         },
       },
-      ["taskNumber"]
+      ["taskNumber", "currentTitle"]
     ),
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
     resultFields: [
       "status", "message", "taskNumber", "title", "type", "priority", "dueDate", "reminderMinutesBefore",
-      "instruction", "avisosDeData", "error",
+      "instruction", "avisosDeData", "error", "tasks",
     ],
   },
   {

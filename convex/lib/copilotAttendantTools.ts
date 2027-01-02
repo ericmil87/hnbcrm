@@ -32,6 +32,7 @@ import { channelLabel, formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { safeTimezone } from "./promptDateTime";
 import { dueLabel, toolTime } from "./copilotDates";
+import { foldForSearch } from "./searchFold";
 import { atLocal } from "./executiveReport";
 import { docReadOf } from "./pdfRead";
 import { SCOPE_ALL, type MemberScope } from "./memberScope";
@@ -217,6 +218,8 @@ export async function myOpenTasks(
   organizationId: Id<"organizations">,
   memberId: Id<"teamMembers">,
   turnStartedAt?: number,
+  /** Teto das que já existiam; a busca por título olha além das 20 mostradas. */
+  cap = OPEN_TASKS_SHOWN,
 ) {
   const open = (status: "pending" | "in_progress", created: "before" | "after") =>
     db
@@ -254,7 +257,7 @@ export async function myOpenTasks(
   }
   rows.sort((a, b) => due.get(a._id)! - due.get(b._id)! || a._creationTime - b._creationTime);
   added.sort((a, b) => a._creationTime - b._creationTime);
-  return [...rows.slice(0, OPEN_TASKS_SHOWN), ...added];
+  return [...rows.slice(0, cap), ...added];
 }
 
 function cut(text: string, max = TEXT_MAX): string {
@@ -456,7 +459,7 @@ async function updateMyTask(
   ctx: MutationCtx,
   scope: AttendantToolScope,
   task: Doc<"tasks">,
-  taskNumber: number,
+  taskNumber: number | undefined,
   args: Record<string, unknown>,
   now: number,
 ): Promise<Record<string, unknown>> {
@@ -524,7 +527,7 @@ async function updateMyTask(
   const org = await ctx.db.get(scope.organizationId);
   return {
     status: applied ? "ok" : "sem_mudanca",
-    message: applied ? "Tarefa atualizada" : "A tarefa já estava assim; nada mudou.",
+    message: applied ? "Tarefa atualizada." : "A tarefa já estava assim; nada mudou.",
     taskNumber,
     title: fresh.title,
     type: fresh.type,
@@ -537,6 +540,56 @@ async function updateMyTask(
   };
 }
 
+const sameTitleKey = (title: string) => foldForSearch(title).replace(/\s+/g, " ").trim();
+
+/**
+ * O número que o modelo tem pode ser de um turno anterior, e a lista já se reordenou: o título atual
+ * confere o alvo. Número e título batem = a tarefa; senão, a ÚNICA aberta com esse título; senão
+ * nada se grava e a lista volta.
+ */
+async function resolveMyTask(
+  ctx: MutationCtx,
+  scope: AttendantToolScope,
+  args: Record<string, unknown>,
+): Promise<
+  | { task: Doc<"tasks">; number: number | undefined; byTitle: boolean }
+  | { refused: Record<string, unknown> }
+> {
+  const n = typeof args.taskNumber === "number" ? Math.floor(args.taskNumber) : NaN;
+  const wanted = typeof args.currentTitle === "string" ? sameTitleKey(args.currentTitle) : "";
+  const all = await myOpenTasks(ctx.db, scope.organizationId, scope.member._id, scope.turnStartedAt, Infinity);
+  const shown = await myOpenTasks(ctx.db, scope.organizationId, scope.member._id, scope.turnStartedAt);
+  const numberOf = (task: Doc<"tasks">) => {
+    const i = shown.findIndex((t) => t._id === task._id);
+    return i < 0 ? undefined : i + 1;
+  };
+
+  const numbered = Number.isFinite(n) && n >= 1 ? shown[n - 1] : undefined;
+  if (numbered && sameTitleKey(numbered.title) === wanted) {
+    if (numbered.status === "completed") return { refused: { error: `A tarefa ${n} já foi concluída neste turno.` } };
+    return { task: numbered, number: n, byTitle: false };
+  }
+  const titled = all.filter((t) => t.status !== "completed" && sameTitleKey(t.title) === wanted);
+  if (titled.length === 1) return { task: titled[0]!, number: numberOf(titled[0]!), byTitle: true };
+
+  const org = await ctx.db.get(scope.organizationId);
+  const tz = safeTimezone(org?.settings.timezone);
+  const now = Date.now();
+  return {
+    refused: {
+      status: "revisar",
+      message: "O número não corresponde mais a essa tarefa. Confira a lista e chame de novo com o número e o título atuais.",
+      tasks: shown.flatMap((t, i) =>
+        t.status === "completed"
+          ? []
+          : [{ number: i + 1, title: t.title, type: t.type, dueLabel: t.dueDate ? dueLabel(t.dueDate, now, tz) : null }]
+      ),
+    },
+  };
+}
+
+const FOUND_BY_TITLE = "O número tinha mudado: a tarefa foi achada pelo título.";
+
 const leadLabel = (lead: Doc<"leads"> | null) => oneLine(lead?.title ?? "") || "o contato";
 
 export async function runAttendantCopilotWriteTool(
@@ -548,13 +601,17 @@ export async function runAttendantCopilotWriteTool(
   const via = scope.via ?? "copilot";
 
   if (name === "completeTask" || name === "snoozeTask" || name === "updateTask") {
-    const n = typeof args.taskNumber === "number" ? Math.floor(args.taskNumber) : NaN;
-    const tasks = await myOpenTasks(ctx.db, scope.organizationId, scope.member._id, scope.turnStartedAt);
-    const task = Number.isFinite(n) && n >= 1 ? tasks[n - 1] : undefined;
-    if (!task) return { error: "Tarefa não encontrada: use o número mostrado em listMyOpenTasks." };
-    if (task.status === "completed") return { error: `A tarefa ${n} já foi concluída neste turno.` };
+    const target = await resolveMyTask(ctx, scope, args);
+    if ("refused" in target) return target.refused;
+    const { task, number: taskNumber, byTitle } = target;
+    // Número antigo: o resultado conta, com o número de agora.
+    const told = (result: Record<string, unknown>) =>
+      byTitle ? { ...result, taskNumber, message: `${result.message} ${FOUND_BY_TITLE}` } : result;
     const now = Date.now();
-    if (name === "updateTask") return await updateMyTask(ctx, scope, task, n, args, now);
+    if (name === "updateTask") {
+      const result = await updateMyTask(ctx, scope, task, taskNumber, args, now);
+      return result.status === "ok" || result.status === "sem_mudanca" ? told(result) : result;
+    }
     if (name === "completeTask") {
       await applyTaskCompletion(ctx, task, scope.member, now, undefined, via);
       await syncFollowUpForTask(ctx, task._id);
@@ -563,7 +620,7 @@ export async function runAttendantCopilotWriteTool(
         { status: task.status, ...(task.columnId ? { columnId: task.columnId } : {}) },
         { completedAt: now },
       );
-      return { status: "ok", message: "Tarefa concluída", title: task.title };
+      return told({ status: "ok", message: "Tarefa concluída.", title: task.title });
     }
     const org = await ctx.db.get(scope.organizationId);
     const tz = safeTimezone(org?.settings.timezone);
@@ -572,7 +629,7 @@ export async function runAttendantCopilotWriteTool(
     await snoozeTaskCore(ctx, task, scope.member, until, now, { via });
     await syncFollowUpForTask(ctx, task._id);
     await recordAutoStep(ctx, scope, "snooze_task", task._id, { snoozedUntil: task.snoozedUntil ?? null }, { snoozedUntil: until });
-    return { status: "ok", message: "Tarefa adiada", title: task.title, snoozedUntil: until };
+    return told({ status: "ok", message: "Tarefa adiada.", title: task.title, snoozedUntil: until });
   }
 
   const found = await resolveToolConversation(ctx.db, scope, args.leadId);

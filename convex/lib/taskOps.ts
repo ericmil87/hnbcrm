@@ -287,9 +287,10 @@ export type TaskFieldsPatch = Partial<Pick<Doc<"tasks">, (typeof SIMPLE_TASK_FIE
  * projeto). Sem mudança devolve `null` e não grava nada. Quem chama já autorizou o ator e roda
  * `syncFollowUpForTask` depois (como em `snoozeTaskCore`).
  *
- * Prazo novo rearma o lembrete (`reminderTriggered:false`) e descarta o adiamento, mesmo um que
+ * Prazo novo NO FUTURO rearma o lembrete (`reminderTriggered:false`) e descarta o adiamento, mesmo um que
  * termine DEPOIS do prazo novo: o prazo é a decisão mais recente, e o adiamento antigo calaria o
- * aviso na hora prometida. `reminderTriggered`/`snoozedUntil` não entram em `changes`.
+ * aviso na hora prometida. Prazo novo já passado não rearma nem agenda nada (avisaria na hora).
+ * `reminderTriggered`/`snoozedUntil` não entram em `changes`.
  */
 export async function updateTaskFieldsCore(
   ctx: MutationCtx,
@@ -332,24 +333,27 @@ export async function updateTaskFieldsCore(
   const preDueChanged = dueChanged || "reminderMinutesBefore" in changes;
   if (preDueChanged) changes.preDueReminderSentAt = undefined;
 
+  const dueDate: number | undefined = changes.dueDate ?? task.dueDate;
+  const upcoming = dueDate !== undefined && dueDate > now;
+  const rearm = dueChanged && upcoming;
+
   await ctx.db.patch(task._id, {
     ...changes,
-    ...(dueChanged ? { reminderTriggered: false, snoozedUntil: undefined } : {}),
+    ...(rearm ? { reminderTriggered: false, snoozedUntil: undefined } : {}),
     ...(changes.type === "reminder" ? { reminderTriggered: false } : {}),
     updatedAt: now,
   });
 
-  if (preDueChanged) {
+  if (preDueChanged && upcoming) {
     await schedulePreDueReminder(
       ctx,
       task._id,
-      changes.dueDate ?? task.dueDate,
+      dueDate,
       changes.reminderMinutesBefore ?? task.reminderMinutesBefore
     );
   }
   // Prazo novo ou virou lembrete: agenda o disparo (o cron de resgate roda só de hora em hora).
-  if (dueChanged || "type" in changes) {
-    const dueDate: number | undefined = changes.dueDate ?? task.dueDate;
+  if (rearm || (!dueChanged && "type" in changes)) {
     // Virou lembrete com adiamento vigente: o disparo é no fim do adiamento.
     const fireAt = !dueChanged && dueDate && task.snoozedUntil && task.snoozedUntil > dueDate ? task.snoozedUntil : dueDate;
     await scheduleDueReminder(

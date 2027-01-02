@@ -1733,7 +1733,7 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
         createdAt: Date.now(), updatedAt: Date.now(),
       } as any),
     );
-    const done = await autoRun(s, "completeTask", { taskNumber: 1 });
+    const done = await autoRun(s, "completeTask", { taskNumber: 1, currentTitle: "Ligar" });
     expect(done.result.status).toBe("ok");
     const successor = await t.run(async (ctx) =>
       (await ctx.db.query("tasks").withIndex("by_recurrence_source", (q) => q.eq("recurrenceSourceId", taskId)).collect())[0],
@@ -1861,7 +1861,7 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
         assignedTo: s.adminId, createdBy: s.adminId, createdAt: Date.now(), updatedAt: Date.now(),
       } as any),
     );
-    const done = await autoRun(s, "completeTask", { taskNumber: 1 });
+    const done = await autoRun(s, "completeTask", { taskNumber: 1, currentTitle: "Ligar" });
     vi.advanceTimersByTime(60_000);
     await t.run((ctx) => ctx.db.patch(taskId, { status: "completed", completedAt: Date.now() }));
     await undoRecord(s, 812, done.steps);
@@ -1890,12 +1890,12 @@ describe("números de tarefa congelados no turno (review #7)", () => {
     vi.advanceTimersByTime(1000);
     const turnStartedAt = Date.now();
     vi.advanceTimersByTime(1000);
-    await autoRun(s, "completeTask", { taskNumber: 1 }, turnStartedAt);
-    const second = await autoRun(s, "completeTask", { taskNumber: 2 }, turnStartedAt);
+    await autoRun(s, "completeTask", { taskNumber: 1, currentTitle: "Primeira" }, turnStartedAt);
+    const second = await autoRun(s, "completeTask", { taskNumber: 2, currentTitle: "Segunda" }, turnStartedAt);
     expect(second.result.title).toBe("Segunda");
     const statuses = await t.run(async (ctx) => Promise.all(ids.map(async (id) => (await ctx.db.get(id))!.status)));
     expect(statuses).toEqual(["completed", "completed", "pending"]);
-    const again = await autoRun(s, "completeTask", { taskNumber: 1 }, turnStartedAt);
+    const again = await autoRun(s, "completeTask", { taskNumber: 1, currentTitle: "Primeira" }, turnStartedAt);
     expect(String(again.result.error)).toMatch(/já foi concluída/);
   });
 });
