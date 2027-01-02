@@ -80,7 +80,7 @@ export function ReportsPage({ access }: { access: ReportsAccessResult }) {
       </div>
     );
   }
-  const people = (members ?? []).filter((m) => m.type === "human" && m.removedAt === undefined);
+  const people = (members ?? []).filter((m) => m.type === "human" && !m.removed);
   return (
     <CardDataProvider>
       <ReportsBody
