@@ -263,13 +263,16 @@ const PASSEI_CLOSED = new RegExp(
  * maiúscula, que não seja mês, dia, feriado, turno, número nem lugar. Só com o repasse criado e sem dia, turno nem hora na frase (quem chama confere).
  */
 const PASSEI_TO_PERSON =
-  /(?<!\p{L})[Pp]assei\s+(?:o\s+|seu\s+)?(?:pedido|caso|recado)\s+(?:pro|pra|para\s+[oa]|para)\s+(?:(?:Dra?|Sra?|Prof[a]?)\.?\s+)?(\p{Lu}\p{Ll}{2,})(?!\p{L})/u;
+  /(?<!\p{L})[Pp]assei\s+(?:o\s+|seu\s+)?(?:pedido|caso|recado)\s+(?:pro|pra|para\s+[oa]|para)\s+(?:(?:Dra?|Sra?|Prof[a]?)\.?\s+)?(\p{Lu}\p{Ll}{2,})(?!\p{L})|(?<!\p{L})[Pp]assei\s+(?:o\s+|seu\s+)?(?:pedido|caso|recado)\s+(?:para|pra)\s+(el[ea])(?!\p{L})/u;
 const NOT_A_PERSON =
   /^(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|domingo|segunda|terca|quarta|quinta|sexta|sabado|hoje|amanha|depois|dia|mes|ano|semana|feriado|natal|pascoa|carnaval|reveillon|corpus|finados|tiradentes|independencia|manha|tarde|noite|meio|meia|fim|final|inicio|comeco|turno|turma|periodo|horario|hora|agenda|data|mais|logo|breve|outr[oa]|proxim[oa]|primeir[oa]|ultim[oa]|uma|duas|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|sala|unidade|clinica|loja|filial|centro|matriz|consultorio|estudio|salao|shopping|bairro|zona)$/;
 const DAY_PART = /(?<!\bboa )\b(?:manha|tarde|noite|turno|semana|mes|feriado)\b/;
 function passedToPerson(raw: string, n: string): boolean {
-  const name = PASSEI_TO_PERSON.exec(raw.normalize("NFC"))?.[1];
-  return !!name && !NOT_A_PERSON.test(norm(name)) && !NOW_IS.test(n) && !MOVE_TARGET.test(n) && !DAY_CITED.test(n) && !DAY_PART.test(n) && !citesPeriod(raw);
+  const m = PASSEI_TO_PERSON.exec(raw.normalize("NFC"));
+  const name = m?.[1] ?? m?.[2];
+  // "…pro Marcos ver se consegue hoje": o dia é do que ele vai conferir, não o destino
+  const said = n.replace(/\bver\s+se\b.*$/, " ").replace(/^\s*sobre\s[^,]*,/, " ");
+  return !!name && !NOT_A_PERSON.test(norm(name)) && !NOW_IS.test(n) && !MOVE_TARGET.test(said) && !DAY_CITED.test(said) && !DAY_PART.test(said) && !CATALOG_PERIOD_CITED.test(said);
 }
 /** Frase normalizada só com palavras (pontuação vira espaço), para os moldes fechados. */
 function wordsOnly(n: string): string {
@@ -994,25 +997,37 @@ function catalogTalk(message: string, st: ClaimState, catalog: ClaimCatalog): ((
  */
 const PLACE_F = "(?:clinica|loja|unidade|academia|empresa)";
 const PLACE_M = "(?:estudio|salao|consultorio)";
-const CLOSED_WHEN = "(?:(?:aos?|nos?|n?esse|n?este|todo|em)\\s+)?(?:hoje|amanha|meio[- ]dia|domingos?|feriados?|sabados?|segunda|terca|quarta|quinta|sexta|dia)(?:-feira)?";
+const CLOSED_WHEN = "(?:(?:aos?|nos?|n?esse|n?este|todo|em)\\s+)?(?:hoje|amanha|horario|meio[- ]dia|domingos?|feriados?|sabados?|segunda|terca|quarta|quinta|sexta|dia)(?:-feira)?";
 /** O lugar é o SUJEITO (no começo da oração, com o gênero certo): "seu horário na clínica está fechado" não casa. */
 const PLACE_CLOSED = new RegExp(
-  `(?:^|[,:(]|\\b(?:mas|porque|pois|que)\\b)\\s*(?:(?:infelizmente|${CLOSED_WHEN})\\s+){0,2}(?:(?:a|o|nossa|nosso)\\s+){0,2}(?:${PLACE_F}\\s+(?:(?:ja|tambem|sempre)\\s+)?(?:esta|ta|fica|estara|vai estar)\\s+(fechada)|${PLACE_M}\\s+(?:(?:ja|tambem|sempre)\\s+)?(?:esta|ta|fica|estara|vai estar)\\s+(fechado))` +
-    `(?=(?:\\s+(?:agora|${CLOSED_WHEN}|(?:para|pra|pro)\\s+(?:o\\s+)?almoco))?\\s*(?:$|[,:(]))`,
+  `(?:^|[,:(—–]|\\bhoje\\s+e\\s+(?:domingo|feriado)\\s+e\\b|\\b(?:mas|porque|pois|que)\\b)\\s*(?:(?:infelizmente|${CLOSED_WHEN})\\s+){0,2}(?:(?:a|o|nossa|nosso)\\s+){0,2}(?:${PLACE_F}\\s+(?:(?:ja|tambem|sempre)\\s+)?(?:esta|ta|fica|estara|vai estar)\\s+(fechada)|${PLACE_M}\\s+(?:(?:ja|tambem|sempre)\\s+)?(?:esta|ta|fica|estara|vai estar)\\s+(fechado))` +
+    `(?=(?:\\s+(?:agora|${CLOSED_WHEN}|(?:para|pra|pro)\\s+(?:o\\s+)?almoco))?\\s*(?:$|[,:(—–]))`,
   "g"
 );
 /** "Domingo fica fechado.": dia de folga da casa, só com a pergunta por outro dia na mensagem; "!" é fechamento de combinado. */
-const DAY_CLOSED = /^\s*(?:infelizmente\s+)?(?:(?:aos|no|nos)\s+)?(domingo|feriado)s?\s+(?:(?:a gente|aqui)\s+)?(?:(?:fica|ficamos|esta|estamos|e)\s+)?(fechad[oa]s?)\s*$/;
+const DAY_CLOSED = /^\s*(?:infelizmente\s+)?(?:(?:aos|no|nos)\s+)?(domingo|feriado)s?\s+(?:(?:a gente|aqui)\s+)?(?:(?:fica|ficamos|esta|estamos|e)\s+)?(fechad[oa]s?)[^a-z0-9✅✔🎉]*$/u;
+/** Faixa de funcionamento ("das 9h às 12h"): "Domingo fechado." logo depois dela é a lista de dias da casa. */
+const HOURS_RANGE = /\b\d{1,2}(?:h|:\d{2})?(?:\d{2})?\s+(?:as|a)\s+\d{1,2}(?:h|:\d{2}|\b)/;
 const ASKS_OTHER_DAY = /\b(?:qual|que|outr[oa])\s+(?:dia|data|turno|periodo)\b/;
 /** Cumprimento de volta: "Tudo certo por aqui 😊". Depois dele só pontuação, emoji, fim, ou "aqui é o atendimento da…". */
 const GREETING_OK = /^\s*(tudo\s+cert(?:o|inho)\s+por\s+aqui)(?=([^a-z0-9]*)(.*)$)/;
-const SELF_INTRO = /^(?:aqui\s+(?:e|quem fala e)\s+(?:o|a|do|da)\b.*)?$/;
+const SELF_INTRO = /^(?:aqui\s+(?:e|quem fala e)\s+(?:o|a|do|da)\b.*|que\s+bom\s+(?:ter|ver|falar\s+com)\s+(?:voce|vc)(?:\s+(?:por\s+)?aqui)?(?:\s+(?:de\s+novo|em\s+[a-z]+))?\W*)?$/;
+/** Saudação antes do "tudo certo": "Boa noite, Otávio!" (até três palavras de nome). */
+const SALUTATION = /^\W*(?:oi+e?|ola|opa|bom dia|boa tarde|boa noite)(?:\W+[a-z]+){0,3}\W*$/;
+/** Convite a contar o que precisa, mesmo sem "?". */
+const INVITES = /\bme\s+(?:conta|conte|diz|diga|fala|fale)\b[^.!?\n]{0,40}\b(?:sentindo|sente|precisa|dia|turno)\b/;
 const WRAPS_UP = /\b(?:mais\s+(?:algo|alguma|algum)|algo\s+mais|alguma\s+outra|outra\s+coisa)\b/;
-/** "Anotei aqui o que você me contou": escuta. */
-const HEARD = /\banotei\s+aqui\s+(?:o\s+que|tudo\s+que|tudo\s+o\s+que)\s+(?:voce|vc)\s+(?:me\s+)?(?:contou|disse|falou|explicou|passou|relatou|descreveu|sentiu)\b/;
+/** "Anotei aqui o que você me contou", "anotei o que você sentiu para a Lívia ver na sessão": escuta. Nada de agenda no resto da frase. */
+const HEARD =
+  /\b(anotei)\s+(?:(?:aqui|tudo)\s+){0,2}(?:o\s+)?que\s+(?:voce|vc)\s+(?:me\s+)?(?:contou|disse|falou|explicou|passou|relatou|descreveu|sentiu)\b(?:\s+(?:para|pra|pro)\s+(?:(?:o|a)\s+)?[a-z]+\s+ver\s+(?:na\s+(?:sessao|consulta)|no\s+atendimento)(?=\s*(?:$|[^a-z0-9\s])))?/;
+/** A frase sem a escuta e sem "quem avalia é a Lívia, na sessão": o que sobrar com palavra de agenda derruba o molde. */
+const withoutHeard = (n: string) => (HEARD.test(n) ? n.replace(HEARD, " ").replace(/\bquem\s+(?:avalia|define|escolhe)\b.*$/, " ") : n);
 /** "O horário só é confirmado depois do OK da equipe": a frase INTEIRA é a regra, sem nada depois (o OK não pode já ter saído). */
-const CONFIRMED_AFTER =
-  /^\s*(?:o\s+|(seu)\s+|cada\s+)?(?:horario|agendamento|pedido)\s+(?:so\s+)?(?:e|sera|fica)\s+(confirmado)\s+(?:so\s+)?(?:(?:depois|apos)\s+(?:d?[oa]\s+)?(?:ok|aval|aprovacao|confirmacao|retorno)\s+(?:final\s+)?da\s+(?:nossa\s+)?equipe|(?:quando|assim que)\s+a\s+(?:nossa\s+)?equipe\s+(?:confirmar|aprovar|der o ok))\s*$/;
+const OK_OF = "(?:d[ao]\\s+(?:nossa\\s+)?(?:equipe|(?!(?:pix|sinal|pagamento|comprovante|dia|sistema|cliente|horario|valor|banco)\\b)[a-z]{3,})|del[ea])";
+const SLOT_WORDS = "(?:\\s+\\(?(?:de|do|da|dia|para|as|a|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\\d{1,2}(?:\\/\\d{1,2})?(?:h\\d{0,2}|:\\d{2})?)(?:-feira)?[,()]*){0,8}";
+const CONFIRMED_AFTER = new RegExp(
+  `^\\s*(?:so\\s+lembrando\\s*[:,]\\s*|(?:o|a)\\s+[a-z]+\\s+confere\\s+o\\s+(?:pagamento|comprovante|valor)\\s+e\\s+(?:te\\s+confirma\\s+(?:por\\s+aqui\\s*)?[—–,-]\\s*)?)?(?:o\\s+|(seu)\\s+|cada\\s+)?(?:horario|agendamento|pedido)${SLOT_WORDS}\\s+(?:so\\s+)?(?:e|sera|fica)\\s+(confirmado)\\s+(?:so\\s+)?(?:(?:depois|apos)\\s+(?:d?[oa]\\s+)?(?:ok|aval|aprovacao|confirmacao|retorno)\\s+(?:final\\s+)?${OK_OF}|(?:quando|assim que)\\s+a\\s+(?:nossa\\s+)?equipe\\s+(?:confirmar|aprovar|der o ok))(?:\\s*[—–,-]\\s*(?:e\\s+)?el[ea]\\s+te\\s+(?:responde|avisa|confirma)\\s+(?:tudo\\s+)?por\\s+aqui)?[^a-z0-9]*$`
+);
 /** "…(metade da sessão), e o restante fica para o dia": o que fica é o PAGAMENTO, com o dinheiro dito na frase. */
 const REST_FICA = /\b(?:restante|resto|saldo|outra metade)\s+((?:fica|ficou)\s+(?:para|pra)\s+(?:o\s+dia|a\s+hora|pagar\s+no\s+dia))(?=\s*(?:$|[,:)])|\s+d[oa]\s+(?:atendimento|sessao|consulta)\s*$)/;
 const MONEY = /r\$|\b(?:sinal|valor|pix|pagamento|pagar|reais)\b/;
@@ -1022,12 +1037,21 @@ const WAITS_CUSTOMER =
 
 /** Mensagem que fala da marcação DESTE cliente: nenhum molde descritivo vale nela. */
 const BOOKING_TALK =
-  /\b(?:seus?|suas?|teus?|tuas?)\s+(?:\w+\s+){0,2}?(?:horarios?|horas?|consultas?|sessao|sessoes|vagas?|aulas?|atendimentos?|avaliacao|agendamentos?|reservas?|visitas?|marcacao|presenca|lugar|encaixe)\b|\bpedido\b|\bte\s+(?:esper|aguard|vej|receb|atend)\w*|\b(?:espero|aguardo|esperamos|aguardamos)\s+(?:voces?|vcs?)\b|\bnos\s+vemos\b|\bate\s+(?:la|logo|breve|mais|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\b(?:pode|podem)\s+vir\b|\b(?:so|e so)\s+(?:vir|chegar|aparecer)\b|\b(?:marcad|agendad|reservad|confirmad|garantid|registrad|anotad)\w*|\b(?:marquei|agendei|reservei|confirmei|confirmo|garanti|registrei|encaixei|separei|coloquei)\b|\b(?:e|eh|sao)\s+(?:seus?|suas?)\b|\bliber(?:ou|aram|ei|amos|ad[oa]s?)\b/;
+  /\b(?:seus?|suas?|teus?|tuas?)\s+(?:\w+\s+){0,2}?(?:horarios?|horas?|consultas?|sessao|sessoes|vagas?|aulas?|atendimentos?|avaliacao|agendamentos?|reservas?|visitas?|marcacao|presenca|lugar|encaixe)\b|\bpedido\b|\bte\s+(?:esper|aguard|vej|receb|atend)\w*|\b(?:espero|aguardo|esperamos|aguardamos)\s+(?:voces?|vcs?)\b|\bnos\s+vemos\b|\bate\s+(?:la|logo|breve|mais|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\b(?:pode|podem)\s+vir\b|\b(?:so|e so)\s+(?:vir|chegar|aparecer)\b|\b(?:marcad|agendad|reservad|confirmad|garantid|registrad|anotad)\w*|\b(?:marquei|agendei|reservei|confirmei|confirmo|garanti|registrei|encaixei|separei|coloquei)\b|\b(?:e|eh|sao)\s+(?:seus?|suas?)(?=\s*(?:[^a-z0-9\s]|$)|\s+(?:horario|vaga|consulta|sessao|atendimento|agendamento|reserva)\b)|\bliber(?:ou|aram|ei|amos|ad[oa]s?)\b/;
 /** Despedida ou posse de quem JÁ tem horário: nem a regra do pedido nem o repasse a uma pessoa afrouxam com isto na mensagem. */
 const SURE_TALK =
-  /\bte\s+(?:esper|aguard|vej|receb|atend)\w*|\bnos\s+vemos\b|\bate\s+(?:la|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\b(?:pode|podem|so)\s+vir\b|\b(?:e|eh|sao)\s+(?:seus?|suas?)\b|\bliber(?:ou|aram|ei|amos|ad[oa]s?)\b|\bna\s+agenda\b|\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|esta|ta|sera)\b|\bobrigad[oa]\s+por\s+(?:marcar|agendar|reservar|confirmar)\b|\b(?:consulta|sessao|horario)\s+ok\b/;
+  /\bte\s+(?:esper|aguard|vej|receb|atend)\w*|\bnos\s+vemos\b|\bate\s+(?:la|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\b(?:pode|podem|so)\s+vir\b|\b(?:e|eh|sao)\s+(?:seus?|suas?)(?=\s*(?:[^a-z0-9\s]|$)|\s+(?:horario|vaga|consulta|sessao|atendimento|agendamento|reserva)\b)|\bliber(?:ou|aram|ei|amos|ad[oa]s?)\b|\bna\s+agenda\b|\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|esta|ta|sera)\b|\bobrigad[oa]\s+por\s+(?:marcar|agendar|reservar|confirmar)\b|\b(?:consulta|sessao|horario)\s+ok\b/;
+/** "Sempre com hora marcada" (regra da casa) e "é sua primeira vez?" não são posse nem marcação. */
+const NEUTRAL_TALK = /\b(?:sempre|so|somente|apenas)\s+com\s+hora\s+marcada\b|\b(?:sua|suas)\s+primeiras?\s+(?:vez|visita|sessao|consulta)\b/g;
+/** Frase com palavra de agenda que só informa: preço, duração, funcionamento, apresentação, oferta. */
+const INFORMS = /r\$|\b\d+\s*min\w*|\baqui\s+e\s+o\s+atendimento\b|\bquem\s+confirma\s+os\s+horarios\b|\b(?:tenho|temos|consigo|vejo|ver)\b[^.!?\n]{0,30}\bhorarios?\b|\bhorarios\s+livres\b|\bvejo\s+a\s+agenda\b|\bsobre\s+os?\s+horarios?\b|\b(?:ultimo|primeiro)\s+(?:horario|atendimento)\b|\bcom\s+hora\s+marcada\b/;
+/**
+ * "O último atendimento do dia começa às 18h e termina às 19h": fato de funcionamento. Só a hora DENTRO do trecho, e só quando ele fecha a oração.
+ */
+const LAST_SERVICE =
+  /(?:^|[,:(;—–]|\b(?:entao|e|mas|porque|pois)\b)\s*(?:(?:hoje|no\s+sabado|aos\s+sabados|de\s+segunda\s+a\s+sexta)\s+)?(?:o\s+)?(?:nosso\s+)?ultimo\s+(?:atendimento|horario)(?:\s+do\s+dia)?\s+(?:so\s+)?(?:comeca|termina)\s+as\s+\d{1,2}(?:h|:\d{2})?(?:\d{2})?(?:\s+e\s+termina\s+as\s+\d{1,2}(?:h|:\d{2})?(?:\d{2})?)?(?=\s*(?:$|[^a-z0-9\s]))/g;
 /** Abertura que fecha um ato ("Perfeito, domingo fechado"). */
-const ACK = /\b(?:perfeito|entao|combinado|beleza|blz|fechou|show|otimo|pronto|prontinho|cert(?:o|inho)|feito|ok|okay|maravilha|excelente|joia|legal|isso|sim|claro)\b|[✅✔🎉]/u;
+const ACK = /\b(?:perfeito|entao|combinado|beleza|blz|fechou|show|otimo|pronto|prontinho|cert(?:o|inho)|feito|ok|okay|maravilha|excelente|joia|isso)\b|[✅✔🎉]/u;
 
 /** Hora em que a casa não atende: TODA oração da frase tem de ser um destes moldes, e uma delas diz que não há atendimento. */
 const CLOCK = "(?:(?:as|ao|a|das|de)\\s+)?(?:\\d{1,2}(?:h\\d{0,2}|:\\d{2})?|meio[- ]dia)(?:\\s*(?:as|a|ate)\\s+\\d{1,2}(?:h\\d{0,2}|:\\d{2})?)?";
@@ -1035,9 +1059,9 @@ const NO_SERVICE_CLAUSE = new RegExp(
   `^(?:${CLOSED_WHEN}\\s+)?(?:${CLOCK}\\s+)?(?:nao\\s+(?:tem|ha|temos)\\s+atendimento|(?:(?:a|o|nossa|nosso)\\s+)?(?:${PLACE_F}|${PLACE_M}|gente)\\s+(?:(?:esta|fica)\\s+fechad[oa]\\s+)?(?:para\\s+)?(?:para|pra|pro)\\s+(?:o\\s+)?almoco)(?:\\s+(?:aqui|na clinica))?$`
 );
 const HOURS_CLAUSE = new RegExp(`^(?:(?:de\\s+segunda\\s+a\\s+(?:sexta|sabado)\\s+)?(?:a\\s+gente|(?:a|o)\\s+(?:${PLACE_F}|${PLACE_M}))\\s+(?:so\\s+)?(?:atende|volta)\\s+)?${CLOCK}$`);
-const FILLER_CLAUSE = /^(?:infelizmente|olha|(?:e\s+)?(?:horario|hora|pausa)\s+d[eo]\s+almoco|(?:(?:a|o)\s+)?(?:clinica|loja|unidade|estudio|salao|consultorio|academia|gente)\s+para\s+(?:para|pra|pro)\s+(?:o\s+)?almoco)?$/;
+const FILLER_CLAUSE = /^(?:infelizmente|olha|ah|poxa|sobre\s+(?:as\s+|o\s+)?(?:\d{1,2}(?:h|:\d{2})?|meio[- ]dia)|(?:e\s+)?(?:horario|hora|pausa)\s+d[eo]\s+almoco|(?:(?:a|o)\s+)?(?:clinica|loja|unidade|estudio|salao|consultorio|academia|gente)\s+para\s+(?:para|pra|pro)\s+(?:o\s+)?almoco)?$/;
 function isClosedHoursSentence(n: string): boolean {
-  const clauses = n.split(/[,;:()—–]|\b(?:e|mas)\b/).map((c) => c.trim().replace(/\s+/g, " "));
+  const clauses = n.split(/[,;()—–]|:(?!\d)|\b(?:e|mas)\b/).map((c) => c.replace(/[^a-z0-9: -]/g, " ").trim().replace(/\s+/g, " "));
   // Hora solta ("…, às 10h") não é descrição: só a faixa inteira depois de "atende das…".
   return (
     clauses.some((c) => NO_SERVICE_CLAUSE.test(c)) &&
@@ -1045,34 +1069,70 @@ function isClosedHoursSentence(n: string): boolean {
   );
 }
 
-type Talk = { booking: boolean; sure: boolean; pending: boolean; nounAt: number[]; ack: boolean; asksDay: boolean; question: boolean; wrapsUp: boolean; timed: boolean; waits: boolean; first: number; fresh: boolean; sundayOpen: boolean };
+type Talk = {
+  booking: boolean;
+  sure: boolean;
+  pending: boolean;
+  nounAt: number[];
+  ack: boolean;
+  asksDay: boolean;
+  question: boolean;
+  wrapsUp: boolean;
+  /** Hora citada em frase que não oferece: "Anotei o que você disse. Quinta às 10h." */
+  looseTime: boolean;
+  timed: boolean;
+  waits: boolean;
+  first: number;
+  /** Frase logo depois da lista de funcionamento. */
+  afterHours: number[];
+  fresh: boolean;
+  sundayOpen: boolean;
+};
 function talkOf(parts: Array<{ raw: string; term: string }>, text: string, st: ClaimState): Talk {
-  const said = parts.filter((p) => !p.term.includes("?")).map((p) => norm(p.raw)).join("\n");
-  const asked = parts.filter((p) => p.term.includes("?")).map((p) => norm(p.raw)).join("\n");
-  const whole = norm(text);
+  const ns = parts.map((p) => norm(p.raw));
+  const asks = (k: number) => parts[k].term.includes("?");
+  const pick = (q: boolean) => ns.filter((_, k) => asks(k) === q).join("\n");
+  const said = pick(false);
+  const asked = pick(true);
+  const whole = norm(text).replace(NEUTRAL_TALK, " ");
   const known = [...st.offered, ...st.booked, ...st.existing];
+  const content = ns.flatMap((n, k) => (/[a-z0-9]/.test(n) ? [k] : []));
+  // Item de lista ("sexta, às 9h") só conta como oferta depois de uma frase que oferece.
+  let offering = false;
+  let looseTime = false;
+  for (const k of content) {
+    const offers = /\b(?:tenho|temos|consigo|livres?|disponive(?:l|is)|mais proximos|opcao|opcoes)\b/.test(ns[k]) && !POSSESSIVE_SLOT.test(ns[k]);
+    const bare = isBareTimeSentence(ns[k]);
+    if (extractAiTimes(ns[k]).length > 0 && !offers && !asks(k) && !(bare && offering) && !isClosedHoursSentence(ns[k]) && extractAiTimes(ns[k].replace(LAST_SERVICE, " ")).length > 0) looseTime = true;
+    offering = offers || (bare && offering);
+  }
   return {
     booking: BOOKING_TALK.test(whole),
     sure: SURE_TALK.test(whole),
     pending: [...st.booked, ...st.existing].some((k) => k.status === "pending"),
-    nounAt: parts.flatMap((p, k) => (!p.term.includes("?") && SCHEDULE_NOUN.test(norm(p.raw).replace(WAITS_CUSTOMER, " ")) ? [k] : [])),
+    nounAt: ns.flatMap((n, k) => (!asks(k) && SCHEDULE_NOUN.test(withoutHeard(n.replace(WAITS_CUSTOMER, " "))) && !INFORMS.test(n) ? [k] : [])),
     ack: ACK.test(said),
     asksDay: ASKS_OTHER_DAY.test(asked),
-    question: asked !== "",
+    question: asked !== "" || INVITES.test(said),
     wrapsUp: WRAPS_UP.test(whole),
+    looseTime,
     timed: extractAiTimes(text).length > 0,
     waits: WAITS_CUSTOMER.test(whole) && !DAY_CITED.test(whole) && !SCHEDULE_NOUN.test(whole.replace(WAITS_CUSTOMER, " ")),
-    first: parts.findIndex((p) => /[\p{L}\d]/u.test(p.raw)),
-    fresh: st.offered.length === 0 && st.booked.length === 0 && !st.existing.some((k) => k.status === "pending"),
+    first: content.find((k) => !SALUTATION.test(ns[k])) ?? -1,
+    afterHours: content.filter((k, x) => x > 0 && !asks(content[x - 1]) && HOURS_RANGE.test(ns[content[x - 1]])),
+    fresh: st.booked.length === 0 && !st.existing.some((k) => k.status === "pending") && (st.offered.length === 0 || /\b(?:qual|prefere)\b/.test(asked)),
     sundayOpen: known.some((k) => weekdayOf(k.localDate) === 0),
   };
 }
+
+/** `*negrito*` do WhatsApp vira espaço (mesmas posições) antes do molde. */
+const confirmedAfter = (n: string) => CONFIRMED_AFTER.exec(n.replace(/[*_]/g, " "));
 
 /** A frase normalizada com os trechos descritivos trocados por espaços (mesmas posições). */
 function blankDescriptions(p: { raw: string; term: string }, i: number, t: Talk): string {
   const n = norm(p.raw);
   // Outra frase afirmativa com assunto de agenda ("A clínica está fechada. Consulta ok."): nada é só descrição.
-  const rule = CONFIRMED_AFTER.exec(n);
+  const rule = confirmedAfter(n);
   // "SEU horário fica confirmado depois do OK", ou com hora citada: só com pedido pendente de verdade
   if (rule) return !t.sure && (t.pending || (!rule[1] && !t.timed)) ? n.replace(rule[2], (m) => " ".repeat(m.length)) : n;
   if (t.booking || t.sure || t.nounAt.some((k) => k !== i)) return n;
@@ -1082,14 +1142,15 @@ function blankDescriptions(p: { raw: string; term: string }, i: number, t: Talk)
   };
   const times = extractAiTimes(p.raw);
   // "Ao meio-dia a clínica está fechada para o almoço: …": a hora é do almoço, não de um horário combinado
-  let out = (times.length === 0 && !SCHEDULE_NOUN.test(n)) || isClosedHoursSentence(n) ? n.replace(PLACE_CLOSED, (m) => m.replace(/fechad[oa]$/, (w) => " ".repeat(w.length))) : n;
+  let out = (times.length === 0 && !t.looseTime && !SCHEDULE_NOUN.test(n.replace(/\bn?esse horario\b/, " "))) || isClosedHoursSentence(n) ? n.replace(PLACE_CLOSED, (m) => m.replace(/fechad[oa]$/, (w) => " ".repeat(w.length))) : n;
   const day = DAY_CLOSED.exec(n);
-  if (day && !p.term.includes("!") && !t.ack && !t.timed && t.asksDay && !(day[1] === "domingo" && t.sundayOpen)) out = blank(out, day[2]);
+  const dayOff = t.afterHours.includes(i) ? !t.looseTime : !t.ack && !t.timed && t.asksDay;
+  if (day && !p.term.includes("!") && dayOff && !(day[1] === "domingo" && t.sundayOpen)) out = blank(out, day[2]);
   if (times.length > 0) return out;
   const hello = GREETING_OK.exec(n);
-  if (hello && i === t.first && t.fresh && t.question && !t.wrapsUp && !t.timed && SELF_INTRO.test(hello[3]) && (hello[2].trim() !== "" || hello[3] === "") && !DAY_CITED.test(n)) out = blank(out, hello[1]);
+  if (hello && i === t.first && t.fresh && t.question && !t.wrapsUp && !t.looseTime && SELF_INTRO.test(hello[3]) && (hello[2].trim() !== "" || hello[3] === "") && !DAY_CITED.test(n)) out = blank(out, hello[1]);
   const heard = HEARD.exec(n);
-  if (heard && !t.timed && !SCHEDULE_NOUN.test(n) && !DAY_CITED.test(n)) out = blank(out, heard[0]);
+  if (heard && !t.looseTime && !SCHEDULE_NOUN.test(withoutHeard(n)) && !DAY_CITED.test(n)) out = blank(out, heard[1]);
   const rest = REST_FICA.exec(n);
   if (rest && MONEY.test(n) && !DAY_CITED.test(n)) out = blank(out, rest[1]);
   if (t.waits && /^\s*combinado\s*(?:$|[^a-z0-9\s])/.test(n)) out = blank(out, "combinado");
@@ -1192,9 +1253,17 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     for (const m of s.mentions) if (echoExempt(s, m, relOf(m), relOf, isReal, st, today, closes, hasReal)) echoed.add(m);
   });
   // "Às 12h não tem atendimento, a clínica para pro almoço": a hora em que a casa NÃO atende. Só com a frase inteira no molde e nada fechado na mensagem.
-  const closedHours = (s: Sentence) => isClosedHoursSentence(norm(s.raw));
-  if (!talk.booking && !talk.sure && live.every((s) => hitsOf(s).length === 0 && (s.question || closedHours(s) || OFFER_VERB.test(s.n) || (s.mentions.length === 0 && !SCHEDULE_NOUN.test(s.n)))))
-    for (const s of live) if (!s.skip && closedHours(s)) for (const m of s.mentions) echoed.add(m);
+  const facts = new Set<TimeMention>();
+  if (!talk.booking && !talk.sure && !talk.looseTime && live.every((s) => hitsOf(s).length === 0 && !talk.nounAt.some((k) => k === sentences.indexOf(s) && !isClosedHoursSentence(norm(s.raw)) && s.n.replace(LAST_SERVICE, " ") === s.n)))
+    for (const s of live) {
+      if (s.skip || s.mentions.length === 0) continue;
+      if (isClosedHoursSentence(norm(s.raw))) for (const m of s.mentions) facts.add(m);
+      for (const f of s.n.matchAll(LAST_SERVICE)) {
+        const from = starts[sentences.indexOf(s)] + (f.index ?? 0);
+        for (const m of s.mentions) if (m.at >= from && m.at < from + f[0].length) facts.add(m);
+      }
+    }
+  for (const m of facts) echoed.add(m);
   const invented = (m: TimeMention, s: Sentence, closing: boolean) => classify(m, st, today, s.n, closing) === "inventado" && !echoed.has(m);
 
   // Uma afirmação de agenda em qualquer frase ("Marcado!") vale para o dia e hora citados nas outras ("Quinta às 15h.").
@@ -1228,7 +1297,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
         ? rescheduledReal.length > 0 && s.mentions.every((m) => rescheduledReal.some((r) => sameTime(r.from, m, today) || sameTime(r.to, m, today)))
         : st.changes?.thisTurn?.rescheduled === true;
     const backing = { decided: decidedOk, cancel: cancelOk, change: changeOk };
-    if (claimsChange(s.n, s.mentions.length > 0 || mentionsAnyTime(s.raw), OFFER_VERB.test(s.n), st.handoff === true, talk.sure || talk.timed ? null : s.raw, backing)) return { kind: "reschedule_claim", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    if (claimsChange(s.n, s.mentions.length > 0 || mentionsAnyTime(s.raw), OFFER_VERB.test(s.n), st.handoff === true, talk.sure || talk.looseTime ? null : s.raw, backing)) return { kind: "reschedule_claim", evidence: s.raw.slice(0, EVIDENCE_MAX) };
     if ((cancelOk || changeOk) && changeVerbIn(s.n)) backedChange.add(s);
   }
 
@@ -1297,7 +1366,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     const hits = rawHits.filter((h) => !(h.level === "soft" && !h.domain && !aboutBooking));
     const own: Match[] = [];
     for (const m of s.mentions) {
-      if (m.day === undefined && !agendaS) continue;
+      if ((m.day === undefined && !agendaS) || facts.has(m)) continue;
       const c = classify(m, st, today, s.n, rawHits.length > 0);
       if (c === "inventado" && echoed.has(m)) continue; // hora repetida para negar/corrigir: não é horário afirmado nem oferta
       own.push(c);
@@ -1351,6 +1420,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       const aboutProposal = (st.changes?.proposed ?? []).some((p) => s.mentions.some((m) => sameTime(p.to, m, today)));
       const allowed =
         s.question ||
+        (!talk.sure && confirmedAfter(norm(s.raw)) !== null) ||
         PENDING_OK.test(s.n) ||
         (st.changeTools === true && PENDING_OK_CHANGE.test(s.n)) ||
         (st.changeTools === true && aboutProposal && PENDING_OK_PROPOSAL.test(s.n) && !APPROVAL_PROMISE.test(s.n)) ||

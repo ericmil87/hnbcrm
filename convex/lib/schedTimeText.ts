@@ -127,13 +127,18 @@ function maskByContext(n: string, raw: string): string {
       const linkAt = at + m.search(/(?:a|ou)[ \t]+uma[ \t]+hora$/);
       if (!aligned || (link === "a" && /[àÀ]/.test(raw[linkAt]))) return m;
       const before = n.slice(sentenceStart(at), at);
+      // "(…hoje), de 45 minutos a uma hora", "é de 45 minutos a uma hora": faixa do serviço, mesmo com dia na frase
+      if (/(?:[,(—–*-]|\b(?:e|sao))[ \t]*de[ \t]+$/.test(before)) return blankOf(m);
       return DURATION_VERB.test(before) || !WEEKDAY_WORD.test(n.slice(sentenceStart(at), sentenceEnd(at))) ? blankOf(m) : m;
     })
     .replace(NOTICE_DEADLINE, (m, at: number) => (WEEKDAY_WORD.test(n.slice(sentenceStart(at), sentenceEnd(at))) ? m : blankOf(m)))
     .replace(PEOPLE_COUNT, (m, at: number) => {
       if (!aligned || /[àÀ]/.test(raw[at])) return m;
       const before = n.slice(sentenceStart(at), at);
-      const withThem = /\bcom[ \t]+$/.test(before);
+      const withThem =
+        /\bcom[ \t]+$/.test(before) ||
+        // "às 14h — as duas na mesma sala", "às 9h e às 14h, nos dois horários as duas ficam juntas": a hora já foi dita, aqui é gente
+        (!/\b(?:seu|sua)[ \t]+(?:horario|sessao|consulta|aula|vaga|atendimento)\b/.test(before) && /\d(?:h|:\d{2})/.test(before) && /(?:[,:(—–-]|\bhorarios)[ \t]*$/.test(before));
       // "As quatro na mesma sala." solto pode ser a hora sem crase: só com "com as…" ou em pergunta
       if (!withThem && /^[ \t]+(?:na|em)\b/.test(n.slice(at + m.length)) && n[sentenceEnd(at)] !== "?") return m;
       return withThem || !(WEEKDAY_WORD.test(before) || SLOT_BEFORE.test(before)) ? blankOf(m) : m;

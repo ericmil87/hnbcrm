@@ -64,6 +64,8 @@ describe("schedTimeText: gente e duração só somem quando nada indica hora", (
     ["As três na mesma sala.", 3],
     ["Sessão de 45 minutos à uma hora", 1],
     ["Quinta, 45 minutos a uma hora", 1],
+    ["Quinta, de 45 minutos à uma hora", 1],
+    ["Sua sessão é às 14h — as duas na mesma sala", 2],
     ["Sua vaga: quinta com menos de 12h", 12],
   ])("é hora: %s", (text, hour) => expect(hours(text)).toContain(hour));
   test.each([
@@ -71,6 +73,8 @@ describe("schedTimeText: gente e duração só somem quando nada indica hora", (
     "Nos dois horários as duas ficam juntas",
     "Hoje a sala está com as duas na mesma sala",
     "A sessão dura de 45 minutos a uma hora",
+    "Hoje a sessão é de 45 minutos a uma hora",
+    "Para quinta fica R$ 130, de 45 minutos a uma hora",
     "Falta com menos de 12h não devolve o sinal",
   ])("não é hora: %s", (text) => expect(hours(text)).toEqual([]));
   test("keepTimeLike devolve a leitura sem as máscaras", () => expect(extractAiTimes("Como as duas são primeira vez", { keepTimeLike: true })).toHaveLength(1));
