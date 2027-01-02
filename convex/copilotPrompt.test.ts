@@ -55,6 +55,16 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
   });
 
+  test("a validade da proposta é dita como veio, na parte estável", () => {
+    for (const variant of ["web", "telegram"] as const) {
+      const prompt = buildSystemPrompt(session, SEXTA_1432_SP, { variant });
+      const at = prompt.indexOf("Diga a validade como veio no resultado");
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+      expect(prompt.slice(at, at + 200)).toContain("nunca arredonde nem converta");
+    }
+  });
+
   test("carimba data e hora no fuso da org, no fim do prompt", () => {
     const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
     expect(prompt).toContain(

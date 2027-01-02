@@ -41,7 +41,7 @@ import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { directLeadWriteLimit, proposeLeadBatch } from "./lib/copilotLeadBatch";
 import { leadOutsideAutoEvent } from "./lib/copilotReach";
-import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
+import { proposalIdOf, proposalLabel, validityLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
 import { orgDateCheckLocale, reviewDatedText, type DateReview, type DateReviewingTool } from "./lib/copilotDateReview";
@@ -153,7 +153,10 @@ async function proposalStates(
   for (const [id, p] of (await batchGet(ctx.db, ids)) as Map<string, Doc<"pendingActions">>) {
     if (p.organizationId !== thread.organizationId || p.requestedBy !== thread.memberId) continue;
     if (p.threadId !== thread._id) continue;
-    states.push([id, { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt }]);
+    states.push([
+      id,
+      { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt, resultMessage: p.resultMessage },
+    ]);
   }
   return states;
 }
@@ -229,6 +232,8 @@ export const getThreadMessages = query({
         toolCalls: v.optional(v.array(v.object({ name: v.string() }))),
         status: v.optional(v.union(v.literal("streaming"), v.literal("done"), v.literal("error"))),
         createdAt: v.number(),
+        // Linhas do assistente do mesmo turno têm o mesmo `turnId` (o `agentRunId`).
+        turnId: v.optional(v.string()),
       })
     )
   ),
@@ -248,6 +253,7 @@ export const getThreadMessages = query({
       toolCalls: m.toolCalls?.map((tc) => ({ name: tc.name })),
       status: m.status,
       createdAt: m.createdAt,
+      turnId: m.agentRunId,
     }));
   },
 });
@@ -1585,7 +1591,8 @@ export const internalRunCopilotWriteTool = internalMutation({
     // Toda proposta passa por aqui: a validade entra num ponto só, para o modelo poder avisar a pessoa.
     const pending = await ctx.db.get(result.pendingActionId as Id<"pendingActions">);
     const org = await ctx.db.get(args.organizationId);
-    return pending ? { ...result, validoAte: clockLabel(pending.expiresAt, safeTimezone(org?.settings.timezone)) } : result;
+    if (!pending) return result;
+    return { ...result, validade: validityLabel(pending.expiresAt, Date.now(), safeTimezone(org?.settings.timezone)) };
   },
 });
 
@@ -2532,7 +2539,7 @@ export const internalExpirePendingAction = internalMutation({
       await ctx.scheduler.runAt(pending.expiresAt, internal.copilot.internalExpirePendingAction, { id: args.id });
       return null;
     }
-    await ctx.db.patch(args.id, { status: "expired" });
+    await ctx.db.patch(args.id, { status: "expired", resolvedAt: pending.expiresAt });
     return null;
   },
 });
@@ -2572,7 +2579,7 @@ export const internalExpireStalePendingActions = internalMutation({
     let expired = 0;
     for (const p of page.page) {
       if (p.status !== "pending" || p.expiresAt > now) continue;
-      if (!dryRun) await ctx.db.patch(p._id, { status: "expired" });
+      if (!dryRun) await ctx.db.patch(p._id, { status: "expired", resolvedAt: p.expiresAt });
       expired++;
       byOrg.set(p.organizationId, (byOrg.get(p.organizationId) ?? 0) + 1);
     }

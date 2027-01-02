@@ -1,10 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 
-/**
- * Rules of the Copilot proposal cards (`pendingActions`) that depend on the tool, plus what to tell
- * the person when a card leaves the list or is confirmed.
- */
+/** Rules of the Copilot proposal cards (`pendingActions`) that depend on the tool. */
 
 export interface ProposalAct {
   /** Name of the act on the confirm button. */
@@ -67,11 +64,4 @@ export function proposalActOf(tool: string, preview: string): ProposalAct {
 /** First line of the card: its accessible name and the title of its notice. */
 export function proposalTitle(preview: string): string {
   return preview.split("\n", 1)[0].trim();
-}
-
-const TOAST_MAX_CHARS = 80;
-
-/** A result too long for a toast, or of a batch (who was left out matters), stays on the screen. */
-export function keepsResult(tool: string, message: string): boolean {
-  return tool === "moveLeadsBatch" || message.includes("\n") || message.length > TOAST_MAX_CHARS;
 }

@@ -210,8 +210,9 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
       body: JSON.stringify({ organizationId: s.organizationId, message: "como está o funil?" }),
     });
     const events = await readEvents(res);
-    expect(events.map((e) => e.type)).toEqual(["thread", "tool", "delta", "delta", "done"]);
+    expect(events.map((e) => e.type)).toEqual(["thread", "tool", "tool_done", "delta", "delta", "done"]);
     expect(events[1]).toEqual({ type: "tool", name: "getDashboardStats" });
+    expect(events[2]).toEqual({ type: "tool_done", name: "getDashboardStats", ok: true });
     expect(calls).toHaveLength(2);
     // A 2ª chamada leva o assistant(tool_calls) + a resposta role:"tool" envelopada.
     const second = calls[1].body as { messages: Array<Record<string, unknown>> };
@@ -247,7 +248,7 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
       body: JSON.stringify({ organizationId: s.organizationId, message: "cria uma tarefa" }),
     });
     const events = await readEvents(res);
-    expect(events.map((e) => e.type)).toEqual(["thread", "tool", "delta", "delta", "done"]);
+    expect(events.map((e) => e.type)).toEqual(["thread", "tool", "tool_done", "delta", "delta", "done"]);
     expect(calls).toHaveLength(2);
     const persisted = await t.run(async (ctx) => ({
       tasks: await ctx.db.query("tasks").collect(),

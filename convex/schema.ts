@@ -5185,9 +5185,13 @@ const applicationTables = {
     executedAt: v.optional(v.number()),
     // O que a pessoa leu ao confirmar ("18 leads movidos… Ficaram de fora: …"). Ausente = confirmada antes do campo.
     resultMessage: v.optional(v.string()),
+    // Quando deixou de estar aberta: confirmação, cancelamento/retirada ou, na vencida, o próprio `expiresAt`.
+    // Ausente = aberta, ou resolvida antes do campo.
+    resolvedAt: v.optional(v.number()),
   })
     .index("by_organization_and_status", ["organizationId", "status"])
-    .index("by_organization_and_status_and_requestedBy", ["organizationId", "status", "requestedBy"]),
+    .index("by_organization_and_status_and_requestedBy", ["organizationId", "status", "requestedBy"])
+    .index("by_thread", ["threadId"]),
 
   // Threads do copiloto (chat in-app por membro humano).
   copilotThreads: defineTable({

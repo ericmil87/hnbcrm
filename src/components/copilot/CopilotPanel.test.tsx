@@ -8,7 +8,16 @@ import en from "../../i18n/server-messages/en.json";
 import es from "../../i18n/server-messages/es.json";
 import { setServerDictionary } from "../../i18n/serverText";
 
-const { confirm, cancel, list, server, newThread } = vi.hoisted(() => ({
+const { confirm, cancel, list, server, newThread, stream, saved } = vi.hoisted(() => ({
+  /** What `useCopilotStream` returns. */
+  stream: {
+    threadId: null as string | null,
+    live: null as null | { seq: number; userText: string; text: string; tools: { name: string; done: boolean }[]; afterTool: boolean },
+    isStreaming: false,
+    error: null as string | null,
+  },
+  /** The thread in the database: messages and proposals. */
+  saved: { messages: [] as Record<string, unknown>[], proposals: [] as Record<string, unknown>[] },
   /** Real status of each proposal, as `outcomes` answers. Missing id = no answer. */
   server: { status: {} as Record<string, string>, down: false },
   newThread: vi.fn(),
@@ -29,6 +38,8 @@ vi.mock("convex/react", () => {
       const name = getFunctionName(ref);
       if (args === "skip") return undefined;
       if (name === "copilot:listPendingActions") return list.current;
+      if (name === "copilot:getThreadMessages") return saved.messages;
+      if (name === "copilotProposalOutcomes:threadProposals") return saved.proposals;
       if (name === "copilotProposalOutcomes:outcomes") return server.down ? undefined : outcomes(args.ids);
       return undefined;
     },
@@ -37,11 +48,7 @@ vi.mock("convex/react", () => {
   };
 });
 vi.mock("@/hooks/useCopilotStream", () => ({
-  toolLabel: (name: string) => name,
-  useCopilotStream: () => ({
-    streamingText: "", activeTools: [], isStreaming: false, error: null, threadId: null,
-    sendMessage: vi.fn(), startNewThread: newThread, discardThread: vi.fn(),
-  }),
+  useCopilotStream: () => ({ ...stream, sendMessage: vi.fn(), startNewThread: newThread, discardThread: vi.fn() }),
 }));
 
 import { CopilotPanel } from "./CopilotPanel";
@@ -57,9 +64,15 @@ const ui = (organizationId = "org1", isOpen = true) => (
   </>
 );
 const open = () => render(ui());
+const resetThread = () => {
+  Object.assign(stream, { threadId: null, live: null, isStreaming: false, error: null });
+  Object.assign(saved, { messages: [], proposals: [] });
+};
+const notice = () => screen.findByTestId("proposal-notice");
 
 describe("CopilotPanel: confirmação", () => {
   beforeEach(() => {
+    resetThread();
     confirm.mockReset();
     cancel.mockReset();
     server.status = { pa1: "pending" };
@@ -75,20 +88,20 @@ describe("CopilotPanel: confirmação", () => {
 
   it("confirmada: mostra a mensagem do servidor", async () => {
     confirmWith({ ok: true, message: "Esse trecho já está no texto; nada foi alterado" });
-    expect(await screen.findByText("Esse trecho já está no texto; nada foi alterado")).toBeInTheDocument();
+    expect(await notice()).toHaveTextContent("Esse trecho já está no texto; nada foi alterado");
     expect(screen.queryByText("Ação executada")).not.toBeInTheDocument();
   });
 
   it("confirmada sem mensagem: 'Ação executada'", async () => {
     confirmWith({ ok: true, message: "" });
-    expect(await screen.findByText("Ação executada")).toBeInTheDocument();
+    expect(await notice()).toHaveTextContent("Ação executada");
   });
 
   it("confirmada em outro idioma: a mensagem do servidor sai traduzida", async () => {
     setServerDictionary(en);
     try {
       confirmWith({ ok: true, message: "Esse trecho já está no texto; nada foi alterado" });
-      expect(await screen.findByText("That passage is already in the text; nothing was changed")).toBeInTheDocument();
+      expect(await notice()).toHaveTextContent("That passage is already in the text; nothing was changed");
     } finally {
       setServerDictionary({});
     }
@@ -148,6 +161,7 @@ describe("CopilotPanel: confirmação", () => {
 
 describe("CopilotPanel: cartões de proposta", () => {
   beforeEach(() => {
+    resetThread();
     confirm.mockReset();
     cancel.mockReset();
     server.status = { pa1: "pending" };
@@ -173,7 +187,7 @@ describe("CopilotPanel: cartões de proposta", () => {
     expect(button("Confirmar")).toHaveAttribute("aria-busy", "true");
     expect(button("Cancelar")).toBeDisabled();
     await act(async () => finish({ ok: true, message: "Mensagem enviada." }));
-    expect(await screen.findByText("Mensagem enviada.")).toBeInTheDocument();
+    expect(await notice()).toHaveTextContent("Mensagem enviada.");
   });
 
   it.each([
@@ -198,7 +212,7 @@ describe("CopilotPanel: cartões de proposta", () => {
     confirm.mockResolvedValue({ ok: true, message: "Feito." });
     fireEvent.click(button("Confirmar"));
     expect(screen.queryByTestId("proposal-refusal")).toBeNull();
-    expect(await screen.findByText("Feito.")).toBeInTheDocument();
+    expect(await notice()).toHaveTextContent("Feito.");
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
@@ -241,13 +255,17 @@ describe("CopilotPanel: cartões de proposta", () => {
     fireEvent.click(button("Cancelar"));
     fireEvent.click(button("Cancelar"));
     expect(button("Confirmar")).toBeDisabled();
-    expect(await screen.findByText("Proposta cancelada")).toBeInTheDocument();
+    expect(await notice()).toHaveTextContent("Esta proposta foi cancelada.");
+    // Announced; no success toast with the panel open.
+    expect(screen.getByRole("status")).toHaveTextContent("Proposta cancelada");
+    expect(screen.getAllByText("Proposta cancelada")).toHaveLength(1);
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("mostra até quando vale", () => {
     open();
     expect(screen.getByText("Vale até 14:15")).toBeInTheDocument();
+    expect(screen.getByText(/vale por mais 15 min/)).toBeInTheDocument();
   });
 
   it("cancelar algo já executado avisa isso, não 'Proposta cancelada'", async () => {
@@ -462,5 +480,213 @@ describe("CopilotPanel: cartões de proposta", () => {
     list.current = [...list.current, card({ _id: "pa2", preview: "Mover Luz\ndetalhe", createdAt: NOW + 1 })];
     view.rerender(ui());
     expect(screen.getByRole("status")).toHaveTextContent("Nova proposta para confirmar: Mover Luz");
+  });
+});
+
+describe("CopilotPanel: a conversa", () => {
+  beforeEach(() => {
+    resetThread();
+    confirm.mockReset();
+    cancel.mockReset();
+    server.status = {};
+    server.down = false;
+    list.current = [];
+    stream.threadId = "t1";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const userRow = { _id: "u1", role: "user", content: "como está o funil?", createdAt: NOW - 5000 };
+  const step = (id: string, content: string, over: Record<string, unknown> = {}) => ({
+    _id: id, role: "assistant", content, createdAt: NOW - 4000, turnId: "run1", status: "done", ...over,
+  });
+  const preamble = step("a1", "Vou olhar o funil.", { toolCalls: [{ name: "getPipelineOverview" }] });
+  const streamingNow = () => {
+    stream.isStreaming = true;
+    stream.live = {
+      seq: 1, userText: userRow.content, text: "Vou olhar o funil.", afterTool: true,
+      tools: [{ name: "getPipelineOverview", done: false }],
+    };
+    saved.messages = [userRow, preamble];
+  };
+
+  it("durante o stream: um balão só, o preâmbulo uma vez, um indicador", () => {
+    streamingNow();
+    open();
+    expect(screen.getAllByTestId("assistant-turn")).toHaveLength(1);
+    expect(screen.getAllByTestId("assistant-bubble")).toHaveLength(1);
+    expect(screen.getAllByText("Vou olhar o funil.")).toHaveLength(1);
+    expect(screen.getAllByTestId("user-bubble")).toHaveLength(1);
+    expect(screen.getAllByTestId("activity-spinner")).toHaveLength(1);
+    expect(screen.getByTestId("turn-activity")).toHaveTextContent("Consultando o funil…");
+    expect(screen.getByTestId("stream-status")).toHaveTextContent("Consultando o funil…");
+    expect(document.body).not.toHaveTextContent("getPipelineOverview");
+  });
+
+  it("antes de a mensagem ser salva ela já aparece; ao salvar e ao terminar, os mesmos elementos", () => {
+    stream.isStreaming = true;
+    stream.live = { seq: 1, userText: userRow.content, text: "", afterTool: false, tools: [] };
+    const view = open();
+    const bubble = screen.getByTestId("user-bubble");
+    const turn = screen.getByTestId("assistant-turn");
+    expect(turn).toHaveTextContent("Pensando…");
+
+    streamingNow();
+    view.rerender(ui());
+    expect(screen.getByTestId("user-bubble")).toBe(bubble);
+    expect(screen.getByTestId("assistant-turn")).toBe(turn);
+
+    stream.isStreaming = false;
+    stream.live = { ...stream.live!, text: "Vou olhar o funil.\n\nSão 3 leads.", tools: [{ name: "getPipelineOverview", done: true }] };
+    saved.messages = [userRow, preamble, step("a2", "São 3 leads.")];
+    view.rerender(ui());
+    expect(screen.getByTestId("assistant-turn")).toBe(turn);
+    expect(screen.getByTestId("turn-activity")).toHaveTextContent("Consultou o funil");
+    expect(screen.queryByTestId("activity-spinner")).toBeNull();
+    expect(screen.getAllByText("São 3 leads.")).toHaveLength(1);
+    expect(screen.getByTestId("stream-status")).toHaveTextContent("Resposta pronta");
+  });
+
+  it("rodada sem texto não vira balão", () => {
+    saved.messages = [userRow, step("a1", "", { toolCalls: [{ name: "createTask" }] })];
+    open();
+    expect(screen.getByTestId("turn-activity")).toHaveTextContent("Criou tarefa");
+    expect(screen.queryByTestId("assistant-bubble")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copiar resposta" })).toBeNull();
+  });
+
+  it("muitas atividades viram uma contagem que abre", () => {
+    const names = ["listLeads", "getLeadDetail", "createTask", "moveLead"];
+    saved.messages = [userRow, step("a1", "Feito.", { toolCalls: names.map((name) => ({ name })) })];
+    open();
+    const more = screen.getByRole("button", { name: "4 ações" });
+    expect(screen.queryByText("Criou tarefa")).toBeNull();
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Criou tarefa")).toBeInTheDocument();
+  });
+
+  it("copia o turno inteiro", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    saved.messages = [userRow, preamble, step("a2", "São 3 leads.")];
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar resposta" }));
+    expect(writeText).toHaveBeenCalledWith("Vou olhar o funil.\n\nSão 3 leads.");
+  });
+
+  it("linha em andamento sem stream aqui: 'respondendo…'; com erro, aviso no turno", () => {
+    saved.messages = [userRow, step("a1", "Parte", { status: "streaming" })];
+    const view = open();
+    expect(screen.getByText("respondendo…")).toBeInTheDocument();
+    saved.messages = [userRow, step("a1", "Parte", { status: "error" })];
+    view.rerender(ui());
+    expect(screen.queryByText("respondendo…")).toBeNull();
+    expect(screen.getByTestId("turn-error")).toHaveTextContent("A resposta foi interrompida.");
+  });
+
+  const proposal = (over: Record<string, unknown> = {}) => ({
+    _id: "pa1", tool: "deleteLead", title: "Excluir o lead Luz", status: "pending",
+    createdAt: NOW - 3000, expiresAt: NOW + 15 * 60_000, ...over,
+  });
+  const pending = () => {
+    saved.messages = [userRow, preamble];
+    saved.proposals = [proposal()];
+    list.current = [card({ tool: "deleteLead", preview: "Excluir o lead Luz" })];
+    server.status = { pa1: "pending" };
+  };
+  /** The server resolves the proposal: it leaves the open list and changes in the thread. */
+  const resolve = (over: Record<string, unknown>) => {
+    saved.proposals = [proposal({ resolvedAt: NOW, ...over })];
+    server.status = { pa1: String(over.status) };
+    list.current = [];
+  };
+  const expectRowOnly = (word: string) => {
+    const row = screen.getByTestId("proposal-outcome");
+    expect(row).toHaveTextContent("Excluir o lead Luz");
+    expect(row).toHaveTextContent(word);
+    expect(screen.queryByRole("button", { name: "Excluir" })).toBeNull();
+    expect(screen.queryByTestId("proposal-notice")).toBeNull();
+  };
+  const remount = (view: ReturnType<typeof render>) => {
+    view.unmount();
+    return open();
+  };
+
+  it("confirmada: o cartão dá lugar ao registro, sem toast, e ele continua ao remontar", async () => {
+    pending();
+    confirm.mockImplementation(async () => {
+      resolve({ status: "executed", resultMessage: "Lead \"Luz\" excluído" });
+      return { ok: true, message: "Lead \"Luz\" excluído" };
+    });
+    const view = open();
+    expect(screen.queryByTestId("proposal-outcome")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Excluir" })));
+    expectRowOnly("Confirmada · 14:00");
+    expect(screen.getByTestId("proposal-outcome")).toHaveTextContent('Lead "Luz" excluído');
+    // The row and the screen reader announcement; no toast.
+    expect(screen.getAllByText(/Lead "Luz" excluído/)).toHaveLength(2);
+    remount(view);
+    expectRowOnly("Confirmada");
+  });
+
+  it("cancelada: idem", async () => {
+    pending();
+    cancel.mockImplementation(async () => {
+      resolve({ status: "canceled" });
+      return null;
+    });
+    const view = open();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancelar" })));
+    expectRowOnly("Cancelada · 14:00");
+    remount(view);
+    expectRowOnly("Cancelada");
+  });
+
+  it("venceu no servidor, e também só no relógio daqui: um registro, sem cartão", () => {
+    pending();
+    const view = open();
+    resolve({ status: "expired" });
+    view.rerender(ui());
+    expectRowOnly("Venceu");
+    const again = remount(view);
+    expectRowOnly("Venceu");
+
+    pending();
+    saved.proposals = [proposal({ expiresAt: NOW - 1 })];
+    remount(again);
+    expectRowOnly("Venceu");
+  });
+
+  it("recusa de proposta desta conversa continua como aviso", async () => {
+    pending();
+    confirm.mockImplementation(async () => {
+      resolve({ status: "expired" });
+      return { ok: false, expired: true, message: "Essa confirmação venceu" };
+    });
+    open();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Excluir" })));
+    expect(screen.getByTestId("proposal-notice")).toHaveTextContent("Essa confirmação venceu");
+    expect(screen.getAllByTestId("proposal-outcome")).toHaveLength(1);
+  });
+
+  it("só acompanha o fim quando a pessoa está lá; 'Ir para o fim' volta", () => {
+    streamingNow();
+    const view = open();
+    const box = screen.getByTestId("copilot-scroll");
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 400 });
+    expect(screen.queryByRole("button", { name: "Ir para o fim" })).toBeNull();
+
+    box.scrollTop = 100;
+    fireEvent.scroll(box);
+    stream.live = { ...stream.live!, text: "Vou olhar o funil. Mais" };
+    view.rerender(ui());
+    expect(box.scrollTop).toBe(100);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o fim" }));
+    expect(box.scrollTop).toBe(1000);
+    expect(screen.queryByRole("button", { name: "Ir para o fim" })).toBeNull();
   });
 });

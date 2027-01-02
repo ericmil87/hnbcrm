@@ -14,7 +14,8 @@
  * Eventos SSE (linhas `data: {...}`):
  *   {type:"thread", threadId}         — thread resolvida (criada se preciso)
  *   {type:"delta", text}              — fragmento de texto do assistant
- *   {type:"tool", name}               — tool executada (só o nome; sem args)
+ *   {type:"tool", name}               — tool chamada (só o nome; sem args)
+ *   {type:"tool_done", name, ok}      — o resultado dela saiu (`ok: false` = erro)
  *   {type:"done"}                     — turno completo
  *   {type:"error", message}           — erro sanitizado
  */
@@ -163,6 +164,7 @@ export const copilotStream = httpAction(async (ctx, request) => {
           onThread: (threadId) => send({ type: "thread", threadId }),
           onDelta: (text) => send({ type: "delta", text }),
           onTool: (name) => send({ type: "tool", name }),
+          onToolDone: (name, ok) => send({ type: "tool_done", name, ok }),
         });
         if (result.status === "done") send({ type: "done" });
         else send({ type: "error", message: result.error ?? "Erro inesperado" });

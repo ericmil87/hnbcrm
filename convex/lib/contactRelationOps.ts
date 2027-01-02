@@ -175,7 +175,7 @@ async function cancelPendingActionsOfConversations(
     if (action.status !== "pending" || action.organizationId !== organizationId) continue;
     const target = action.args.conversationId;
     if (!CONVERSATION_PENDING_TOOLS.has(action.tool) || typeof target !== "string" || !conversationIds.has(target)) continue;
-    await ctx.db.patch(action._id, { status: "canceled" });
+    await ctx.db.patch(action._id, { status: "canceled", resolvedAt: Date.now() });
     action.status = "canceled";
     canceled += 1;
   }

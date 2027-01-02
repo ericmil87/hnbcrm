@@ -152,6 +152,7 @@ export function buildSystemPrompt(
     "fazer. Para várias mudanças de uma vez, mostre um resumo do efeito antes",
     "de executar. Exclusões NUNCA acontecem direto: a ferramenta gera uma",
     "confirmação que o usuário aprova na interface — avise-o disso.",
+    "Diga a validade como veio no resultado (ex.: 'vale por 15 minutos'; no painel, a hora exata está no cartão); nunca arredonde nem converta.",
     "Para mover mais de cinco leads, use UM cartão só (moveLeadsBatch) com todos eles; nunca vá um por um até o limite.",
     "ONBOARDING: se o usuário quiser montar o CRM do zero ('me conte seu negócio'),",
     "entreviste-o brevemente (ramo, etapas de venda, campos que importam) e",
@@ -304,6 +305,8 @@ export type CopilotTurnOptions = {
   onThread?: (threadId: Id<"copilotThreads">) => void | Promise<void>;
   onDelta?: (text: string) => void | Promise<void>;
   onTool?: (name: string) => void | Promise<void>;
+  /** Depois de cada resultado gravado; `ok: false` = a ferramenta devolveu `error`. */
+  onToolDone?: (name: string, ok: boolean) => void | Promise<void>;
   /** Checado entre rodadas e a cada delta; `true` encerra o turno como "canceled". */
   shouldCancel?: () => boolean | Promise<boolean>;
 };
@@ -401,6 +404,8 @@ export async function runCopilotTurn(
   const usage = newUsageTotals();
   let usedProvider: string | undefined;
   let finalText = "";
+  // Linha do assistente ainda gravada como "streaming": se o turno cair, o `catch` a fecha.
+  let streamingRow: { messageId: Id<"copilotMessages">; content: () => string } | null = null;
 
   await opts.onThread?.(threadId);
 
@@ -446,6 +451,7 @@ export async function runCopilotTurn(
             status: "streaming",
             agentRunId: runId,
           });
+          streamingRow = { messageId: assistantMessageId, content: () => contentBuffer };
         } else {
           await ctx.runMutation(internal.copilot.internalPatchMessage, {
             messageId: assistantMessageId,
@@ -543,6 +549,7 @@ export async function runCopilotTurn(
             content: text,
             status: "done",
           });
+          streamingRow = null;
         } else if (text) {
           await ctx.runMutation(internal.copilot.internalAppendMessage, {
             threadId,
@@ -581,6 +588,7 @@ export async function runCopilotTurn(
           status: "done",
           toolCalls: storedToolCalls,
         });
+        streamingRow = null;
       }
       messages.push({
         role: "assistant",
@@ -652,6 +660,7 @@ export async function runCopilotTurn(
           toolCallId: tc.id,
         });
         messages.push({ role: "tool", content: toolContent, tool_call_id: tc.id });
+        await opts.onToolDone?.(tc.function.name, result.error === undefined);
       }
       // volta ao loop para a próxima rodada de inferência
     }
@@ -680,6 +689,16 @@ export async function runCopilotTurn(
       ...finishRunCostFields(usage),
       error: message,
     });
+    // "error", não "done": o texto fica (com o que chegou depois da última gravação), mas está incompleto.
+    // O cast é porque a atribuição é feita dentro de closure e do laço, e o TS estreita para `null` aqui.
+    const open = streamingRow as { messageId: Id<"copilotMessages">; content: () => string } | null;
+    if (open) {
+      await ctx.runMutation(internal.copilot.internalPatchMessage, {
+        messageId: open.messageId,
+        content: open.content(),
+        status: "error",
+      });
+    }
     return {
       threadId,
       finalText,
