@@ -763,7 +763,7 @@ describe("fechamento", () => {
       return ids;
     });
     // Fecha OUTRO admin: se fosse o próprio, o crédito seria dele sem ler mensagem.
-    expect(await as(s.admin2).mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.lostStageId })).toEqual({ moved: 100 });
+    expect(await as(s.admin2).mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.lostStageId })).toMatchObject({ moved: 100, skipped: 0 });
     const ownersNow = () => t.run(async (ctx) => Promise.all(leadIds.map(async (id) => (await ctx.db.get(id))!.closedOwnerId ?? null)));
     const owners = await ownersNow();
     const credited = owners.filter((o) => o === s.admin.memberId).length;

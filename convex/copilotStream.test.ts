@@ -321,6 +321,120 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(runs[0].status).toBe("error");
   });
 
+  /** Um turno pela rota SSE; devolve os eventos e o que ficou na thread. */
+  async function turn(responses: Parameters<typeof stubLlm>[0], message = "oi") {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const calls = stubLlm(responses);
+    const res = await t.withIdentity({ subject: `${s.userId}|s1` }).fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, message }),
+    });
+    const events = await readEvents(res);
+    const db = await t.run(async (ctx) => ({
+      messages: await ctx.db.query("copilotMessages").collect(),
+      tasks: await ctx.db.query("tasks").collect(),
+      runs: await ctx.db.query("agentRuns").collect(),
+    }));
+    return { events, calls, ...db };
+  }
+  const CUT = "(A resposta foi cortada por tamanho. Peça para continuar.)";
+  const CUT_ACTION = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça de novo, em partes menores.)";
+  const lengthFrames = (deltas: Record<string, unknown>[]) => [
+    ...deltas.map((delta) => ({ choices: [{ delta, finish_reason: null }] })),
+    { choices: [{ delta: {}, finish_reason: "length" }] },
+    "[DONE]" as const,
+  ];
+
+  test("caso 47: resposta cortada por tamanho é gravada e mostrada como cortada", async () => {
+    const r = await turn([lengthFrames([{ content: "Os leads de hoje são. " }, { content: "Marta, Bia e" }])]);
+    expect(r.messages.at(-1)).toMatchObject({
+      role: "assistant", status: "done", content: `Os leads de hoje são. Marta, Bia e\n\n${CUT}`,
+    });
+    const shown = r.events.filter((e) => e.type === "delta").map((e) => e.text).join("");
+    expect(shown).toBe(r.messages.at(-1)!.content);
+    expect(r.events.at(-1)!.type).toBe("done");
+  });
+
+  test("caso 47: cortada antes de qualquer texto ainda avisa a pessoa", async () => {
+    const r = await turn([lengthFrames([])]);
+    expect(r.messages.at(-1)).toMatchObject({ role: "assistant", content: CUT });
+  });
+
+  test.each([
+    ["argumentos pela metade", '{"title":"Ligar para a Ma'],
+    ["argumentos vazios (virariam {})", ""],
+    ["JSON completo, mas a rodada foi cortada", '{"title":"Ligar para a Marta"}'],
+  ])("caso 47: corte em chamada de ferramenta não executa nada: %s", async (_name, args) => {
+    const r = await turn([
+      lengthFrames([
+        { content: "Vou criar a tarefa." },
+        { tool_calls: [{ index: 0, id: "call_1", function: { name: "createTask", arguments: args } }] },
+      ]),
+    ]);
+    expect(r.calls).toHaveLength(1);
+    expect(r.tasks).toEqual([]);
+    expect(r.events.map((e) => e.type)).not.toContain("tool");
+    expect(r.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    // Sem `toolCalls` gravado: um tool_call sem resposta quebraria o próximo turno.
+    expect(r.messages[1].toolCalls).toBeUndefined();
+    expect(r.messages[1].content).toBe(`Vou criar a tarefa.\n\n${CUT_ACTION}`);
+  });
+
+  test.each([
+    ["updateAttendantKnowledge", "acrescentar só um trecho por vez"],
+    ["updateAttendantPersona", null],
+  ])("%s cortada: diz que o texto era longo demais e o que fazer, sem mandar continuar", async (name, extra) => {
+    const r = await turn([
+      lengthFrames([{ tool_calls: [{ index: 0, id: "call_1", function: { name, arguments: `{"text":"${"x".repeat(200)}` } }] }]),
+    ]);
+    const { content } = r.messages.at(-1)!;
+    expect(content).toContain("longo demais");
+    expect(content).toContain("não foi feita");
+    expect(content).toContain("Configurações → IA");
+    expect(content).not.toMatch(/continuar/i);
+    if (extra) expect(content).toContain(extra);
+    else expect(content).not.toContain("acrescentar");
+    expect(r.calls).toHaveLength(1);
+    expect(r.events.at(-1)!.type).toBe("done");
+  });
+
+  test.each([
+    ["duas tarefas", ["createTask", "createTask"], "em partes menores"],
+    ["tarefa completa e texto longo cortado", ["createTask", "updateAttendantKnowledge"], "acrescentar só um trecho por vez"],
+    ["tarefa completa e persona cortada", ["createTask", "updateAttendantPersona"], "Peça um texto mais curto"],
+  ])("rodada cortada com mais de uma ação (%s): diz que nenhuma foi feita", async (_name, names, advice) => {
+    const last = names.length - 1;
+    const r = await turn([
+      lengthFrames(
+        names.map((name, index) => ({
+          tool_calls: [{ index, id: `call_${index}`, function: { name, arguments: index === last ? '{"title":"Ligar para a Ma' : '{"title":"Ligar para a Luz"}' } }],
+        }))
+      ),
+    ]);
+    const { content } = r.messages.at(-1)!;
+    expect(content).toContain("nenhuma das ações desta resposta foi feita");
+    expect(content).toContain(advice);
+    expect(content).not.toMatch(/continuar|última ação/i);
+    expect(r.tasks).toEqual([]);
+  });
+
+  test("espaços e quebras no início e no fim não são gravados", async () => {
+    const r = await turn([textFrames("   \n  Olá, Marta! \n")]);
+    expect(r.messages.at(-1)).toMatchObject({ content: "Olá, Marta!", status: "done" });
+  });
+
+  test("texto antes de uma ferramenta também é gravado e reenviado sem espaços", async () => {
+    const [first, ...rest] = toolFrames("getDashboardStats", "{}");
+    const r = await turn([
+      [{ choices: [{ delta: { content: "\n\n  Vou consultar. " }, finish_reason: null }] }, first, ...rest],
+      textFrames("Pronto."),
+    ]);
+    expect(r.messages[1]).toMatchObject({ role: "assistant", content: "Vou consultar." });
+    const second = r.calls[1].body as { messages: Array<{ role: string; content: string }> };
+    expect(second.messages.at(-2)).toMatchObject({ role: "assistant", content: "Vou consultar." });
+  });
+
   test("histórico cortado em 60 mensagens, em fronteira de mensagem do usuário", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
@@ -358,6 +472,114 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(history.length).toBeLessThanOrEqual(60);
     expect(history[0].role).toBe("user");
     expect(history[history.length - 1]).toMatchObject({ role: "user", content: "nova" });
+  });
+
+  // Ciclo de 4 mensagens (pedido, chamada, resultado, resposta). `shift` escolhe em qual delas a janela de 60 começa.
+  test.each(
+    [59, 60, 61, 199, 200, 201].flatMap((total) => [0, 1, 2, 3].map((shift) => [total, shift] as const))
+  )("histórico com %i mensagens (deslocamento %i): começa num pedido e nenhum resultado fica sem a chamada", async (total, shift) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const kinds = ["user", "call", "tool", "answer"] as const;
+    const kindAt = (i: number) => kinds[(i + shift) % 4];
+    // `total` já conta a pergunta nova.
+    const old = total - 1;
+    const threadId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const base = { organizationId: s.organizationId };
+      const threadId = await ctx.db.insert("copilotThreads", { ...base, memberId: s.memberId, title: "antiga", createdAt: now, updatedAt: now });
+      for (let i = 0; i < old; i++) {
+        const kind = kindAt(i);
+        await ctx.db.insert("copilotMessages", {
+          ...base, threadId, role: kind === "user" ? "user" : kind === "tool" ? "tool" : "assistant", content: `m${i}`, createdAt: now - 10_000 + i,
+          ...(kind === "call" ? { toolCalls: [{ id: `c${i}`, name: "getDashboardStats", arguments: "{}" }] } : {}),
+          ...(kind === "tool" ? { toolCallId: `c${i - 1}` } : {}),
+        });
+      }
+      return threadId;
+    });
+    const calls = stubLlm([textFrames("ok.")]);
+    const res = await t.withIdentity({ subject: `${s.userId}|s1` }).fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, threadId, message: "nova" }),
+    });
+    await readEvents(res);
+    type Sent = { role: string; content: string | null; tool_calls?: { id: string }[]; tool_call_id?: string };
+    const history = (calls[0].body as { messages: Sent[] }).messages.slice(1);
+
+    // O esperado, escrito à parte: as últimas 60, a partir do primeiro pedido quando há mensagem de fora.
+    let start = Math.max(0, total - 60);
+    if (start > 0) while (start < old && kindAt(start) !== "user") start++;
+    const expected = Array.from({ length: old - start }, (_, k) => `m${start + k}`);
+    expect(history.map((m) => m.content?.replace(/^\[[^\]]*\] /, ""))).toEqual([...expected, "nova"]);
+    if (total > 60) {
+      expect(history[0].role).toBe("user");
+      history.forEach((m, i) => {
+        if (m.role === "tool") expect(history[i - 1].tool_calls?.[0].id).toBe(m.tool_call_id);
+      });
+    }
+  });
+
+  test("a tela não recebe os resultados das ferramentas, só as ferramentas usadas", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    stubLlm([toolFrames("getDashboardStats", "{}"), textFrames("Pronto.")]);
+    const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
+    const events = await readEvents(
+      await asUser.fetch("/api/copilot/stream", { method: "POST", body: JSON.stringify({ organizationId: s.organizationId, message: "oi" }) })
+    );
+    const threadId = events[0].threadId as Id<"copilotThreads">;
+    const stored = await t.run((ctx) => ctx.db.query("copilotMessages").collect());
+    expect(stored.map((m) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
+    const shown = (await asUser.query(api.copilot.getThreadMessages, { threadId }))!;
+    expect(shown.map((m) => [m.role, m.content, m.toolCalls])).toEqual([
+      ["user", "oi", undefined],
+      ["assistant", "", [{ name: "getDashboardStats" }]],
+      ["assistant", "Pronto.", undefined],
+    ]);
+  });
+
+  test("conversa longa (230 mensagens): o modelo e a tela recebem as MAIS RECENTES, não as 200 primeiras", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const threadId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId,
+        memberId: s.memberId,
+        title: "longa",
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (let i = 0; i < 230; i++) {
+        await ctx.db.insert("copilotMessages", {
+          threadId,
+          organizationId: s.organizationId,
+          role: i % 2 === 0 ? "user" : "assistant",
+          content: `m${i}`,
+          status: i % 2 === 0 ? undefined : "done",
+          createdAt: now - 10_000 + i,
+        });
+      }
+      return threadId;
+    });
+    const calls = stubLlm([textFrames("Anotado.")]);
+    const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
+    const res = await asUser.fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, threadId, message: "nova" }),
+    });
+    await readEvents(res);
+
+    const sent = calls[0].body as { messages: Array<{ role: string; content: string }> };
+    expect(sent.messages[sent.messages.length - 1]).toMatchObject({ role: "user", content: "nova" });
+    expect(sent.messages[sent.messages.length - 2]).toMatchObject({ role: "assistant", content: "m229" });
+
+    const shown = (await asUser.query(api.copilot.getThreadMessages, { threadId }))!;
+    expect(shown).toHaveLength(200);
+    // 232 gravadas (230 + pergunta + resposta): a tela traz as 200 últimas, em ordem cronológica.
+    expect(shown[0].content).toBe("m32");
+    expect(shown.slice(-3).map((m) => m.content)).toEqual(["m229", "nova", "Anotado."]);
   });
 
   test("sem sessão → 401; copiloto desligado → 403; sem rota → 503", async () => {

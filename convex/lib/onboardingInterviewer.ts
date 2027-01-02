@@ -16,7 +16,7 @@
  * `onboardingSessions.internalSaveDraft` (filtro anti-instrução, versão
  * esperada) e só vira configuração pelo clique `applyOnboardingDraft`.
  */
-import { wrapUntrusted, ENVELOPE_SYSTEM_NOTICE } from "./promptEnvelope";
+import { wrapUntrusted, wrapUntrustedJsonText, ENVELOPE_SYSTEM_NOTICE } from "./promptEnvelope";
 import { detectLeakedModelMarkup } from "./llmOutputGuard";
 import {
   ATTENDANT_TONES,
@@ -658,7 +658,7 @@ export function buildInterviewerMessages(input: InterviewerInput) {
       role: "system",
       content: [
         state,
-        wrapUntrusted("rascunho atual da operação (validado pelo sistema)", JSON.stringify(draftForPrompt(input.draft))),
+        wrapUntrustedJsonText("rascunho atual da operação (validado pelo sistema)", JSON.stringify(draftForPrompt(input.draft))),
         ...(input.summary ? [wrapUntrusted("resumo da conversa até aqui", neutralizeUntrusted(input.summary))] : []),
       ].join("\n"),
     },

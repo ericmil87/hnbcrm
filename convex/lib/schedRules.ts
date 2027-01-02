@@ -235,7 +235,7 @@ export function evaluateRules(input: RuleInput): Violation[] {
       }
     }
     if (day.closed) {
-      emit("RESOURCE_CLOSED", `${name} está fechado nesse dia.`, { resourceId: entry.resourceId });
+      emit("RESOURCE_CLOSED", `${name} não atende nesse dia.`, { resourceId: entry.resourceId });
     } else if (!day.open.some((o) => o.start <= input.startTime && o.end >= input.endTime)) {
       emit("OUTSIDE_HOURS", `Esse horário está fora do expediente de ${name}.`, { resourceId: entry.resourceId });
     }

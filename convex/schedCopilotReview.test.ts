@@ -63,7 +63,7 @@ const read = (who: Person, name: string, args: Record<string, unknown>, th = thr
 const write = (who: Person, name: string, args: Record<string, unknown>, th: Id<"copilotThreads"> | null = thread): Promise<any> =>
   t.mutation(internal.copilot.internalRunCopilotWriteTool, { name, argsJson: JSON.stringify(args), organizationId: s.orgId, memberId: who.memberId, ...(th ? { threadId: th } : {}) });
 /** Painel: confirmação com sessão (via copiloto). */
-const confirm = (who: Person, id: Id<"pendingActions">): Promise<null> => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+const confirm = (who: Person, id: Id<"pendingActions">) => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
 /** Telegram: botão do cartão, sem sessão (`internalConfirmPendingAction`, via telegram). */
 const confirmTg = (who: Person, id: Id<"pendingActions">) => t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: who.memberId });
 const counts = () =>
@@ -98,7 +98,7 @@ describe("1. a execução usa EXATAMENTE o plano mostrado", () => {
     await bookDirect(svc, at(MON, 10), [s1], { contactId: maria });
     const ref = await asRef(MON);
     const r = await write(s.admin, "rescheduleAppointment", { ref, startLocal: `${TUE}T10:00`, resourceName: "Sala 1" });
-    expect(r.preview).toMatch(/\(Sala 1\)/);
+    expect(r.preview).toContain("\nCom Sala 1.\n");
     await bookDirect(svc, at(TUE, 10), [s1]);
     await expect(confirm(s.admin, r.pendingActionId)).rejects.toThrow();
     const all = await appts();

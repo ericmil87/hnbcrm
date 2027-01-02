@@ -6,6 +6,8 @@
 import { TEAM_REPORT_TOOL } from "./teamCopilotTool";
 import type { Doc } from "../_generated/dataModel";
 import { escapeHtml } from "./telegramFormat";
+import { oneLine } from "./pendingPreview";
+import { initials, safeText } from "./telegramNotifications";
 import { SCHED_COPILOT_TOOL_NAMES } from "./schedCopilotTools";
 
 export type AssistantMode = "suggest" | "auto";
@@ -66,6 +68,21 @@ export function autoWriteTools(link: Pick<Doc<"telegramLinks">, "assistant">): s
     ...(a.replyCustomer ? ["sendCustomerReply"] : []),
   ];
 }
+
+/**
+ * Everything `autoWriteTools` can ever give: the executor (`copilot.internalRunCopilotWriteTool`) refuses the rest with
+ * `via:"telegram_auto"`, so campaigns and group posts stay out even if the turn's filter is wrong.
+ */
+export const AUTO_WRITE_TOOLS: ReadonlySet<string> = new Set(
+  autoWriteTools({
+    assistant: {
+      mode: "auto",
+      suggestOnEvents: false,
+      autoSendDelaySeconds: AUTO_SEND_DEFAULT_S,
+      autoAllowed: { instructAi: true, createTask: true, moveStage: true, acceptHandoff: false, replyCustomer: true },
+    },
+  }),
+);
 
 /** Read tools the automatic turn must NOT get (customer-triggered turn: no persona/knowledge leaks). */
 export const AUTO_BLOCKED_READ_TOOLS: ReadonlySet<string> = new Set([
@@ -146,6 +163,40 @@ export const STEP_LABELS: Record<string, string> = {
   snooze_task: "Adiei a tarefa",
   regenerate: "Pedi uma nova versão do rascunho",
 };
+
+/**
+ * One line of "Resolvi sozinha" as safe HTML: what was done and on whom. The step may be on another
+ * lead than the event's, so the name comes from the step itself. Unknown data → the plain label.
+ */
+export function autoStepLine(
+  step: { kind: string; leadTitle?: string; stageName?: string; taskTitle?: string },
+  discreet: boolean,
+): string {
+  const fallback = escapeHtml(STEP_LABELS[step.kind] ?? step.kind);
+  const lead = oneLine(step.leadTitle ?? "");
+  const name = lead && escapeHtml(discreet ? initials(lead) : lead);
+  switch (step.kind) {
+    case "move_stage": {
+      const stage = escapeHtml(oneLine(step.stageName ?? ""));
+      return name && stage ? `Movi ${name} para ${stage}` : fallback;
+    }
+    case "create_task":
+    case "complete_task":
+    case "snooze_task": {
+      // Discreet without a lead: nothing to redact the title with, so it stays out.
+      const title = safeText({ discreet, ...(lead ? { lead: { id: "", title: lead } } : {}) }, oneLine(step.taskTitle ?? "", 160));
+      return `${fallback}${title ? ` «${title}»` : ""}${name ? ` (${name})` : ""}`;
+    }
+    case "instruct":
+      return name ? `Instruí a IA na conversa com ${name}` : fallback;
+    case "accept_handoff":
+      return name ? `Aceitei o repasse de ${name}` : fallback;
+    case "regenerate":
+      return name ? `Pedi uma nova versão do rascunho para ${name}` : fallback;
+    default:
+      return fallback;
+  }
+}
 
 /**
  * D22 amended (incident 03/11 in PROD): the automatic turn runs ONLY for a
