@@ -2,12 +2,14 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import {
   bookOfferedTimeCore,
+  coupleUnitOf,
   findAvailableTimesCore,
   loadSchedAiAccess,
   runFindSearch,
   schedContextCore,
   schedContextValidator,
   professionalNoteValidator,
+  unavailableReasonValidator,
   schedToolOutcomeValidator,
   toolTextValidator,
 } from "./lib/schedAiOps";
@@ -59,6 +61,9 @@ export const internalBookOfferedTime = internalMutation({
     argsJson: v.string(),
     /** `preview` = rascunho do modo sugestão com a política `auto`: valida e não grava. */
     mode: v.optional(v.union(v.literal("commit"), v.literal("preview"))),
+    /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`): número, grupo sem tamanho (`true`), só ele (`false`) ou dúvida. */
+    groupSaid: v.optional(v.union(v.number(), v.boolean(), v.literal("duvida"), v.literal("casal"))),
+    periodSaid: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"))),
     agentRunId: v.optional(v.string()),
   },
   returns: schedToolOutcomeValidator,
@@ -131,6 +136,16 @@ export const internalMarkGroupAsked = internalMutation({
   },
 });
 
+/** O simulador confere a reserva com a MESMA regra da produção: uma vaga deste serviço já são as duas pessoas do casal? */
+export const internalSimulateCoupleUnit = internalQuery({
+  args: { organizationId: v.id("organizations"), agentMemberId: v.id("teamMembers"), serviceId: v.id("schedServices") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const access = await loadSchedAiAccess(ctx, { organizationId: args.organizationId, agentMemberId: args.agentMemberId, need: "consult" });
+    return access.ok && coupleUnitOf(access, args.serviceId);
+  },
+});
+
 /** Busca do simulador: devolve só os instantes (a action emite os códigos em memória e formata). */
 export const internalSimulateFind = internalQuery({
   args: {
@@ -148,12 +163,17 @@ export const internalSimulateFind = internalQuery({
         timezone: v.string(),
         hasMore: v.boolean(),
         period: v.optional(v.string()),
+        /** O turno pedido não tinha vaga: as ofertas são do mesmo dia, em outro turno (e `period` vem ausente). */
+        periodMissed: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"), v.literal("qualquer"))),
+        missedReason: v.optional(unavailableReasonValidator),
+        noticeCut: v.optional(v.boolean()),
+        noticeMin: v.number(),
         people: v.number(),
         startTimes: v.array(v.number()),
         /** Alinhado a `startTimes`, só para grupo em serviço que pode dividir. */
         placements: v.optional(v.array(v.union(v.literal("together"), v.literal("split")))),
         total: v.number(),
-        wanted: v.optional(v.object({ timeMin: v.number(), available: v.boolean() })),
+        wanted: v.optional(v.object({ timeMin: v.number(), available: v.boolean(), reason: v.optional(unavailableReasonValidator) })),
         professional: v.optional(professionalNoteValidator),
         named: v.optional(v.string()),
       })
@@ -174,8 +194,13 @@ export const internalSimulateFind = internalQuery({
         echo: searched.echo,
         timezone: searched.tz,
         hasMore: searched.hasMore,
-        ...(parsed.args.period ? { period: parsed.args.period } : {}),
-        people: parsed.args.people,
+        // `searched.args`: a busca pode ter trocado o turno pedido pelo dia inteiro
+        ...(searched.args.period ? { period: searched.args.period } : {}),
+        ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
+        ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
+        ...(searched.noticeCut ? { noticeCut: true } : {}),
+        noticeMin: searched.noticeMin,
+        people: searched.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
         ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),
         total: searched.total,

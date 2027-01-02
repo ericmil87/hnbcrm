@@ -42,6 +42,7 @@ import {
   changeBlockedResult,
   changeHandoffReason,
   findSlotsResult,
+  reasonForProfessional,
   formatDayLabel,
   formatOfferLine,
   formatSlotText,
@@ -56,6 +57,7 @@ import {
   type ToolText,
   toolError,
   whichAppointmentResult,
+  noticeLimitLabel,
 } from "./schedAttendantTools";
 import {
   accessError,
@@ -79,7 +81,7 @@ import { isAgendaNoticeMessage } from "./schedInterpretOps";
 import { OFFER_TTL_MS } from "./schedConstants";
 import { consumeOffer, invalidateOffers, issueOffers, type OfferPick, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
-import { searchSlots } from "./schedSearch";
+import { searchSlots, type UnavailableReason } from "./schedSearch";
 
 type Access = Extract<SchedAiAccess, { ok: true }>;
 type ToolArgs = { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string; agentRunId?: string };
@@ -225,6 +227,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
     audience: "ai",
     now,
     limit: 3,
+    explain: true,
     // O horário atual não conta como ocupado (trocar 10h por 10h30 do mesmo profissional) e o profissional é o MESMO.
     ignoreAppointmentId: row._id,
     ...(persons.length > 0 ? { resourceIds: persons } : {}),
@@ -238,16 +241,16 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   }
   if (slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
-    const none = noSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, nextDateLabel: next, ...(parsed.args.timeMin !== undefined ? { wanted: { timeMin: parsed.args.timeMin } } : {}) });
+    const none = noSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, nextDateLabel: next, ...(parsed.args.timeMin !== undefined ? { wanted: { timeMin: parsed.args.timeMin, reason: reasonForProfessional(found.wanted?.reason) } } : {}), reason: reasonForProfessional(found.emptyReason), noticeMin: found.noticeMin });
     return outcome({
       ...none,
       resultado: `${rescheduleSlotsHeader(label)}\n${none.resultado}`,
       proximo_passo: `${none.proximo_passo} Para a troca, consulte de novo com findRescheduleTimes. O horário de ${label} continua valendo; NÃO diga que foi remarcado.`,
     });
   }
-  let wanted: { timeMin: number; available: boolean } | undefined;
+  let wanted: { timeMin: number; available: boolean; reason?: UnavailableReason } | undefined;
   if (found.wanted) {
-    wanted = { timeMin: found.wanted.timeMin, available: wantedHit !== undefined };
+    wanted = { timeMin: found.wanted.timeMin, available: wantedHit !== undefined, reason: reasonForProfessional(found.wanted.reason) };
     slots = wantedHit ? [wantedHit, ...slots.filter((x) => x.startTime !== wantedHit.startTime)].slice(0, 3) : found.wanted.nearest.length > 0 ? notCurrent(found.wanted.nearest) : slots;
   }
   const picks: OfferPick[] = slots.map((s) => ({
@@ -262,7 +265,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: fresh, patch: { offers: issued.state }, now });
   const lines = issued.issued.map((o) => formatOfferLine(o.code, o.startTime, now, access.tz));
   const total = Math.max(found.totalFree - (found.slots.length - notCurrent(found.slots).length), lines.length);
-  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, ...(wanted ? { wanted } : {}) });
+  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, noticeMin: found.noticeMin, noticeLimit: noticeLimitLabel(now, access.tz, found.noticeMin), ...(found.noticeCut ? { noticeCut: true } : {}), ...(wanted ? { wanted } : {}) });
   return outcome(
     {
       ...base,

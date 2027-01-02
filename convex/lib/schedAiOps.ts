@@ -41,6 +41,7 @@ import {
   changeAbilityOf,
   type FindArgs,
   findSlotsResult,
+  reasonForProfessional,
   formatDayLabel,
   formatOfferLine,
   formatSlotText,
@@ -60,12 +61,17 @@ import {
   type SchedDecided,
   type SchedUpcoming,
   serviceListText,
+  ambiguousPeriod,
   askIfCameBefore,
+  isCoupleUnit,
   type DepositNote,
   formatTimeLabel,
   newPeopleOf,
+  noticeLimitLabel,
+  offerTooSmall,
   type ToolText,
   toolError,
+  type SchedPeriod,
 } from "./schedAttendantTools";
 import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
 import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore, isDepositOpen, isExpiredProposalRow, isHouseClient } from "./schedBookingOps";
@@ -73,8 +79,9 @@ import { depositApplies, findDepositReceipt, receiptFromWithdrawn } from "./sche
 import { setHouseClientCore } from "./houseClientOps";
 import { DEPOSIT_RECEIPT_LOOKBACK_MS, MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
+import type { PartySignal } from "./schedIntent";
 import { resolveDateRef } from "./schedRelativeDates";
-import { type SearchSlotsResult, searchSlots } from "./schedSearch";
+import { type SearchSlotsResult, searchSlots, UNAVAILABLE_REASONS, type UnavailableReason } from "./schedSearch";
 import { type ResolvedDeposit, resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
 import { assertValidTimezone, dayBounds, localDateOf, minutesOfDay } from "./schedTime";
 import type { Slot } from "./schedViews";
@@ -717,9 +724,16 @@ export type FindSearchOutcome =
       /** Horários livres distintos na janela pedida. */
       total: number;
       /** Hora pedida: `available` = o primeiro de `slots` é o horário pedido. */
-      wanted?: { timeMin: number; available: boolean };
+      wanted?: { timeMin: number; available: boolean; reason?: UnavailableReason };
+      /** Por que o turno pedido não tinha vaga (com `periodMissed`) e se havia vaga em cima da hora (`searchSlots` com `explain`). */
+      missedReason?: UnavailableReason;
+      noticeCut?: boolean;
+      /** Antecedência mínima aplicada: curta vira encaixe com a equipe, longa é regra da casa. */
+      noticeMin: number;
       /** O que o servidor fez com o profissional/sala pedido (só com `args.professional`). */
       professional?: ProfessionalNote;
+      /** O turno pedido não tinha vaga: os `slots` são do mesmo dia, em outro turno. */
+      periodMissed?: SchedPeriod;
       /** Nome do recurso que TODAS as ofertas têm (filtro honrado); as ofertas e a reserva o fixam. */
       named?: string;
     };
@@ -763,6 +777,7 @@ export async function runFindSearch(
     audience: "ai" as const,
     now,
     limit: 3,
+    explain: true,
     ...(args.people > 1 ? { partySize: args.people } : {}),
     ...(args.timeMin !== undefined ? { wantTimeMin: args.timeMin } : {}),
   };
@@ -814,6 +829,33 @@ export async function runFindSearch(
       ),
     };
   }
+  // "Tem hoje à tarde?" com só 18h livre: a busca por turno vinha vazia e a IA dizia "hoje está cheio" (simulação de 29/12). Turno sem vaga
+  // = oferece o que há no MESMO dia em outro turno, avisando. Só data de um dia: em faixa de dias a próxima data já responde.
+  const askedPeriod = args.period && args.period !== "qualquer" ? args.period : undefined;
+  let wholeDaySeen = false;
+  if (found.slots.length === 0 && !wantedHit && askedPeriod && args.timeMin === undefined && !args.professional && when.from === when.to) {
+    const sameDay = await searchSlots(ctx, { ...base, period: undefined });
+    if (sameDay.slots.length > 0) {
+      return {
+        kind: "slots",
+        service,
+        args: { ...args, period: undefined },
+        echo: when.echo,
+        tz: access.tz,
+        now,
+        slots: sameDay.slots,
+        hasMore: sameDay.totalFree > sameDay.slots.length,
+        total: sameDay.totalFree,
+        noticeMin: found.noticeMin,
+        periodMissed: askedPeriod,
+        ...(found.emptyReason ? { missedReason: found.emptyReason } : {}),
+        ...(sameDay.noticeCut ? { noticeCut: true } : {}),
+      };
+    }
+    wholeDaySeen = sameDay.reason !== "unverifiable";
+  }
+  // Com o profissional pedido honrado, o motivo não pode contar se ELE está ocupado ou de folga.
+  const why = (r: UnavailableReason | undefined) => (named ? reasonForProfessional(r) : r);
   if (found.slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
     return {
@@ -823,17 +865,21 @@ export async function runFindSearch(
         period: args.period,
         people: args.people,
         nextDateLabel: next,
-        ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin } } : {}),
+        ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin, reason: why(found.wanted?.reason) } } : {}),
+        reason: why(found.emptyReason),
+        noticeMin: found.noticeMin,
         ...(professional ? { professional } : {}),
+        ...(wholeDaySeen ? { wholeDaySeen } : {}),
       }),
     };
   }
   // Hora pedida e livre: vem como PRIMEIRA oferta; senão as mais próximas dela (e a resposta diz que o pedido está indisponível).
   let slots = found.slots;
-  let wanted: { timeMin: number; available: boolean } | undefined;
+  let wanted: { timeMin: number; available: boolean; reason?: UnavailableReason } | undefined;
   if (found.wanted) {
     const hit = found.wanted.slot;
-    wanted = { timeMin: found.wanted.timeMin, available: hit !== undefined };
+    const reason = why(found.wanted.reason);
+    wanted = { timeMin: found.wanted.timeMin, available: hit !== undefined, ...(reason ? { reason } : {}) };
     slots = hit ? [hit, ...found.slots.filter((x) => x.startTime !== hit.startTime)].slice(0, 3) : found.wanted.nearest.length > 0 ? found.wanted.nearest : found.slots;
   }
   return {
@@ -846,7 +892,9 @@ export async function runFindSearch(
     slots,
     hasMore: found.totalFree > slots.length,
     total: found.totalFree,
+    noticeMin: found.noticeMin,
     ...(wanted ? { wanted } : {}),
+    ...(found.noticeCut ? { noticeCut: true } : {}),
     ...(professional ? { professional } : {}),
     ...(named ? { named } : {}),
   };
@@ -922,8 +970,12 @@ export async function chargeFindCall(
     conversationId: args.conversationId,
     existing: state,
     // Busca ACEITA pelo atendente: a pergunta de quantas pessoas (se houve) foi respondida; sem a marca, a rede de grupo volta a olhar
-    // desde a última oferta (um pedido de grupo em duas falas dentro das 6 h não passa sem `people`).
-    patch: { findCalls: { windowStart, count }, ...(state?.groupAskedAt !== undefined ? { clearGroupAsked: true } : {}) },
+    // desde a última oferta (um pedido de grupo em duas falas dentro das 6 h não passa sem `people`). Marca posta DEPOIS da última fala do
+    // cliente fica: a pergunta ainda não foi respondida (recusa e busca no mesmo turno), e sem ela a resposta vaga reabria a pergunta.
+    patch: {
+      findCalls: { windowStart, count },
+      ...(state?.groupAskedAt !== undefined && state.groupAskedAt < (access.conversation?.lastInboundAt ?? Infinity) ? { clearGroupAsked: true } : {}),
+    },
     now,
   });
   return null;
@@ -946,7 +998,7 @@ export async function findAvailableTimesCore(
   if (searched.kind !== "slots") return outcome(searched.result);
 
   const fresh = await loadConversationState(ctx, args.conversationId);
-  const issued = issueOffers(offersStateOf(fresh), picksOf(searched.service, searched.slots, parsed.args.people, searched.named), now);
+  const issued = issueOffers(offersStateOf(fresh), picksOf(searched.service, searched.slots, searched.args.people, searched.named), now);
   await saveConversationState(ctx, {
     organizationId: args.organizationId,
     conversationId: args.conversationId,
@@ -958,9 +1010,14 @@ export async function findAvailableTimesCore(
   return outcome(
     findSlotsResult({
       echo: searched.echo,
-      period: parsed.args.period,
-      people: parsed.args.people,
+      period: searched.args.period,
+      people: searched.args.people,
       lines,
+      ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
+      ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
+      ...(searched.noticeCut ? { noticeCut: true } : {}),
+      noticeMin: searched.noticeMin,
+      noticeLimit: noticeLimitLabel(now, searched.tz, searched.noticeMin),
       hasMore: searched.hasMore,
       total: searched.total,
       placement: issued.issued.some((o) => o.placement !== undefined),
@@ -1017,6 +1074,10 @@ export async function bookOfferedTimeCore(
     argsJson: string;
     /** `preview`: valida tudo e NÃO grava (rascunho do modo sugestão com a política `auto`). */
     mode: "commit" | "preview";
+    /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`); ver `offerTooSmall`. */
+    groupSaid?: PartySignal;
+    /** O cliente respondeu só o turno (`periodOnlyAnswer`): com mais de um horário ofertado nele, a IA pergunta qual. */
+    periodSaid?: "manha" | "tarde" | "noite";
     approvedBy?: Id<"teamMembers">;
     agentRunId?: string;
     /** Relógio do chamador (a aprovação do rascunho lê UMA vez e passa adiante). */
@@ -1069,6 +1130,18 @@ export async function bookOfferedTimeCore(
   }
 
   const people = offer.people ?? 1;
+  // Rascunho aprovado por uma pessoa: isto já foi conferido na prévia, com a conversa na mão (a aprovação não a relê).
+  const tooSmall =
+    args.approvedBy === undefined
+      ? offerTooSmall({ people, said: parsed.newPeople, party: args.groupSaid, coupleUnit: coupleUnitOf(access, offer.serviceId) })
+      : null;
+  if (tooSmall) {
+    // Marca a pergunta: no próximo turno a resposta do cliente vale mesmo que a IA pergunte com outras palavras (a recusa não vira laço).
+    await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { groupAskedAt: now }, now });
+    return outcome(tooSmall);
+  }
+  const ambiguous = args.approvedBy === undefined ? ambiguousPeriod(offer, currentOffers(offers, now), args.periodSaid, now, access.tz) : null;
+  if (ambiguous) return outcome(ambiguous);
   // Prazo do sinal (`schedSettings.deposit`): só pessoa nova paga. O servidor decide quem é novo; a IA só repassa o que o cliente disse.
   const sinal = access.settings.deposit;
   let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;
@@ -1151,7 +1224,7 @@ export async function bookOfferedTimeCore(
       conversationId: args.conversationId,
       existing: state,
       // Reserva fechada: o contador de "horário tomado" recomeça (o repasse é para quem perdeu 2 horários SEGUIDOS).
-      patch: { offers: consumeOffer(offers, code), slotTakenCount: 0 },
+      patch: { offers: consumeOffer(offers, code), slotTakenCount: 0, clearGroupAsked: true },
       now,
     });
     const row = await ctx.db.get(result.appointmentId);
@@ -1190,6 +1263,20 @@ export async function bookOfferedTimeCore(
     toolError("precisa_de_pessoa", "Não foi possível registrar este horário: um repasse foi criado. Diga ao cliente que a equipe confirma."),
     { handoff }
   );
+}
+
+/** Serviço de casal em que uma vaga já são as duas pessoas (nenhum recurso do requisito recebe dois atendimentos ao mesmo tempo). */
+export function coupleUnitOf(access: Extract<SchedAiAccess, { ok: true }>, serviceId: string): boolean {
+  const service = access.services.find((x) => x._id === serviceId);
+  if (!service) return false;
+  const groupRoom = service.requirements.some(
+    (r) =>
+      r.exclusive !== true &&
+      access.resources.some(
+        (x) => (r.resourceIds?.length ? r.resourceIds.includes(x._id) : x.kind === r.kind && (r.tag === undefined || (x.tags ?? []).includes(r.tag))) && x.capacity >= 2 * (r.units ?? 1)
+      )
+  );
+  return isCoupleUnit(service, groupRoom);
 }
 
 /** O sinal do agendamento REAL (o retry devolve os minutos que faltam, não o prazo inteiro). */
@@ -1259,6 +1346,8 @@ async function slotTaken(
 // ---------------------------------------------------------------------------
 // Validators de retorno das internas (o convex-test não valida `returns`: ver os testes)
 // ---------------------------------------------------------------------------
+
+export const unavailableReasonValidator = v.union(...UNAVAILABLE_REASONS.map((r) => v.literal(r)));
 
 export const professionalNoteValidator = v.union(
   v.object({ kind: v.literal("filtered"), name: v.string() }),

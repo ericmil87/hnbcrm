@@ -1,7 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AttendantSimulatorView, type AttendantSimulatorViewProps } from "./AttendantSimulator";
+import { AttendantSimulator, AttendantSimulatorView, type AttendantSimulatorViewProps } from "./AttendantSimulator";
+
+const simulate = vi.hoisted(() => vi.fn());
+vi.mock("convex/react", async (original) => ({ ...(await original<typeof import("convex/react")>()), useAction: () => simulate }));
+
+describe("AttendantSimulator: estado da agenda", () => {
+  it("devolve na próxima fala as ofertas da resposta anterior (com o tamanho do grupo)", async () => {
+    const schedState = { offerSeq: 1, offers: [{ code: "h1", batch: 1, serviceId: "sv1", startTime: 1, issuedAt: 0, expiresAt: 2, shownAt: 0, people: 2 }] };
+    simulate.mockResolvedValue({ reply: "Tenho um horário.", actions: [], error: null, schedState });
+    render(<AttendantSimulator variant="inline" organizationId={"o1" as never} agentMemberId={"m1" as never} />);
+    const say = async (text: string) => {
+      await userEvent.type(screen.getByLabelText("Mensagem do cliente"), text);
+      await userEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    };
+    await say("Oi");
+    await screen.findByText("Tenho um horário.");
+    await say("Quero");
+    expect(simulate.mock.calls[0][0]).not.toHaveProperty("schedState");
+    expect(simulate.mock.calls[1][0].schedState).toEqual(schedState);
+  });
+});
 
 const props = (over: Partial<AttendantSimulatorViewProps> = {}): AttendantSimulatorViewProps => ({
   variant: "inline",

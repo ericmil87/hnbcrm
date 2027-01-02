@@ -4,6 +4,18 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: a IA deixa de travar em conversas simples
+
+- **Pedido para mais de uma pessoa.** "Para mim e Caio", "quero levar minha irmã comigo amanhã" e "somos 4 amigos… todos já fomos aí" agora são entendidos como grupo. Antes, a IA perguntava de novo e acabava passando para a equipe.
+- **Vaga para todos, ou nada.** Se a IA procurou horário para uma pessoa e o cliente diz depois que são duas, ela agora procura de novo para duas. Antes, podia registrar uma vaga só e responder como se fossem duas.
+- **Menos "Vou confirmar os horários com a equipe".** Frases como "hoje a clínica está fechada", "a gente atende das 9h às 12h" e "combinado, quando souber o dia me chama" não são mais confundidas com horário marcado. A proteção contra confirmar um horário que não existe continua igual.
+- **A mensagem do sinal chega ao cliente.** "Aviso com menos de 12h", "de 45 minutos a uma hora" e "as duas são primeira vez", "as duas ficam juntas" eram lidos como hora marcada, e a mensagem com o Pix era trocada por um texto padrão.
+- **"Hoje está cheio" só quando está.** Se não há vaga à tarde, mas há às 18h, a IA agora oferece as 18h. E, quando ela consulta só a tarde, não diz mais que as 18h estão ocupadas sem ter olhado.
+- **O motivo verdadeiro quando o horário não dá.** Em cima da hora, a IA não diz mais que está ocupado: avisa que está perto demais, chama a equipe para ver um encaixe e oferece os próximos horários. Cheio, fechado e "não cabe o grupo" também são ditos como são.
+- **Ninguém fica sem resposta.** Se a IA repete a mesma busca sem conseguir, o cliente recebe uma mensagem e a equipe é avisada.
+- **Teste da IA com grupo e sinal.** No simulador do Atendente, a marcação agora se completa ao longo da conversa, inclusive para grupo com sinal.
+- **Consulta de horários mais direta.** A IA não perde mais a primeira busca por escrever o serviço com a duração junto, como em "Sessão (1 h)".
+
 ### Agenda: mais rápida no dia a dia
 
 - **O "+" abre a marcação rápida.** Com a marcação rápida ligada, o "+" e os outros botões "Marcar horário" abrem a folha curta no dia que está na tela, com a hora sugerida. Dia, hora e sala podem ser trocados ali mesmo.

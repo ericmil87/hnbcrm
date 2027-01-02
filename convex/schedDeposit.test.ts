@@ -347,6 +347,22 @@ describe("cliente da casa", () => {
     expect((await request(s, s.bia, { newPeople: 1 })).a.deposit?.newPeople).toBe(1);
   });
 
+  test("oferta consultada para 1 não registra 2: recusa sem gravar, pergunta quantas são e só então consulta de novo (simulação de 29/12)", async () => {
+    const s = await seed({ holdMin: 30, trustClientWord: true, from: AI_NOW - 1 });
+    const code = await offer(s, s.ana);
+    for (const mode of ["preview", undefined] as const) {
+      const out = await bookCode(s, s.ana, code, { newPeople: 2 }, mode);
+      expect(out.result).toMatchObject({ status: "erro", error: "oferta_para_menos_pessoas" });
+      expect(out.result.proximo_passo).toMatch(/a conversa cita 2.*Quantas pessoas vão ser atendidas.*Só se ele disser 2 ou mais/);
+    }
+    // "0 novas" não contradiz a oferta, mas o cliente falou em grupo depois dela
+    const said = await t.mutation(internal.schedulingAi.internalBookOfferedTime, { ...run(s, s.ana), argsJson: JSON.stringify({ offer: code, newPeople: 0 }), groupSaid: true });
+    expect(said.result).toMatchObject({ error: "oferta_para_menos_pessoas" });
+    expect(await rows()).toHaveLength(0);
+    expect((await t.run((ctx) => ctx.db.get(s.ana.contactId)))!.houseClient).toBeUndefined();
+    expect((await bookCode(s, s.ana, code, { newPeople: 1 })).control.booked).toBe("pending");
+  });
+
   test("grupo: só a linha principal leva o sinal, o contato da casa não conta, e a vaga cai para todos", async () => {
     const s = await seed({ holdMin: 30, trustClientWord: true, from: AI_NOW - 1 });
     await mark(s, true);
