@@ -75,7 +75,7 @@ describe("call sites da porta resolveEntityNotifications", () => {
     const i = text.indexOf("export const updateTask");
     const j = text.indexOf("\nexport const ", i + 10);
     const body = text.slice(i, j);
-    expect(body).toMatch(/resolveTaskNotifications\(\s*ctx,\s*task,\s*changes\.status === "completed" \? "task_completed" : "task_cancelled"/);
+    expect(body).toMatch(/resolveTaskNotifications\(\s*ctx,\s*task,\s*(?:changes|applied)\.status === "completed" \? "task_completed" : "task_cancelled"/);
   });
 
   test("desfazer no Telegram reabre os avisos (repasse e tarefa)", () => {

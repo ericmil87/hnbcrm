@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { GENERIC_FAILURE_MESSAGE } from "../../../convex/lib/copilotRefusals";
-import { keepsResult, proposalTitle } from "@/lib/copilotProposal";
+import { proposalTitle } from "@/lib/copilotProposal";
 import { mutationErrorMessage } from "@/lib/errors";
 import { tServer } from "@/i18n/serverText";
 
@@ -32,6 +32,8 @@ export interface ProposalNoticeData {
 /** A refusal is read, not glanced at. */
 const REFUSAL_TOAST_MS = 8_000;
 const MAX_NOTICES = 5;
+/** Kept in memory: the ones of the open conversation are hidden, and must not push the others out. */
+const MAX_KEPT_NOTICES = 50;
 
 const kindOfStatus = (status: ProposalStatus | undefined): ProposalNoticeData["kind"] =>
   status === undefined || status === "pending" ? "unknown" : status;
@@ -42,7 +44,12 @@ const kindOfStatus = (status: ProposalStatus | undefined): ProposalNoticeData["k
  * opens. What happened to a card always comes from the server: guessing "expired, ask again" about
  * an executed one would make the person send twice.
  */
-export function useProposals(organizationId: Id<"organizations">, panelOpen: boolean) {
+export function useProposals(
+  organizationId: Id<"organizations">,
+  panelOpen: boolean,
+  /** Proposals of the open conversation, which has its own permanent row for each resolved one. */
+  thread: { ids: ReadonlySet<string>; resolved: ReadonlySet<string> }
+) {
   const convex = useConvex();
   const listed = useQuery(api.copilot.listPendingActions, { organizationId });
   const confirmMutation = useMutation(api.copilot.confirmPendingAction);
@@ -76,7 +83,7 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
   const addNotices = (added: ProposalNoticeData[]) =>
     setNotices((all) => {
       const ids = new Set(added.map((n) => n.id));
-      return [...all.filter((n) => !ids.has(n.id)), ...added.map((n) => ({ ...n, organizationId }))].slice(-MAX_NOTICES);
+      return [...all.filter((n) => !ids.has(n.id)), ...added.map((n) => ({ ...n, organizationId }))].slice(-MAX_KEPT_NOTICES);
     });
   const noticeOf = (p: Proposal, kind: ProposalNoticeData["kind"], message?: string): ProposalNoticeData => ({
     id: p._id,
@@ -178,12 +185,7 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
       const outcome = await confirmMutation({ pendingActionId: p._id, acceptsExpired: true });
       // The server says what really happened (e.g. "nothing was changed").
       const message = tServer(outcome.message) || t`Ação executada`;
-      if (!outcome.ok || keepsResult(p.tool, message)) {
-        settleWithNotice(p, noticeOf(p, outcome.ok ? "result" : "refused", message));
-      } else {
-        settle(p);
-        toast.success(message);
-      }
+      settleWithNotice(p, noticeOf(p, outcome.ok ? "result" : "refused", message));
     } catch (e) {
       const message = mutationErrorMessage(e, t`Não foi possível executar a ação.`);
       // The generic refusal tells the person to try again: it is a failure, not an answer.
@@ -218,8 +220,9 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
     // The server answers the same when there was nothing left to cancel.
     const kind = await readKind(p._id);
     if (kind === "canceled") {
-      settle(p);
-      toast.success(t`Proposta cancelada`);
+      settle(p, noticeOf(p, kind));
+      announce(t`Proposta cancelada`);
+      if (!panelOpenRef.current) toast.success(t`Proposta cancelada`);
       return;
     }
     const notice = noticeOf(p, kind === "open" ? "unknown" : kind);
@@ -231,12 +234,15 @@ export function useProposals(organizationId: Id<"organizations">, panelOpen: boo
   const open = [
     ...(listed ?? []),
     ...flying.map((f) => f.proposal).filter((p) => !listed?.some((q) => q._id === p._id)),
-  ].filter((p) => !settled.includes(p._id));
+  ].filter((p) => !settled.includes(p._id) && !thread.resolved.has(p._id));
 
   return {
     open,
     // A card pushed out of the list by its limit can come back.
-    notices: notices.filter((n) => !open.some((p) => p._id === n.id)),
+    // In the open conversation the outcome row is the record; only a refusal still needs saying.
+    notices: notices
+      .filter((n) => !open.some((p) => p._id === n.id) && (n.kind === "refused" || !thread.ids.has(n.id)))
+      .slice(-MAX_NOTICES),
     busyOf: (id: ProposalId) => flying.find((f) => f.proposal._id === id)?.what,
     refusalOf: (id: ProposalId): string | undefined => refusals[id],
     announcement,
