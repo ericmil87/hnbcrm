@@ -47,7 +47,7 @@ interface Named {
 }
 interface MemberDoc extends Named {
   type: "human" | "ai";
-  removedAt?: number;
+  removed: boolean;
 }
 
 const FILTER_PARAM: Record<FilterKey, string> = { board: "funil", source: "origem", member: "pessoa", unit: "unidade" };
