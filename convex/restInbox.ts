@@ -35,6 +35,7 @@ import {
 import { conversationAiMode, isAiPaused, isHumanReplyHeld } from "./lib/conversationAiMode";
 import { getLeadRef } from "./lib/leadRef";
 import { batchGet } from "./lib/batchGet";
+import { apiMemberCards } from "./lib/memberView";
 import { getModules } from "./lib/orgModules";
 import { assertAssignableMember } from "./lib/auth";
 import { buildQueueCursor, isAfterQueueCursor, parseQueueCursor } from "./lib/conversationRestView";
@@ -288,6 +289,8 @@ export const internalListConversationQueue = internalQuery({
     channelConfigId: v.optional(v.id("channelConfigs")),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -408,7 +411,7 @@ export const internalListConversationQueue = internalQuery({
     const leads = Array.from(leadMap.values());
     const [contactMap, assigneeMap, extrasMap] = await Promise.all([
       batchGet(ctx.db, leads.map((l: any) => l?.contactId)),
-      batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)),
+      batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)).then((m) => apiMemberCards(m, args.withMemberEmail)),
       inboxRowExtras(ctx, page),
     ]);
     const conversations = page.map((conversation) => {

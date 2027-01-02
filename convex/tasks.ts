@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, isActiveMemberOf, assertAssignableMember } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
-import { colleagueCard, colleagueCards } from "./lib/memberView";
+import { apiMemberCard, apiMemberCards, colleagueCard, colleagueCards } from "./lib/memberView";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { createNotification, filterMembersOfOrg, orgTimeZone } from "./lib/notify";
 import { scheduleSafetyNetEmail } from "./lib/notificationChannels";
@@ -535,10 +535,11 @@ async function withTaskRelations(
   ctx: QueryCtx,
   tasks: Doc<"tasks">[],
   nextCursor: string | null,
-  hasMore: boolean
+  hasMore: boolean,
+  withMemberEmail?: boolean
 ) {
   const [assigneeMap, leadMap, contactMap] = await Promise.all([
-    batchGet(ctx.db, tasks.map(t => t.assignedTo)),
+    batchGet(ctx.db, tasks.map(t => t.assignedTo)).then((m) => apiMemberCards(m, withMemberEmail)),
     batchGet(ctx.db, tasks.map(t => t.leadId)),
     batchGet(ctx.db, tasks.map(t => t.contactId)),
   ]);
@@ -2177,6 +2178,8 @@ export const internalGetTasks = internalQuery({
     actorMemberId: v.optional(v.id("teamMembers")),
     // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
     updatedSince: v.optional(v.number()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2229,7 +2232,7 @@ export const internalGetTasks = internalQuery({
       if (args.dueBefore) rows = rows.filter((t) => t.dueDate != null && t.dueDate <= args.dueBefore!);
       if (args.dueAfter) rows = rows.filter((t) => t.dueDate != null && t.dueDate >= args.dueAfter!);
       const page = paginateResults(rows, limit, buildCursorFromCreationTime);
-      const related = await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore);
+      const related = await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore, args.withMemberEmail);
       return { ...related, tasks: await stripForeignRelations(ctx, scope, related.tasks) };
     }
 
@@ -2261,7 +2264,7 @@ export const internalGetTasks = internalQuery({
       if (args.dueAfter) filteredByAssignee = filteredByAssignee.filter(t => t.dueDate != null && t.dueDate >= args.dueAfter!);
 
       const page = paginateResults(filteredByAssignee, limit, buildCursorFromCreationTime);
-      return await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore);
+      return await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore, args.withMemberEmail);
     }
 
     let q;
@@ -2307,7 +2310,7 @@ export const internalGetTasks = internalQuery({
 
     const page = paginateResults(filtered, limit, buildCursorFromCreationTime);
 
-    return await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore);
+    return await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore, args.withMemberEmail);
   },
 });
 
@@ -2319,6 +2322,8 @@ export const internalGetTask = internalQuery({
     organizationId: v.id("organizations"),
     // Carteira por responsável: membro da API key. Fora da carteira = `null`, como tarefa inexistente.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2355,7 +2360,8 @@ export const internalGetTask = internalQuery({
         }
       : null;
 
-    return { ...task, assignee, lead: relations.lead, contact: relations.contact, creator, aiFollowUp };
+    const card = (m: Doc<"teamMembers"> | null) => (m ? apiMemberCard(m, args.withMemberEmail) : null);
+    return { ...task, assignee: card(assignee), lead: relations.lead, contact: relations.contact, creator: card(creator), aiFollowUp };
   },
 });
 
@@ -2476,6 +2482,8 @@ export const internalGetOverdueTasks = internalQuery({
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2487,7 +2495,7 @@ export const internalGetOverdueTasks = internalQuery({
 
     const withRelations = async (items: Doc<"tasks">[]) => {
       const [assigneeMap, leadMap] = await Promise.all([
-        batchGet(ctx.db, items.map((t) => t.assignedTo)),
+        batchGet(ctx.db, items.map((t) => t.assignedTo)).then((m) => apiMemberCards(m, args.withMemberEmail)),
         batchGet(ctx.db, items.map((t) => t.leadId)),
       ]);
       return items.map((task) => ({
@@ -2555,6 +2563,8 @@ export const internalSearchTasks = internalQuery({
     limit: v.optional(v.number()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2570,7 +2580,7 @@ export const internalSearchTasks = internalQuery({
     if (!scope.all) results = results.filter((t) => isOwnTask(scope, t)).slice(0, limit);
 
     const [assigneeMap, leadMap, contactMap] = await Promise.all([
-      batchGet(ctx.db, results.map(t => t.assignedTo)),
+      batchGet(ctx.db, results.map(t => t.assignedTo)).then((m) => apiMemberCards(m, args.withMemberEmail)),
       batchGet(ctx.db, results.map(t => t.leadId)),
       batchGet(ctx.db, results.map(t => t.contactId)),
     ]);

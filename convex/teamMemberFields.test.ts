@@ -2,11 +2,11 @@
 /**
  * O que o app recebe sobre os colegas (`lib/memberView.ts`): sem `team:view`, só o que serve para mostrar e
  * escolher a pessoa. A varredura do fim chama as queries públicas uma a uma: query nova que devolver o
- * cadastro de um colega cai aqui.
+ * cadastro de um colega cai aqui. A REST tem a própria varredura em `restMemberFields.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { teamMemberRowValidator } from "./lib/memberView";
@@ -219,14 +219,6 @@ describe("pessoas embutidas em outros registros", () => {
     const task = await asMember(t, s.B2).query(api.tasks.getTask, { taskId: s.taskA });
     expect(task?.assignee).toMatchObject({ type: "ai", status: "active", agentProfile: { kind: "attendant" } });
     expect(Object.keys(task!.assignee!.agentProfile!)).toEqual(["kind"]);
-  });
-
-  test("a REST mantém o contrato dela", async () => {
-    await seedPeople();
-    const lead = await t.query(internal.leads.internalGetLeads, { organizationId: s.organizationId });
-    expect(JSON.stringify(lead)).toContain(EMAIL);
-    const handoffs = await t.query(internal.handoffs.internalGetHandoffs, { organizationId: s.organizationId });
-    expect(JSON.stringify(handoffs)).toContain(EMAIL);
   });
 });
 

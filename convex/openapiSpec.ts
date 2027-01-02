@@ -2234,7 +2234,7 @@ const OPENAPI_BASE = `{
       "get": {
         "tags": ["Referência"],
         "summary": "Listar membros da equipe",
-        "description": "Retorna todos os membros da equipe (humanos e agentes IA). Operacoes de gerenciamento (convite, edicao, remocao) sao mutacoes Convex e nao estao disponiveis via REST. Requer apenas API key válida (qualquer membro vê a equipe), mas a projeção depende da chave: com team: view vêm todos os campos (e-mail e permissions); sem team: view (padrão de agent e ai) cada membro traz só _id, name, type, role e status — o suficiente para atribuir lead, tarefa e handoff.",
+        "description": "Retorna todos os membros da equipe (humanos e agentes IA). Operacoes de gerenciamento (convite, edicao, remocao) sao mutacoes Convex e nao estao disponiveis via REST. Requer apenas API key válida (qualquer membro vê a equipe), mas a projeção depende da chave: com team: view vêm todos os campos (e-mail e permissions); sem team: view (padrão de agent e ai) cada membro traz só _id, name, type, role e status — o suficiente para atribuir lead, tarefa e handoff. Pessoas embutidas em outros registros (assignee, creator, author, sender, fromMember, toMember, acceptedBy) seguem o schema MemberCard: para os demais dados, cruze pelo _id com esta rota, usando uma chave com team: view.",
         "operationId": "listTeamMembers",
         "responses": {
           "200": {
@@ -3816,6 +3816,20 @@ const OPENAPI_BASE = `{
           "isClosedLost": { "type": "boolean", "description": "Marca como estágio de perda" },
           "attentionAfterDays": { "type": "integer", "minimum": 1, "maximum": 365, "description": "Aviso 'sem contato nosso há X dias' (Requer atenção › Sem contato). Ausente = desligado. Ignorado em etapas de ganho/perda. Somente leitura pela API (configurado no app)." }
         }
+      },
+      "MemberCard": {
+        "type": "object",
+        "description": "Pessoa da equipe embutida em outro registro (assignee de lead, conversa e tarefa; creator da tarefa; author do comentário; sender da mensagem; fromMember, toMember e acceptedBy do handoff). Os demais dados do membro ficam em GET /api/v1/team-members, com chave que tenha team: view.",
+        "properties": {
+          "_id": { "type": "string", "description": "ID do membro" },
+          "name": { "type": "string", "description": "Nome" },
+          "type": { "type": "string", "enum": ["human", "ai"], "description": "Pessoa ou agente de IA" },
+          "role": { "type": "string", "enum": ["admin", "manager", "agent", "ai"], "description": "Papel" },
+          "status": { "type": "string", "enum": ["active", "inactive", "busy"], "description": "Situação" },
+          "email": { "type": "string", "description": "Só para chave com team: view, quando o membro tem e-mail" },
+          "agentProfile": { "type": "object", "description": "Só em membro de IA com perfil", "properties": { "kind": { "type": "string" } } }
+        },
+        "required": ["_id", "name", "type", "role", "status"]
       },
       "TeamMember": {
         "type": "object",

@@ -10,7 +10,7 @@ import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
 import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
-import { colleagueCard } from "./lib/memberView";
+import { apiMemberCard, apiMemberCards, colleagueCard } from "./lib/memberView";
 import { catalogFileVerdict, detachCatalogFile } from "./lib/catalogFileAccess";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -124,7 +124,7 @@ export const getLeads = query({
         .filter((l) => (!args.stageId || l.stageId === args.stageId) && (!args.assignedTo || l.assignedTo === args.assignedTo))
         .slice(0, outLimit)
         .reverse();
-      return await withLeadRelations(ctx, picked);
+      return await leadsWithRelations(ctx, picked);
     }
     if (!scope.all) {
       // Membro restrito: as linhas saem SÓ dos índices dele (números de que é responsável + leads
@@ -141,7 +141,7 @@ export const getLeads = query({
         .sort((a, b) => b._creationTime - a._creationTime)
         .slice(0, limit)
         .reverse();
-      return await withLeadRelations(ctx, picked);
+      return await leadsWithRelations(ctx, picked);
     }
 
     // Quem vê tudo. O corte de arquivados sai do índice (arquivado não ocupa vaga) e a leitura é dos
@@ -174,7 +174,7 @@ export const getLeads = query({
         .filter((l) => !args.boardId || l.boardId === args.boardId)
         .slice(0, limit)
         .reverse();
-      return await withLeadRelations(ctx, picked);
+      return await leadsWithRelations(ctx, picked);
     }
 
     const rows = args.boardId
@@ -195,7 +195,7 @@ export const getLeads = query({
           .order("desc")
           .take(limit);
 
-    return await withLeadRelations(ctx, rows.reverse());
+    return await leadsWithRelations(ctx, rows.reverse());
   },
 });
 
@@ -235,7 +235,7 @@ export const getLeadsWithoutTeamContact = query({
       now: args.now,
     });
     return {
-      leads: await withLeadRelations(ctx, res.leads),
+      leads: await leadsWithRelations(ctx, res.leads),
       truncated: res.truncated,
       truncatedStageIds: res.truncatedStageIds,
       readCapped: res.readCapped,
@@ -243,18 +243,12 @@ export const getLeadsWithoutTeamContact = query({
   },
 });
 
-/** O mesmo, para o app: o responsável vai como cartão (`lib/memberView.ts`), não o cadastro dele. */
-async function withLeadRelations(ctx: QueryCtx, leads: Doc<"leads">[]) {
-  const rows = await leadsWithRelations(ctx, leads);
-  return rows.map((row) => ({ ...row, assignee: row.assignee ? colleagueCard(row.assignee) : null }));
-}
-
-/** Contato, etapa e responsável de cada lead. Direto só na REST (contrato próprio); o app usa `withLeadRelations`. */
-async function leadsWithRelations(ctx: QueryCtx, leads: Doc<"leads">[]) {
+/** Contato, etapa e responsável (em cartão, `lib/memberView.ts`) de cada lead. App e REST; só a REST pede o e-mail. */
+async function leadsWithRelations(ctx: QueryCtx, leads: Doc<"leads">[], withMemberEmail?: boolean) {
   const [contactMap, stageMap, assigneeMap] = await Promise.all([
     batchGet(ctx.db, leads.map(l => l.contactId)),
     batchGet(ctx.db, leads.map(l => l.stageId)),
-    batchGet(ctx.db, leads.map(l => l.assignedTo)),
+    batchGet(ctx.db, leads.map(l => l.assignedTo)).then((m) => apiMemberCards(m, withMemberEmail)),
   ]);
   return leads.map(lead => ({
     ...lead,
@@ -1102,6 +1096,8 @@ export const internalGetLeads = internalQuery({
     // PR-E: "sem contato nosso há N dias" (exige funil/etapa). `now` = hora cheia calculada pela rota.
     noTeamContactForDays: v.optional(v.number()),
     now: v.optional(v.number()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -1124,7 +1120,7 @@ export const internalGetLeads = internalQuery({
       });
       // Sem paginação: um corte único (≤ 200) avisado por `truncated`; `hasMore` fica false para os laços de página.
       return {
-        leads: await leadsWithRelations(ctx, res.leads),
+        leads: await leadsWithRelations(ctx, res.leads, args.withMemberEmail),
         nextCursor: null,
         hasMore: false,
         truncated: res.truncated,
@@ -1166,7 +1162,7 @@ export const internalGetLeads = internalQuery({
       );
       const visible = scope.all ? ofContact : await filterVisibleLeads(ctx, scope, ofContact);
       const { items, nextCursor, hasMore } = paginateResults(visible, limit, buildCursorFromCreationTime);
-      return { leads: await leadsWithRelations(ctx, items), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items, args.withMemberEmail), nextCursor, hasMore };
     }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
@@ -1186,7 +1182,7 @@ export const internalGetLeads = internalQuery({
             !cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id),
         );
       const { items, nextCursor, hasMore } = paginateResults(scoped, limit, buildCursorFromCreationTime);
-      return { leads: await leadsWithRelations(ctx, items), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items, args.withMemberEmail), nextCursor, hasMore };
     }
 
     let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
@@ -1222,20 +1218,7 @@ export const internalGetLeads = internalQuery({
       filtered, limit, buildCursorFromCreationTime
     );
 
-    // Batch fetch related data
-    const [contactMap, stageMap, assigneeMap] = await Promise.all([
-      batchGet(ctx.db, leads.map(l => l.contactId)),
-      batchGet(ctx.db, leads.map(l => l.stageId)),
-      batchGet(ctx.db, leads.map(l => l.assignedTo)),
-    ]);
-    const leadsWithData = leads.map(lead => ({
-      ...lead,
-      contact: lead.contactId ? contactMap.get(lead.contactId) ?? null : null,
-      stage: stageMap.get(lead.stageId) ?? null,
-      assignee: lead.assignedTo ? assigneeMap.get(lead.assignedTo) ?? null : null,
-    }));
-
-    return { leads: leadsWithData, nextCursor, hasMore };
+    return { leads: await leadsWithRelations(ctx, leads, args.withMemberEmail), nextCursor, hasMore };
   },
 });
 
@@ -1248,6 +1231,8 @@ export const internalGetLead = internalQuery({
     organizationId: v.id("organizations"),
     // Carteira por responsável: membro da API key. Fora da carteira = `null`, como lead inexistente.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -1270,7 +1255,7 @@ export const internalGetLead = internalQuery({
       contact,
       stage,
       board,
-      assignee,
+      assignee: assignee ? apiMemberCard(assignee, args.withMemberEmail) : null,
       source,
     };
   },

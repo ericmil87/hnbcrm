@@ -1016,9 +1016,11 @@ List boards with their stages.
 **Response:** \`{ boards: [{ ...board, stages: [...] }] }\`
 
 #### GET /api/v1/team-members
-List team members.
+List team members. With \`team: view\` each member comes with the full record; without it, only \`_id\`, \`name\`, \`type\`, \`role\`, \`status\` and \`removed\`.
 
 **Response:** \`{ members: [...] }\`
+
+**People inside other records** (\`assignee\` on leads, conversations and tasks, \`creator\` on a task, \`author\` on a task comment, \`sender\` on a message, \`fromMember\`, \`toMember\` and \`acceptedBy\` on a handoff) come as a short card: \`_id\`, \`name\`, \`type\`, \`role\`, \`status\` and, for AI members that have one, \`agentProfile: { kind }\`. Keys with \`team: view\` also get \`email\`, when the member has one. For anything else about a member, call \`GET /api/v1/team-members\` with a key that has \`team: view\` and match by \`_id\`.
 
 #### GET /api/v1/field-definitions
 List custom field definitions.

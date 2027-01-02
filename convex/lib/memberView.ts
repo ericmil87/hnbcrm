@@ -4,11 +4,13 @@ import schema from "../schema";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 
 /**
- * PORTA ÚNICA do que o app recebe sobre um membro da equipe. Nenhuma query do app devolve o documento
- * de `teamMembers` de outra pessoa: ou passa por `colleagueCard` (responsável, autor, remetente embutidos
- * em leads, conversas, tarefas, repasses) ou por `teamMemberRow` (lista da equipe, conforme a permissão).
- * As duas formas reduzidas são lista do que ENTRA: campo novo no schema não sai sozinho.
- * Guarda: `teamMemberFields.test.ts`. A REST tem contrato próprio (`ROUTE_PERMISSIONS`, `router.ts`).
+ * PORTA ÚNICA do que o app e a REST/MCP recebem sobre um membro da equipe. Nenhuma query do app devolve o
+ * documento de `teamMembers` de outra pessoa: ou passa por `colleagueCard` (responsável, autor, remetente
+ * embutidos em leads, conversas, tarefas, repasses) ou por `teamMemberRow` (lista da equipe, conforme a
+ * permissão). Na REST, a pessoa embutida passa por `apiMemberCard`: o mesmo cartão, mais o e-mail quando a
+ * chave tem `team: view`. As formas reduzidas são lista do que ENTRA: campo novo no schema não sai sozinho.
+ * Guardas: `teamMemberFields.test.ts` (app) e `restMemberFields.test.ts` (REST). `GET /team-members` tem
+ * contrato próprio (`router.ts`).
  */
 
 /** Membro embutido em outro registro: o que a tela usa para dar nome, foto e selo. */
@@ -29,6 +31,21 @@ export type ColleagueCard = ReturnType<typeof colleagueCard>;
 /** O `Map` do `batchGet` de membros, já em cartões. */
 export function colleagueCards(members: Map<string, Doc<"teamMembers">>): Map<string, ColleagueCard> {
   return new Map([...members].map(([id, m]) => [id, colleagueCard(m)]));
+}
+
+/**
+ * Pessoa embutida numa resposta da REST: o cartão e, para chave com `team: view`, o e-mail (integrações casam
+ * pessoas por ele). Sem `withEmail` é exatamente o cartão do app, então as leituras comuns aos dois usam esta.
+ */
+export function apiMemberCard(m: Doc<"teamMembers">, withEmail?: boolean): ColleagueCard & { email?: string } {
+  return { ...colleagueCard(m), ...(withEmail && m.email !== undefined ? { email: m.email } : {}) };
+}
+
+export type ApiMemberCard = ReturnType<typeof apiMemberCard>;
+
+/** O `Map` do `batchGet` de membros, já em cartões da REST. */
+export function apiMemberCards(members: Map<string, Doc<"teamMembers">>, withEmail?: boolean): Map<string, ApiMemberCard> {
+  return new Map([...members].map(([id, m]) => [id, apiMemberCard(m, withEmail)]));
 }
 
 const memberFields = schema.tables.teamMembers.validator.fields;

@@ -10,7 +10,7 @@ import { assertCanWriteCategory } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
 import { seesNoTasks, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
-import { colleagueCards } from "./lib/memberView";
+import { apiMemberCards, colleagueCards } from "./lib/memberView";
 import { parseCursor, buildCursorFromCreatedAt, paginateResults } from "./lib/cursor";
 // Núcleo único do comentário (insert + activity + webhook + menções). Mora em
 // lib/ porque o follow-up da IA também comenta na tarefa que concluiu.
@@ -182,6 +182,8 @@ export const internalGetComments = internalQuery({
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -216,7 +218,7 @@ export const internalGetComments = internalQuery({
       filtered, limit, buildCursorFromCreatedAt
     );
 
-    const authorMap = await batchGet(ctx.db, comments.map(c => c.authorId));
+    const authorMap = apiMemberCards(await batchGet(ctx.db, comments.map(c => c.authorId)), args.withMemberEmail);
 
     const commentsWithAuthors = comments.map(comment => ({
       ...comment,

@@ -690,6 +690,8 @@ List all team members in the organization.
 
 **Response:** `{ members: [...] }`
 
+**People inside other records** (`assignee` on leads, conversations and tasks, `creator` on a task, `author` on a task comment, `sender` on a message, `fromMember`, `toMember` and `acceptedBy` on a handoff) come as a short card: `_id`, `name`, `type`, `role`, `status` and, for AI members that have one, `agentProfile: { kind }`. Keys with `team: view` also get `email`, when the member has one. For anything else about a member, call `GET /api/v1/team-members` with a key that has `team: view` and match by `_id`.
+
 Members have `type: "human" | "ai"`, `role: "admin" | "manager" | "agent" | "ai"`, and optional `permissions` object with 9 granular RBAC categories. When `permissions` is null, role-based defaults apply.
 
 > **Note:** Team management operations (invite, update, remove, reactivate) are Convex-only mutations and are not available via the REST API. Use the Convex client for these operations.

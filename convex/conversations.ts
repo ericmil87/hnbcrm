@@ -34,7 +34,7 @@ import {
 import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
-import { colleagueCard, colleagueCards } from "./lib/memberView";
+import { apiMemberCards, colleagueCard, colleagueCards } from "./lib/memberView";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults, isPaginationCursorError } from "./lib/cursor";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
@@ -2283,6 +2283,8 @@ export const internalGetConversations = internalQuery({
     actorMemberId: v.optional(v.id("teamMembers")),
     // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
     updatedSince: v.optional(v.number()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2413,7 +2415,7 @@ export const internalGetConversations = internalQuery({
     const leads = Array.from(leadMap.values());
     const [contactMap, assigneeMap, extrasMap] = await Promise.all([
       batchGet(ctx.db, leads.map((l: any) => l?.contactId)),
-      batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)),
+      batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)).then((m) => apiMemberCards(m, args.withMemberEmail)),
       inboxRowExtras(ctx, conversations),
     ]);
 
@@ -2474,6 +2476,8 @@ export const internalGetMessagesPage = internalQuery({
     actorMemberId: v.optional(v.id("teamMembers")),
     limit: v.number(),
     cursor: v.optional(v.string()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2497,7 +2501,7 @@ export const internalGetMessagesPage = internalQuery({
       throw error;
     }
 
-    const messages = await decorateApiMessages(ctx, [...page.page].reverse());
+    const messages = await decorateApiMessages(ctx, [...page.page].reverse(), args.withMemberEmail);
     return {
       messages,
       hasMore: !page.isDone,
@@ -2506,10 +2510,10 @@ export const internalGetMessagesPage = internalQuery({
   },
 });
 
-/** Remetente + anexos com URL, sem `searchNorm`: o formato das mensagens na REST. */
-async function decorateApiMessages(ctx: QueryCtx, messages: Doc<"messages">[]) {
+/** Remetente (em cartão, `lib/memberView.ts`) + anexos com URL, sem `searchNorm`: o formato das mensagens na REST. */
+async function decorateApiMessages(ctx: QueryCtx, messages: Doc<"messages">[], withMemberEmail?: boolean) {
   // Batch fetch sender info
-  const senderMap = await batchGet(ctx.db, messages.map(m => m.senderId));
+  const senderMap = apiMemberCards(await batchGet(ctx.db, messages.map(m => m.senderId)), withMemberEmail);
 
   // Batch fetch attachment files
   const allAttachmentIds = messages.flatMap(m => m.attachments ?? []);
