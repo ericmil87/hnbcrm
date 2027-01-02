@@ -742,12 +742,9 @@ export type FindSearchOutcome =
 export async function runFindSearch(
   ctx: ReadCtx,
   access: Extract<SchedAiAccess, { ok: true }>,
-  asked: FindArgs,
-  now: number,
-  /** O tamanho que o cliente disse com certeza (`statedPartySize`): vale quando a IA omitiu `people`. */
-  groupSize?: number
+  args: FindArgs,
+  now: number
 ): Promise<FindSearchOutcome> {
-  let args = asked;
   const idPicked = ctx.db.normalizeId("schedServices", args.service);
   const byId = idPicked ? access.services.find((s) => s._id === idPicked) : undefined;
   const service =
@@ -768,8 +765,6 @@ export async function runFindSearch(
       ),
     };
   }
-  // Na vaga de casal, 1 já são os dois.
-  if (args.peopleOmitted && groupSize !== undefined && !(groupSize === 2 && coupleUnitOf(access, service._id))) args = { ...args, people: groupSize };
   const maxAdvanceDays = service.maxAdvanceDays ?? access.settings.maxAdvanceDays;
   const when = resolveDateRef(args.dateRef, now, access.tz, { maxAdvanceDays });
   if (!when.ok) return { kind: "error", result: toolError("data_invalida", when.error) };
@@ -988,7 +983,7 @@ export async function chargeFindCall(
 
 export async function findAvailableTimesCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string; groupSize?: number }
+  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string }
 ): Promise<SchedToolOutcome> {
   const now = Date.now(); // a tool lê o relógio UMA vez
   const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
@@ -999,7 +994,7 @@ export async function findAvailableTimesCore(
 
   const parsed = parseFindArgs(args.argsJson);
   if (!parsed.ok) return outcome(toolError(parsed.error, parsed.proximo_passo));
-  const searched = await runFindSearch(ctx, access, parsed.args, now, args.groupSize);
+  const searched = await runFindSearch(ctx, access, parsed.args, now);
   if (searched.kind !== "slots") return outcome(searched.result);
 
   const fresh = await loadConversationState(ctx, args.conversationId);

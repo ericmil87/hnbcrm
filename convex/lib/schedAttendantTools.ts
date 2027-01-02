@@ -350,8 +350,6 @@ export type FindArgs = {
   timeMin: number | undefined;
   /** Nome do profissional/sala como o cliente escreveu (o servidor resolve; nunca é id). */
   professional: string | undefined;
-  /** A chamada não trouxe `people` (o 1 é o padrão): o servidor pode usar o tamanho que o cliente já disse. */
-  peopleOmitted?: true;
 };
 
 /** "14:00", "14h", "14h30", "9", "9:30", "às 14h": minutos desde 00:00, ou `null` se não for uma hora. */
@@ -396,8 +394,7 @@ export function parseFindArgs(argsJson: string): { ok: true; args: FindArgs } | 
     period = o.period as SchedPeriod;
   }
   let people = 1;
-  const peopleOmitted = o.people === undefined || o.people === null;
-  if (!peopleOmitted) {
+  if (o.people !== undefined && o.people !== null) {
     if (typeof o.people !== "number" || !Number.isInteger(o.people) || o.people < MIN_PEOPLE || o.people > MAX_PEOPLE) {
       return bad("pessoas_invalido", `O número de pessoas vai de ${MIN_PEOPLE} a ${MAX_PEOPLE}. Acima disso, chame requestHandoff.`);
     }
@@ -416,7 +413,7 @@ export function parseFindArgs(argsJson: string): { ok: true; args: FindArgs } | 
     if (name.length > MAX_PROFESSIONAL_ARG_LEN) return bad("profissional_invalido", "Passe só o nome do profissional ou da sala, como o cliente escreveu, ou omita o campo.");
     if (name) professional = name;
   }
-  return { ok: true, args: { service, dateRef, period, people, timeMin, professional, ...(peopleOmitted ? { peopleOmitted: true as const } : {}) } };
+  return { ok: true, args: { service, dateRef, period, people, timeMin, professional } };
 }
 
 const OFFER_CODE_RE = /^h[1-9]\d{0,3}$/;
@@ -472,7 +469,7 @@ export function offerTooSmall(input: { people: number; said: number | undefined;
   if (party === false) return null;
   const size = Math.max(said ?? 0, typeof party === "number" ? party : 0);
   if (input.coupleUnit && people === 1 && size <= 2) return null;
-  const alone = 'Se ele disser que é só ele, reserve com este MESMO código (ou consulte com people = 1).';
+  const alone = 'Se ele disser que é só uma pessoa, reserve com este MESMO código (ou consulte com people = 1).';
   if (people === 1 && size <= 1 && (party === "duvida" || party === "casal")) {
     return toolError(
       "oferta_para_menos_pessoas",
@@ -485,7 +482,7 @@ export function offerTooSmall(input: { people: number; said: number | undefined;
     "oferta_para_menos_pessoas",
     size > MAX_PEOPLE
       ? `Nada foi registrado: este código foi consultado para ${count} e são ${size}. Mais de ${MAX_PEOPLE} é com a equipe: chame requestHandoff.`
-      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora. ${people === 1 ? alone : ""}`.trim()
+      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?" ${people === 1 ? alone : ""}`.trim()
   );
 }
 

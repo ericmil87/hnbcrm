@@ -527,6 +527,11 @@ function joining(text: string, earlier: string): number {
 }
 /** Só a pessoa, como resposta a "vai mais alguém?": "minha irmã", "sim, meu marido". */
 const ANSWER_WHO = new RegExp(`^\\W*(?:(?:sim|vai|isso|so)\\W+)*(?:(?:a|o)\\s+)?${WHO}\\W*$`);
+/** "Só ele", "nosso filho", "é só pra ela" como resposta a "quantas pessoas vão ser atendidas?": quem marca não é quem vai. */
+const ONE_OTHER = `(?:ele|ela|(?:o\\s+|a\\s+)?(?:minha|meu|nosso|nossa)\\s+${KIN})\\W*$`;
+const ANSWER_ONLY_OTHER = new RegExp(`^\\W*(?:(?:nao|sim|eh|vai|ser|entao)\\W+)*(?:(?:so|apenas|somente)\\s+)?(?:(?:pra|para|pro)\\s+)?${ONE_OTHER}`);
+/** A outras perguntas ("mais alguém vai com você?"), "só ele" é quem vai junto: só vale com "só pra". */
+const ANSWER_ONLY_FOR = new RegExp(`^\\W*(?:(?:nao|sim|eh|vai|ser|entao)\\W+)*(?:so|apenas|somente)\\s+(?:pra|para|pro)\\s+${ONE_OTHER}`);
 const ANSWER_ONE = /^\W*(?:uma|um)(?:\s+(?:so|mesmo|pessoa))+\W*$/;
 
 /** "Eu mesma", "pra mim", "pode marcar pra mim": como resposta à pergunta de quantas pessoas, é só ele. */
@@ -560,7 +565,7 @@ function partyAnswer(raw: string, clean: string, q: PartyQuestion): number | boo
   const onlyAlone = q.alone && !q.others && !q.count;
   const no = SAYS_NO.test(n);
   if (NOT_ALONE.test(n) || (onlyAlone && NOT_ONLY_ME.test(n))) return true;
-  if (saysAloneNow(raw) || ANSWER_ONE.test(n)) return false;
+  if (saysAloneNow(raw) || ANSWER_ONE.test(n) || (q.count ? ANSWER_ONLY_OTHER : ANSWER_ONLY_FOR).test(n)) return false;
   const count = groupCountAnswer(raw);
   if (typeof count === "number" && count >= 2) return count;
   if (count === "grupo" && !no) return true;
@@ -633,40 +638,6 @@ export function partySignalOf(history: ReadonlyArray<{ de: string; texto: string
     }
   }
   return now;
-}
-
-/** Um depois do outro, em dias ou horários diferentes: não é busca para todos no mesmo horário (a equipe organiza). */
-const APART = /\b(?:depois|seguida|sequencia|apos)\s+(?:um\s+|uma\s+)?(?:d[oa]\s+)?(?:outr[oa])\b|\bem\s+(?:seguida|sequencia)\b|\b(?:horarios?|dias?)\s+(?:diferentes?|separad\w+|distint\w+)\b|\bseparad[oa]s?\b|\bcada\s+um\w?\b/;
-
-const NAMED_OTHER = `(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,}|ela|ele)`;
-/** "Eu e minha irmã queremos ir", "marcar segunda, eu e a Lívia": a menção fecha a fala ou pede no plural ("eu e meu marido temos convênio" não pede). */
-const NAMED_PAIR = new RegExp(`\\b(?:eu\\s+e\\s+${NAMED_OTHER}|${NAMED_OTHER}\\s+e\\s+eu)(?:(?=\\s*[.!?]*\\s*$)|\\s*,?\\s*(?:juntos|juntas)\\b|${PLURAL_REQ}(?!\\s+(?:saber|conhecer|entender|perguntar|tirar)\\b))`);
-const NAMED_COUNT = new RegExp(
-  `\\b(?:somos|seremos)\\s+(?:em\\s+)?(${NUM_ANY})\\b|\\b(${NUM_ANY})\\s+pessoas\\b(?!\\s+(?:que|me|\\w+ndo|atendem|trabalham)\\b)|\\b(?:para|pra)\\s+nos\\s+(${NUM})\\b|\\bnos\\s+(${NUM})\\s*(?=$|[.!?,;\\n]|juntos\\b|juntas\\b|queremos\\b|gostariamos\\b)`
-);
-/** Preço ou presente: o número pode não ser de quem vai agora. */
-const ONLY_ASKING = /\b(?:quanto|preco|valor|custa|pacotes?)\b/;
-/** Quantas pessoas a fala NOMEIA ("eu e minha irmã", "somos 3", "2 pessoas", "nós dois"). Número solto, serviço e parente citado não contam. */
-function namedPeople(text: string): number | undefined {
-  const n = norm(withEh(text));
-  if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || notServed(n) || GIFT.test(n) || ONLY_ASKING.test(n)) return undefined;
-  for (const p of sentencesOf(withEh(text)).map((x) => norm(x)).filter((x) => !PAST.test(x))) {
-    const word = NAMED_COUNT.exec(p)?.slice(1).find((x) => x !== undefined);
-    // "atender nos dois" sem acento pode ser lugar ou dia: só com parente na fala
-    if (word !== undefined && (!/\bnos\b/.test(p) || /n[óÓ]s/i.test(text) || KIN_CITED.test(n))) return COUNT_WORD[word] ?? Number(word);
-    if (NAMED_PAIR.test(p)) return 2;
-  }
-  return undefined;
-}
-
-/**
- * O tamanho que o servidor pode preencher SOZINHO na busca que veio sem `people`: só quando uma fala nomeia essas pessoas (`namedPeople`).
- * Reserva maior que o pedido sai calada; toda forma mais fraca segue com a recusa e a pergunta.
- */
-export function statedPartySize(history: ReadonlyArray<{ de: string; texto: string }>, signal: PartySignal, max = 4): number | undefined {
-  if (typeof signal !== "number" || signal < 2 || signal > max) return undefined;
-  const said = history.filter((m) => m.de === "cliente").map((m) => bareText(m.texto));
-  return said.some((x) => APART.test(norm(x))) || !said.some((x) => namedPeople(x) === signal) ? undefined : signal;
 }
 
 const PERIOD_ONLY =

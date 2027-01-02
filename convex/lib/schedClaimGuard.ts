@@ -1112,6 +1112,10 @@ const RECEIPT_WORDS = new Set(
 );
 const RECEIPT_NOUN = /\b(?:comprovantes?|pix|sinal|pagamento)\b/;
 const TEAM_CHECKS = /\b(?:confere|conferir)\b.*\b(?:confirmar?|responde|avisa)\b/;
+/** Quem confere é gente: "o pagamento confere" e "o valor confere" dizem que já foi verificado. */
+const CHECKER = /(?<!\p{L})(\p{L}+)\s+(?:(?:ainda\s+)?vai\s+)?confer(?:e|ir)(?!\p{L})/giu;
+const personChecks = (raw: string) =>
+  [...raw.matchAll(CHECKER)].every((m) => /^(?:equipe|ele|ela)$/i.test(m[1]) || (/^\p{Lu}\p{Ll}{2,}$/u.test(m[1]) && !RECEIPT_WORDS.has(norm(m[1])) && !NOT_A_NAME.test(norm(m[1]))));
 /** Formas de duas palavras que só valem juntas: "(ainda) vai conferir", "conferir pra confirmar", "depois disso". */
 const RECEIPT_PAIRS = /\b(?:ainda\s+)?vai\s+(?=conferir\b)|(?<=\bconferir\s+(?:para|pra)\s+)confirmar\b|(?<=\bconfirmad[oa]\s+depois\s+)disso\b|\bainda\s+(?=(?:falta|confere)\b)/g;
 const ONLY_AFTER_OK = /\bfica\s+confirmad[oa]\s+(?:so\s+)?(?:depois|assim|quando)\b/;
@@ -1136,7 +1140,7 @@ function isReceiptReply(sentence: string, norma: string, days: number[], tomorro
   );
   const n = raw === sentence ? norma : norm(raw);
   const flat = n.replace(/[*_]/g, " ");
-  if (!(RECEIPT_NOUN.test(flat) || TEAM_CHECKS.test(flat) || ONLY_AFTER_OK.test(flat)) || /[✅✔🎉]/u.test(raw)) return false;
+  if (!(RECEIPT_NOUN.test(flat) || TEAM_CHECKS.test(flat) || ONLY_AFTER_OK.test(flat)) || /[✅✔🎉]/u.test(raw) || !personChecks(raw)) return false;
   // "fica" e "confirmado" só na regra; "confirma" só de quem confere; "te" só antes do retorno; o OK é de gente, não do Pix
   const rest = flat.replace(new RegExp(ONLY_AFTER_OK.source, "g"), " ");
   if (/\bfica\b|\bconfirmad/.test(rest) || (/\bconfirma\b/.test(rest) && !TEAM_CHECKS.test(rest) && !/\b(?:ele|ela|equipe)\s+te\s+confirma\b/.test(rest))) return false;
@@ -1204,7 +1208,7 @@ const LUNCH = new RegExp(
 );
 /** "18h (o último do dia, termina às 19h)", "é o último horário e vai até as 19h": início e término do último atendimento, em qualquer ordem de frase. */
 const LAST_ENDS =
-  /\bultim[oa]\s+(?:(?:atendimento|horario)(?:\s+(?:do\s+dia|(?:de|da|na)\s+(?:segunda|terca|quarta|quinta|sexta|sabado)))?|do\s+dia)\s*[,(;:]?\s*(?:(?:e|que|entao|com|ele|ja)\s+){0,2}(?:(?:comeca|e)\s+as\s+\d{1,2}(?:h|:\d{2})?(?:\d{2})?\s*,?\s*(?:e\s+)?)?(?:termina|terminando|termino|acaba|vai\s+ate)\s+(?:as\s+)?\d{1,2}(?:h|:\d{2})?(?:\d{2})?(?=\s*(?:$|[^a-z0-9\s]))/g;
+  /\bultim[oa]\s+(?:(?:atendimento|horario)(?:\s+(?:do\s+dia|(?:de|da|na)\s+(?:segunda|terca|quarta|quinta|sexta|sabado)))?|do\s+dia)\s*[,(;:]?\s*(?:(?:e|que|entao|com|ele|ja)\s+){0,2}(?:(?:comeca|e)\s+as\s+\d{1,2}(?:h|:\d{2})?(?:\d{2})?\s*,?\s*(?:e\s+)?)?(termina|terminando|termino|acaba|vai\s+ate)\s+(?:as\s+)?\d{1,2}(?:h|:\d{2})?(?:\d{2})?(?=\s*(?:$|[^a-z0-9\s]))/g;
 /** A frase sem os fatos da casa (último do dia, almoço, grade): o que sobra é que pode falar do horário do cliente. */
 const withoutFacts = (n: string) => n.replace(LAST_SERVICE, " ").replace(LAST_ENDS, " ").replace(LUNCH, " ").replace(OFF_GRID, " ").replace(GRID, " ");
 
@@ -1366,7 +1370,7 @@ function detectClaim(text: string, st: ClaimState, doneAsHour: boolean): ClaimVi
     starts.push(acc);
     return acc + p.raw.length + p.term.length;
   }, 0);
-  // O prazo do sinal só vale com pedido pendente, falando do comprovante na mensagem, e igual ao do servidor quando ele o informou (`holdDue`).
+  // O prazo do sinal só vale com pedido pendente, falando do comprovante na mensagem, e igual ao do servidor (`holdDue`). Sem prazo no estado (rodada da própria reserva), barra.
   // "…já garanti", "Ele já marcou.": com algo dito como fechado, nem prazo, nem comprovante, nem grade, nem repasse a uma pessoa afrouxam.
   const settled =
     HELD_FOR_YOU.test(talk.whole) ||
@@ -1381,7 +1385,7 @@ function detectClaim(text: string, st: ClaimState, doneAsHour: boolean): ClaimVi
     const pend = [...st.booked, ...st.existing].filter((k) => k.status === "pending" && (mentions.length === 0 || mentions.some((m) => sameTime(k, m, today))));
     const dues = pend.flatMap((k) => (k.holdDue === undefined ? [] : [k.holdDue]));
     const said = [...norm(stripped).matchAll(UNTIL_CLOCK)].map((m) => Number(m[1]) * 60 + Number(m[2]));
-    return pend.length > 0 && said.length > 0 && (dues.length === 0 || said.every((x) => dues.includes(x))) ? (h[1] ?? h[2]) : null;
+    return pend.length > 0 && dues.length > 0 && said.length > 0 && said.every((x) => dues.includes(x)) ? (h[1] ?? h[2]) : null;
   };
   const sentences: Sentence[] = parts.map((p, i) => {
     const tag = TAG_QUESTION.test(`${p.raw}${p.term}`) || isEchoQuestion(p.raw, p.term);
@@ -1472,8 +1476,11 @@ function detectClaim(text: string, st: ClaimState, doneAsHour: boolean): ClaimVi
       const lunch = LUNCH.exec(norm(s.raw));
       if (lunch) for (const m of s.mentions) if (m.at < starts[sentences.indexOf(s)] + lunch[1].length && knownHour(m, true)) facts.add(m);
       for (const f of [...s.n.matchAll(LAST_SERVICE), ...s.n.matchAll(LAST_ENDS)]) {
-        const from = starts[sentences.indexOf(s)] + (f.index ?? 0);
-        for (const m of s.mentions) if (m.at >= from && m.at < from + f[0].length && (knownHour(m, false) || shown.some((k) => m.timeMin > k.timeMin && m.timeMin - k.timeMin <= 180))) facts.add(m);
+        const at = starts[sentences.indexOf(s)] + (f.index ?? 0);
+        // o TÉRMINO é fato; o INÍCIO que é vaga ofertada continua avaliado ("…começa às 15h e termina às 16h, esse é o seu")
+        const ends = Math.max(...["termina", "termino", "acaba", "vai ate", "ate as"].map((x) => f[0].lastIndexOf(x)));
+        const evaluated = (m: TimeMention) => m.at < at + (ends < 0 ? f[0].length : ends) && (f[1] !== undefined || (/\be\s+[oa]\s+(?:seu|sua|de\s+voces?)\b/.test(talk.whole) && st.offered.some((k) => sameTime(k, m, today))));
+        for (const m of s.mentions) if (m.at >= at && !evaluated(m) && m.at < at + f[0].length && (knownHour(m, false) || shown.some((k) => m.timeMin > k.timeMin && m.timeMin - k.timeMin <= 180))) facts.add(m);
       }
     }
   // "…de hora em hora, então 11h15 não é um horário de início": só a hora que o cliente pediu, e quebrada.

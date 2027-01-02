@@ -162,10 +162,10 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(await appointments()).toHaveLength(0);
   });
 
-  test("busca para UMA pessoa: recusada (pedido_de_grupo), a IA pergunta quantas são, nenhuma oferta; com a resposta, busca com people 2 e registra o GRUPO", async () => {
+  test("busca SEM people: recusada (pedido_de_grupo), a IA pergunta quantas são, nenhuma oferta; com a resposta, busca com people 2 e registra o GRUPO", async () => {
     const s = await seedAiAgenda(t);
     stubModel([
-      find("Massagem casal", "2026-06-15", { people: 1 }),
+      find("Massagem casal", "2026-06-15"),
       (req) => {
         expect(toolResults(req).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
         return reply("Vão ser quantas pessoas? As duas no mesmo horário?");
@@ -308,8 +308,8 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
   test("saída do laço (revisão do PR #217): pergunta fora de ASKED_HOW_MANY + 'Não, é pra mim' → a busca seguinte (people 1 ou sem) vale", async () => {
     const s = await seedAiAgenda(t);
     const QUESTION = "A Carla também vai fazer a consulta com você?";
-    const first = stubModel([find("Consulta", "2026-06-15", { people: 1 }), reply(QUESTION)]);
-    await turn(s, s.ana, "Oi! Queria uma consulta segunda eu e a Carla, juntas");
+    const first = stubModel([find("Consulta", "2026-06-15"), reply(QUESTION)]);
+    await turn(s, s.ana, "Oi! Queria uma consulta segunda, minha irmã vai comigo");
     expect(toolResults(first.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
     const st = await t.run(async (ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first());
     expect(st?.groupAskedAt).toBeTypeOf("number");
@@ -323,7 +323,7 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
 
   test("saída do laço: sem people também vale depois da pergunta; mas 'somos duas' com people 1 continua recusado", async () => {
     const s = await seedAiAgenda(t);
-    stubModel([find("Consulta", "2026-06-15", { people: 1 }), reply("A Carla também vai fazer a consulta com você?")]);
+    stubModel([find("Consulta", "2026-06-15"), reply("A Carla também vai fazer a consulta com você?")]);
     await turn(s, s.ana, "Oi! Queria uma consulta segunda eu e a Carla, juntas");
     const again = stubModel([find("Consulta", "2026-06-15", { people: 1 }), reply("Então são duas pessoas no mesmo horário?")]);
     await turn(s, s.ana, "Sim, somos duas");
@@ -333,11 +333,11 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(toolResults(ok.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
   });
 
-  test("resposta curta à pergunta ('duas') + busca para UMA pessoa: recusa de novo com o número dito; com people 2, as ofertas são do grupo", async () => {
+  test("resposta curta à pergunta ('duas') + busca sem people: recusa de novo com o número dito; com people 2, as ofertas são do grupo", async () => {
     const s = await seedAiAgenda(t);
     stubModel([find("Massagem casal", "2026-06-15"), reply("Vão ser quantas pessoas?")]);
     await turn(s, s.ana, GROUP_MSG);
-    const m = stubModel([find("Massagem casal", "2026-06-15", { people: 1 }), find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
     await turn(s, s.ana, "duas");
     const refused = toolResults(m.calls()[1]).at(-1);
     expect(refused).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
@@ -348,19 +348,19 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(offers.every((o) => o.people === 2)).toBe(true);
   });
 
-  test("a marca some quando uma busca é aceita: pedido de grupo em duas falas depois disso volta a ser recusado na busca para UMA pessoa", async () => {
+  test("a marca some quando uma busca é aceita: pedido de grupo em duas falas depois disso volta a ser recusado sem people", async () => {
     const s = await seedAiAgenda(t);
     const groupAskedAt = async () =>
       (await t.run(async (ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first()))?.groupAskedAt;
-    stubModel([find("Consulta", "2026-06-15", { people: 1 }), reply("A Carla também vai fazer a consulta com você?")]);
-    await turn(s, s.ana, "Oi! Queria uma consulta segunda eu e a Carla, juntas");
+    stubModel([find("Consulta", "2026-06-15"), reply("A Carla também vai fazer a consulta com você?")]);
+    await turn(s, s.ana, "Oi! Queria uma consulta segunda, minha irmã vai comigo");
     expect(await groupAskedAt()).toBeTypeOf("number");
     stubModel([find("Consulta", "2026-06-15", { people: 1 }), offering]);
     await turn(s, s.ana, "Não, é pra mim");
     expect(await groupAskedAt()).toBeUndefined(); // busca aceita: o laço terminou
     stubModel([reply("Claro! Qual dia fica melhor?")]);
     await turn(s, s.ana, "Ah, quero marcar também pra mim e pra minha filha");
-    const m = stubModel([find("Consulta", "2026-06-20", { people: 1 }), reply("Vão ser as duas no mesmo horário?")]);
+    const m = stubModel([find("Consulta", "2026-06-20"), reply("Vão ser as duas no mesmo horário?")]);
     await turn(s, s.ana, "sábado de manhã");
     expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
   });

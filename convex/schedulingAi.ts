@@ -48,7 +48,6 @@ export const internalFindAvailableTimes = internalMutation({
     agentMemberId: v.id("teamMembers"),
     conversationId: v.id("conversations"),
     argsJson: v.string(),
-    groupSize: v.optional(v.number()),
   },
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => findAvailableTimesCore(ctx, args),
@@ -154,7 +153,6 @@ export const internalSimulateFind = internalQuery({
     agentMemberId: v.id("teamMembers"),
     argsJson: v.string(),
     now: v.number(),
-    groupSize: v.optional(v.number()),
   },
   returns: v.object({
     result: v.optional(toolTextValidator),
@@ -188,7 +186,7 @@ export const internalSimulateFind = internalQuery({
     }
     const parsed = parseFindArgs(args.argsJson);
     if (!parsed.ok) return { result: { status: "erro", error: parsed.error, proximo_passo: parsed.proximo_passo } };
-    const searched = await runFindSearch(ctx, access, parsed.args, args.now, args.groupSize);
+    const searched = await runFindSearch(ctx, access, parsed.args, args.now);
     if (searched.kind !== "slots") return { result: searched.result };
     return {
       found: {

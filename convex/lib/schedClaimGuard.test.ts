@@ -1052,7 +1052,7 @@ describe("schedClaimGuard: técnica combinada, despedida, preferência e último
       "Só falta o print do comprovante — é ele que segura a vaga, que fica reservada até as 10:22.",
       "A vaga das 10h de quinta fica segura até 10h22. Se o Pix chegar, é só mandar o print. Depois disso ela é liberada.",
     ]) {
-      for (const st of [due, pend]) expect(detectUnbackedBookingClaim(text, st), text).toBeNull();
+      expect(detectUnbackedBookingClaim(text, due), text).toBeNull();
       expect(detectUnbackedBookingClaim(text, empty), text).not.toBeNull();
     }
     expect(detectUnbackedBookingClaim("A vaga de quinta às 10h fica segura até as 11:40, esperando o comprovante.", due)).not.toBeNull();
@@ -1072,6 +1072,26 @@ describe("schedClaimGuard: técnica combinada, despedida, preferência e último
       offers: [], turn: { booked: [], offered: [], named: [] }, serviceNames: [], guardNames: [], knowledgeTimes: [], handoff: false,
     });
     expect(state.existing[0].holdDue).toBe(hm("10:22"));
+  });
+
+  test("prazo sem o do servidor, início do último atendimento e \"o pagamento confere\" barram", () => {
+    const due = mk(NOW_JUN, { existing: [{ ...at("2026-06-18", "10:00"), status: "pending", holdDue: hm("10:22") }] });
+    const turn = mk(NOW_JUN, { booked: [{ ...at("2026-06-18", "10:00"), status: "pending" }] });
+    for (const until of ["10:00", "10:22", "23:59"]) {
+      const text = `A vaga de quinta às 10h está reservada até as ${until}. Manda o comprovante.`;
+      for (const st of [pend, turn]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+      if (until === "10:22") expect(detectUnbackedBookingClaim(text, due), text).toBeNull();
+      else expect(detectUnbackedBookingClaim(text, due), text).not.toBeNull();
+    }
+    for (const last of ["de quinta", "do dia"]) {
+      expect(detectUnbackedBookingClaim(`O último atendimento ${last} começa às 18h e termina às 19h, esse é o seu.`, late), last).not.toBeNull();
+      expect(detectUnbackedBookingClaim(`O último atendimento ${last} começa às 18h e termina às 19h. Pode ser?`, late), last).toBeNull();
+    }
+    // custo do aperto: o início ofertado é avaliado, então sem pergunta a frase verdadeira também barra
+    expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h e vai até as 19h. Na quinta tenho esse livre.", late)).not.toBeNull();
+    for (const text of ["O pagamento confere, horário de quinta às 10h.", "Pagamento confere, sessão de quinta às 10h.", "Recebi o Pix, o valor confere, sessão de quinta às 10h.", "O valor confere e o horário de quinta às 10h só fica confirmado depois do OK final da Lívia e do Otávio."])
+      expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+    for (const who of ["O Otávio", "A equipe", "Ele", "Ela"]) expect(detectUnbackedBookingClaim(`${who} confere o pagamento e te confirma o horário de quinta às 10h por aqui.`, pend), who).toBeNull();
   });
 
   test("vocativo depois de \"comprovante,\": só nome, com emoji ou fim de frase em seguida", () => {
@@ -1303,7 +1323,7 @@ describe("schedClaimGuard: reescritas das ideias liberadas", () => {
         "Quinta tenho 18h, último horário do dia. Fica bom?",
         "Quinta às 18h tem vaga: é o último do dia, começa às 18h e termina às 19h.",
         "Tenho 18h livre na quinta, o último atendimento, com término às 19h.",
-        "O último atendimento do dia começa às 18h e vai até as 19h. Na quinta tenho esse livre.",
+        "O último atendimento do dia começa às 18h e vai até as 19h. Na quinta tenho esse livre. Pode ser?",
         "Quinta às 18h está livre. Esse é o último atendimento, que termina às 19h.",
         "Tenho quinta às 18h: é o último do dia, das 18h às 19h.",
         "Na quinta tenho 18h livre; é o último horário, então termina às 19h.",
