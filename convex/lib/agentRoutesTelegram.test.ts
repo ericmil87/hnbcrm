@@ -34,11 +34,11 @@ describe("telegramCopilot", () => {
     expect(routes[0].model).toBe("~deepseek/deepseek-flash-latest");
   });
 
-  test("sem OpenRouter no deployment → cai no modelo do Copiloto (DEFAULT_MODELS funciona sem OpenRouter)", async () => {
+  test("sem OpenRouter no deployment → cai na reserva (o modelo do Copiloto é o mesmo alias)", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "");
     vi.stubEnv("OPENCODE_GO_API", "sk-test-go");
     const { routes, canonicalModel } = await resolveProductRoutes(noCtx, ORG, null, "telegramCopilot");
-    expect(canonicalModel).toBe(DEFAULT_MODELS.copilot);
+    expect(canonicalModel).toBe("kimi-k2.7-code");
     expect(routes.length).toBeGreaterThan(0);
     expect(routes[0].providerId).toBe("opencode-go");
   });

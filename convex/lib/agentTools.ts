@@ -475,6 +475,12 @@ export const GROUP_AGENT_TOOLS: AgentToolSpec[] = [
   },
 ];
 
+/** `leadId` das ferramentas de atendimento. Vale nas duas superfícies: o bloco de foco só existe no Telegram, e citar o canal aqui fazia o modelo falar dele no painel web. */
+const CONVERSATION_LEAD_ID = {
+  type: "string",
+  description: "ID do lead da conversa (de um resultado que você viu). Omita só se houver um bloco CONVERSA EM FOCO.",
+};
+
 // ── Tools de LEITURA do copiloto: age como o usuário (RBAC dele, enforçado
 // server-side). Sem nenhuma rota que retorne credencial — configs só mascaradas. ──
 export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
@@ -750,11 +756,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
       "Lê as últimas 20 mensagens de uma conversa (quem falou, quando, texto curto; mídia como [imagem: …]/[áudio: …]/[📎 …]), o modo do Atendente de IA, o rascunho pendente e o repasse em aberto.",
     parameters: schema(
       {
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       []
     ),
@@ -766,7 +768,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "listMyOpenTasks",
     description:
-      "Lista as suas tarefas abertas (até 20), numeradas, com prazo e lead. Use o número em completeTask/snoozeTask.",
+      "Lista as suas tarefas abertas (até 20, mais as criadas agora), numeradas, com prazo e lead. Use o número em completeTask/snoozeTask/updateTask.",
     parameters: schema({}, []),
     permission: { category: "tasks", level: "view_own" },
     audience: "copilot",
@@ -916,11 +918,19 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "createTask",
-    description: "Cria uma tarefa ou lembrete (opcionalmente ligada a um lead).",
+    description:
+      'Cria uma tarefa ou um lembrete para você (opcionalmente ligado a um lead). Para "me lembre de X em N minutos/horas", use reminder: true com dueInHours: o lembrete avisa você na hora marcada no sino do app e, se você ativou esses avisos, no celular e no Telegram (pausa e horário de silêncio seguram esses dois). Tarefa comum (reminder ausente) não avisa na hora. Para mudar uma tarefa que já existe, use updateTask: não crie outra.',
     parameters: schema(
       {
         title: { type: "string" },
-        dueInHours: { type: "number" },
+        description: { type: "string", description: "Detalhes da tarefa (opcional)." },
+        dueInHours: {
+          type: "number",
+          description:
+            "Prazo em horas a partir de agora; aceita fração (0.5 = 30 minutos, 0.25 = 15 minutos). Obrigatório quando reminder é true.",
+        },
+        reminder: { type: "boolean", description: "true = lembrete: avisa você na hora do prazo." },
+        allowDuplicate: { type: "boolean", description: "Só true quando a pessoa pediu claramente uma segunda tarefa igual." },
         leadId: { type: "string" },
         priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
       },
@@ -929,7 +939,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "taskId", "instruction", "avisosDeData", "message"],
+    resultFields: ["status", "taskId", "type", "dueDate", "instruction", "avisosDeData", "message"],
   },
   {
     name: "createBoard",
@@ -995,7 +1005,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "deleteLead",
     description:
-      "PROPÕE a exclusão de um lead. A exclusão NÃO acontece agora: gera uma confirmação que o usuário precisa aprovar.",
+      "PROPÕE a exclusão de um lead. A exclusão NÃO acontece agora: gera uma confirmação que o usuário precisa aprovar. Conversas, mensagens e documentos do lead saem junto; tarefas ligadas a ele continuam, sem o vínculo.",
     parameters: schema({ leadId: { type: "string" } }, ["leadId"]),
     permission: { category: "leads", level: "full" },
     audience: "copilot",
@@ -1198,11 +1208,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     parameters: schema(
       {
         instruction: { type: "string", description: "O que a IA deve fazer/dizer (até 2000 caracteres)" },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["instruction"]
     ),
@@ -1218,11 +1224,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     parameters: schema(
       {
         reason: { type: "string", description: "Motivo/instrução para a nova versão" },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["reason"]
     ),
@@ -1233,14 +1235,11 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "acceptHandoff",
-    description: "Aceita o repasse pendente da conversa: o usuário assume e a IA pausa.",
+    description:
+      "Aceita o repasse pendente de UMA conversa: a pessoa logada passa a atender e a IA pausa nela. Chame só se ela disser que ELA vai atender, ou pedir para aceitar o repasse, e indicar de quem; ordem vaga ('assuma', 'cuide das conversas') não basta, pergunte antes quem atende. Nos modos automático e sugestão, siga a instrução do modo.",
     parameters: schema(
       {
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       []
     ),
@@ -1251,30 +1250,71 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "completeTask",
-    description: "Conclui uma das suas tarefas abertas pelo número mostrado em listMyOpenTasks.",
+    description: "Conclui uma das suas tarefas abertas pelo número e título mostrados em listMyOpenTasks.",
     parameters: schema(
-      { taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks (1 = primeira)" } },
-      ["taskNumber"]
+      {
+        taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks (1 = primeira)" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
+      },
+      ["taskNumber", "currentTitle"]
     ),
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "title"],
+    resultFields: ["status", "message", "title", "taskNumber", "tasks"],
   },
   {
     name: "snoozeTask",
-    description: "Adia uma das suas tarefas abertas (número de listMyOpenTasks) por 1 hora ou para amanhã às 9h.",
+    description: "Adia uma das suas tarefas abertas (número e título de listMyOpenTasks) por 1 hora ou para amanhã às 9h.",
     parameters: schema(
       {
         taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
         until: { type: "string", enum: ["1h", "amanha_9h"] },
       },
-      ["taskNumber", "until"]
+      ["taskNumber", "currentTitle", "until"]
     ),
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "title", "snoozedUntil"],
+    resultFields: ["status", "message", "title", "snoozedUntil", "taskNumber", "tasks"],
+  },
+  {
+    name: "updateTask",
+    description:
+      "Altera uma das suas tarefas abertas pelo número e título mostrados em listMyOpenTasks: título, descrição, prioridade, prazo, lembrete na hora ou lembrete antecipado. Passe só o que muda. Use esta ferramenta quando a pessoa pedir para mudar uma tarefa que já existe; nunca crie outra igual. Não troca o responsável.",
+    parameters: schema(
+      {
+        taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks" },
+        currentTitle: {
+          type: "string",
+          description: "Título atual da tarefa, como aparece em listMyOpenTasks; confere se o número ainda aponta para a tarefa certa.",
+        },
+        title: { type: "string", description: "Novo título (só para renomear)." },
+        description: { type: "string" },
+        priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
+        dueInHours: { type: "number", description: "Novo prazo em horas a partir de agora; aceita fração (0.25 = 15 minutos)." },
+        reminder: { type: "boolean", description: "true = vira lembrete e avisa você na hora do prazo; false = volta a ser tarefa comum." },
+        reminderMinutesBefore: {
+          type: "number",
+          description: "Lembrete antecipado, em minutos antes do prazo (10, 30, 60, 180, 1440 ou 2880); 0 desliga.",
+        },
+      },
+      ["taskNumber", "currentTitle"]
+    ),
+    permission: { category: "tasks", level: "edit_own" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: [
+      "status", "message", "taskNumber", "title", "type", "priority", "dueDate", "reminderMinutesBefore",
+      "instruction", "avisosDeData", "error", "tasks",
+    ],
   },
   {
     name: "sendCustomerReply",
@@ -1288,11 +1328,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
           description:
             "Só para contato que pediu para não receber mensagens: true apenas depois que o usuário, avisado disso, respondeu que quer enviar mesmo assim. Nunca por conta própria.",
         },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["text"]
     ),
