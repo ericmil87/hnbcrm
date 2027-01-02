@@ -924,8 +924,71 @@ describe("schedClaimGuard: técnica combinada, despedida, preferência e último
     for (const text of ["Passei seu pedido pro Marcos, que te responde por aqui.", "Já passei seu pedido para a equipe, que vai ver se remarca."]) expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
   });
 
+  test("repasse criado não cobre marcação nem aval dito como feito; futuro e condição passam", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const who of ["pro Marcos", "pra ela", "para a equipe"])
+      for (const tail of [" e ele já marcou pra você", " e ele já agendou", " e ele já reservou", " e já encaixou você", " e ele já confirmou", ", que já aprovou", ", que já autorizou", ", que já liberou", " e ele já deu o ok", " e deu certo", " e ele conseguiu", " e ele já fez a reserva", " e ele respondeu que sim", " e ela marcou", " e já está liberado", ". Ele já marcou.", ". Deu certo!"]) {
+        const text = `Passei seu pedido ${who}${tail}`;
+        expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+      }
+    for (const text of [
+      "Passei seu pedido pro Marcos e ele confirma por aqui.",
+      "Passei seu pedido pro Marcos e te aviso quando ele der o ok.",
+      "Passei seu pedido para a equipe e assim que ele confirmar eu te aviso.",
+      "Passei seu pedido para a equipe e te aviso se deu certo.",
+      "Passei seu pedido para a equipe. A clínica já fechou por hoje.",
+    ])
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+    // com horário marcado de verdade, é relato
+    const scheduled = mk(NOW_JUN, { handoff: true, existing: [{ ...at("2026-06-18", "10:00"), status: "scheduled" }] });
+    expect(detectUnbackedBookingClaim("Passei seu recado para a equipe. O Marcos já confirmou seu horário.", scheduled)).toBeNull();
+  });
+
+  test("item de lista com a colocação do grupo: só a hora ofertada, com a pergunta de qual prefere e nada fechado", () => {
+    const list = (head: string, item: string, tail = "Qual fica melhor pra vocês? Assim que escolher eu já registro o pedido.") => `${head}\n\n${item}\n\n${tail}`;
+    const head = "Quinta, 18/06, tenho estes horários livres:";
+    for (const item of ["📅 14h — os dois juntos na mesma sala", "📅 14h — juntas na mesma sala", "📅 10h — as duas juntas na mesma sala\n📅 14h — em salas diferentes, uma atendida depois da outra", "📅 14h — as duas sessões no mesmo horário, em salas diferentes"])
+      expect(detectUnbackedBookingClaim(list(head, item), none), item).toBeNull();
+    const item = "📅 14h — os dois juntos na mesma sala";
+    for (const text of [
+      list("Marquei quinta, 18/06:", item),
+      list("Seu horário de quinta, 18/06:", item),
+      list("Combinado, quinta, 18/06:", item),
+      list(head, item, "Qual a queixa de cada um? Te espero!"),
+      list("Quinta, 18/06:", item, "Me conta a queixa de cada um."),
+      list(head, item, "Qual prefere? Já é de vocês."),
+      list(head, item, "Qual prefere? Guardei pra vocês."),
+      list(head, "📅 14h — é de vocês, os dois juntos na mesma sala"),
+      list(head, "📅 quinta, 18/06, às 16h — os dois juntos na mesma sala"),
+    ])
+      expect(detectUnbackedBookingClaim(text, none), text).not.toBeNull();
+  });
+
+  test("\"sempre com hora marcada, não por ordem de chegada\" é regra da casa; a hora DESTE cliente não", () => {
+    const ask = " Me diz qual dia e turno fica melhor, que eu já vejo os horários livres na agenda.";
+    for (const text of [
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então é bom escolher o horário." + ask,
+      "Sim, sempre com hora marcada 😊 A gente não atende por ordem de chegada, então o horário fica reservado pra você." + ask,
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então o horário é reservado na agenda." + ask,
+      "Só com hora marcada 😊 A gente não atende por ordem de chegada, cada pessoa tem seu horário reservado." + ask,
+    ])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).toBeNull();
+    for (const text of [
+      "Sua hora está marcada",
+      "Você está com hora marcada pra quinta",
+      "Você vem com hora marcada pra dia 18",
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então o horário fica reservado pra você.",
+      "Sim, sempre com hora marcada, então o horário fica reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário já está reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário de quinta fica reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário fica reservado pra você. Te espero!" + ask,
+      "A gente não atende por ordem de chegada, então o horário fica reservado pra você. A vaga é sua." + ask,
+    ])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+  });
+
   test("\"confirmado depois do OK\": falar de um pedido ou de um dia exige pedido pendente; a regra geral passa", () => {
-    for (const text of ["O pedido fica confirmado assim que a equipe aprovar — ela te responde por aqui", "O horário de quinta fica confirmado depois do ok da equipe", "Registrei. O horário fica confirmado depois do ok da equipe"])
+    for (const text of ["O pedido fica confirmado assim que a equipe aprovar — ela te responde por aqui", "O horário de quinta fica confirmado depois do ok da equipe", "Registrei. O horário fica confirmado depois do ok da equipe", ...["Pedi seu horário", "Já pedi", "Enviei pra equipe", "Mandei pra equipe", "Avisei a equipe", "Recebi seu comprovante"].map((x) => `${x}. O horário fica confirmado depois do ok da equipe.`)])
       for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
     expect(detectUnbackedBookingClaim("O horário de quinta fica confirmado depois do OK da equipe", pend)).toBeNull();
     expect(detectUnbackedBookingClaim("Tenho quinta às 10h. Posso registrar? O horário fica confirmado depois do OK final da Lívia, que te responde por aqui.", none)).toBeNull();

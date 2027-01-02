@@ -726,6 +726,8 @@ export type FindSearchOutcome =
       /** Por que o turno pedido não tinha vaga (com `periodMissed`) e se havia vaga em cima da hora (`searchSlots` com `explain`). */
       missedReason?: UnavailableReason;
       noticeCut?: boolean;
+      /** Antecedência mínima aplicada: curta vira encaixe com a equipe, longa é regra da casa. */
+      noticeMin: number;
       /** O que o servidor fez com o profissional/sala pedido (só com `args.professional`). */
       professional?: ProfessionalNote;
       /** O turno pedido não tinha vaga: os `slots` são do mesmo dia, em outro turno. */
@@ -842,6 +844,7 @@ export async function runFindSearch(
         slots: sameDay.slots,
         hasMore: sameDay.totalFree > sameDay.slots.length,
         total: sameDay.totalFree,
+        noticeMin: found.noticeMin,
         periodMissed: askedPeriod,
         ...(found.emptyReason ? { missedReason: found.emptyReason } : {}),
         ...(sameDay.noticeCut ? { noticeCut: true } : {}),
@@ -862,6 +865,7 @@ export async function runFindSearch(
         nextDateLabel: next,
         ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin, reason: why(found.wanted?.reason) } } : {}),
         reason: why(found.emptyReason),
+        noticeMin: found.noticeMin,
         ...(professional ? { professional } : {}),
         ...(wholeDaySeen ? { wholeDaySeen } : {}),
       }),
@@ -886,6 +890,7 @@ export async function runFindSearch(
     slots,
     hasMore: found.totalFree > slots.length,
     total: found.totalFree,
+    noticeMin: found.noticeMin,
     ...(wanted ? { wanted } : {}),
     ...(found.noticeCut ? { noticeCut: true } : {}),
     ...(professional ? { professional } : {}),
@@ -1009,6 +1014,7 @@ export async function findAvailableTimesCore(
       ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
       ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
       ...(searched.noticeCut ? { noticeCut: true } : {}),
+      noticeMin: searched.noticeMin,
       hasMore: searched.hasMore,
       total: searched.total,
       placement: issued.issued.some((o) => o.placement !== undefined),
@@ -1253,7 +1259,7 @@ export async function bookOfferedTimeCore(
 }
 
 /** Serviço de casal em que uma vaga já são as duas pessoas (nenhum recurso do requisito recebe dois atendimentos ao mesmo tempo). */
-function coupleUnitOf(access: Extract<SchedAiAccess, { ok: true }>, serviceId: string): boolean {
+export function coupleUnitOf(access: Extract<SchedAiAccess, { ok: true }>, serviceId: string): boolean {
   const service = access.services.find((x) => x._id === serviceId);
   if (!service) return false;
   const groupRoom = service.requirements.some(

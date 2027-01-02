@@ -260,13 +260,28 @@ const NEUTRAL_REASONS: readonly UnavailableReason[] = ["antecedencia", "longe", 
 export const reasonForProfessional = (r: UnavailableReason | undefined): UnavailableReason | undefined => (r && NEUTRAL_REASONS.includes(r) ? r : undefined);
 
 /**
- * Por que não deu, e o que dizer. Sem isto o modelo lia "INDISPONÍVEL" e respondia "já está ocupado" com a agenda vazia, quando o que barrava
- * era a antecedência mínima (simulação com nota). `exact` = o cliente pediu uma hora; senão, um dia ou turno.
+ * Até esta antecedência mínima, "em cima da hora" é encaixe e vale chamar a equipe. Acima dela (ex.: 24 h) é regra da casa: mandar repassar
+ * transformava todo "tem hoje?" em atendimento humano.
  */
-function reasonText(reason: UnavailableReason | undefined, exact: boolean): string {
+export const SQUEEZE_IN_MAX_NOTICE_MIN = 180;
+const isHouseRule = (noticeMin: number | undefined): noticeMin is number => noticeMin !== undefined && noticeMin > SQUEEZE_IN_MAX_NOTICE_MIN;
+/** "1 dia", "2 dias", "4 horas": por extenso, para não parecer hora marcada ("24h"). */
+function formatNotice(min: number): string {
+  if (min % 1440 === 0) return min === 1440 ? "1 dia" : `${min / 1440} dias`;
+  return min % 60 === 0 ? `${min / 60} horas` : formatDuration(min);
+}
+
+/**
+ * Por que não deu, e o que dizer. Sem isto o modelo lia "INDISPONÍVEL" e respondia "já está ocupado" com a agenda vazia, quando o que barrava
+ * era a antecedência mínima (simulação com nota). `exact` = o cliente pediu uma hora; senão, um dia ou turno. `noticeMin` = a antecedência configurada.
+ */
+function reasonText(reason: UnavailableReason | undefined, exact: boolean, noticeMin?: number): string {
   const what = exact ? "esse horário" : "esse pedido";
   switch (reason) {
     case "antecedencia":
+      if (isHouseRule(noticeMin)) {
+        return `MOTIVO: antecedência mínima. NÃO está ocupado nem cheio: nunca diga isso. Diga que para marcar por aqui é preciso pelo menos ${formatNotice(noticeMin)} de antecedência e ofereça os próximos horários. É a regra da casa: não repasse para a equipe por causa disso.`;
+      }
       return `MOTIVO: em cima da hora (antecedência mínima). NÃO está ocupado nem cheio: nunca diga isso. Diga que está muito em cima da hora para marcar por aqui e que a equipe vai ver se consegue um encaixe; chame requestHandoff (motivo: encaixe em cima da hora, com o que ele pediu) na mesma rodada da resposta e ofereça também os próximos horários, se houver. Não prometa o encaixe.`;
     case "longe":
       return `MOTIVO: ${what} está além do limite de dias para marcar. NÃO está ocupado: diga que a agenda ainda não abre para essa data e ofereça uma data mais próxima.`;
@@ -612,6 +627,8 @@ export function findSlotsResult(input: {
   missedReason?: UnavailableReason;
   /** Havia vaga antes destas, mas em cima da hora. */
   noticeCut?: boolean;
+  /** Antecedência mínima do serviço (ver `SQUEEZE_IN_MAX_NOTICE_MIN`). Ausente = tratada como curta. */
+  noticeMin?: number;
   /** Grupo em serviço que pode dividir: cada linha diz se ficam juntos ou separados. */
   placement?: boolean;
 }): ToolText {
@@ -620,18 +637,22 @@ export function findSlotsResult(input: {
   // com a hora pedida livre não há o que procurar em outro turno
   if (!input.wanted?.available) body.push(...periodUnseenLines(input.period));
   if (input.periodMissed) {
-    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`, reasonText(input.missedReason, false));
+    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`, reasonText(input.missedReason, false, input.noticeMin));
   }
   if (input.wanted) {
     const label = formatTimeLabel(input.wanted.timeMin);
     body.push(
       input.wanted.available
         ? `Horário pedido (${label}) DISPONÍVEL: é o primeiro da lista.`
-        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista. ${reasonText(input.wanted.reason, true)}`
+        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista. ${reasonText(input.wanted.reason, true, input.noticeMin)}`
     );
   }
   if (input.noticeCut && !input.wanted?.available && input.wanted?.reason !== "antecedencia" && input.missedReason !== "antecedencia") {
-    body.push("Há vaga antes destes horários, só que em cima da hora para marcar por aqui: não diga que o começo está cheio nem ocupado. Se o cliente quiser mais cedo, chame requestHandoff para a equipe ver um encaixe.");
+    body.push(
+      isHouseRule(input.noticeMin)
+        ? `Há vaga antes destes horários, mas para marcar por aqui é preciso pelo menos ${formatNotice(input.noticeMin)} de antecedência: não diga que o começo está cheio nem ocupado. Se o cliente quiser mais cedo, explique essa regra.`
+        : "Há vaga antes destes horários, só que em cima da hora para marcar por aqui: não diga que o começo está cheio nem ocupado. Se o cliente quiser mais cedo, chame requestHandoff para a equipe ver um encaixe."
+    );
   }
   if (input.people > 1) body.push(ROOM_PREFERENCE_TEXT);
   // Faixa, não número: a contagem serve para a IA não concluir "não tem" por ver só 3, sem expor a ocupação da agenda.
@@ -660,6 +681,8 @@ export function noSlotsResult(input: {
   wanted?: { timeMin: number; reason?: UnavailableReason };
   /** Por que a janela pedida não tem vaga (sem hora pedida). */
   reason?: UnavailableReason;
+  /** Antecedência mínima do serviço (ver `SQUEEZE_IN_MAX_NOTICE_MIN`). Ausente = tratada como curta. */
+  noticeMin?: number;
   professional?: ProfessionalNote;
   /** O dia INTEIRO já foi olhado (não só o turno) e não tem vaga: mandar "consultar sem period" seria uma busca à toa. */
   wholeDaySeen?: boolean;
@@ -671,12 +694,12 @@ export function noSlotsResult(input: {
       ...professionalLines(input.professional),
       ...(input.wholeDaySeen ? [] : periodUnseenLines(input.period)),
       input.wanted ? `Horário pedido (${formatTimeLabel(input.wanted.timeMin)}) INDISPONÍVEL: não há horário para marcar nesse pedido.` : "Não há horário livre nesse pedido.",
-      reasonText(input.wanted ? input.wanted.reason : input.reason, input.wanted !== undefined),
+      reasonText(input.wanted ? input.wanted.reason : input.reason, input.wanted !== undefined, input.noticeMin),
       ...(input.people > 1 ? [ROOM_PREFERENCE_TEXT] : []),
       input.nextDateLabel ? `A próxima data com horário livre é ${input.nextDateLabel}.` : "Não há horário livre nos próximos 7 dias.",
     ].join("\n"),
     ha_mais: "nao",
-    proximo_passo: (input.wanted ? input.wanted.reason : input.reason) === "antecedencia"
+    proximo_passo: (input.wanted ? input.wanted.reason : input.reason) === "antecedencia" && !isHouseRule(input.noticeMin)
       ? `Siga o MOTIVO: diga que está em cima da hora, chame requestHandoff para a equipe ver um encaixe${input.nextDateLabel ? " e pergunte se a data sugerida também serve" : ""}.`
       : input.nextDateLabel
       ? "Diga que não há horário nesse pedido e pergunte se a data sugerida serve; se sim, consulte essa data."

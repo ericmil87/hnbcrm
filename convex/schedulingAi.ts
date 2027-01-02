@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import {
   bookOfferedTimeCore,
+  coupleUnitOf,
   findAvailableTimesCore,
   loadSchedAiAccess,
   runFindSearch,
@@ -134,6 +135,16 @@ export const internalMarkGroupAsked = internalMutation({
   },
 });
 
+/** O simulador confere a reserva com a MESMA regra da produção: uma vaga deste serviço já são as duas pessoas do casal? */
+export const internalSimulateCoupleUnit = internalQuery({
+  args: { organizationId: v.id("organizations"), agentMemberId: v.id("teamMembers"), serviceId: v.id("schedServices") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const access = await loadSchedAiAccess(ctx, { organizationId: args.organizationId, agentMemberId: args.agentMemberId, need: "consult" });
+    return access.ok && coupleUnitOf(access, args.serviceId);
+  },
+});
+
 /** Busca do simulador: devolve só os instantes (a action emite os códigos em memória e formata). */
 export const internalSimulateFind = internalQuery({
   args: {
@@ -155,6 +166,7 @@ export const internalSimulateFind = internalQuery({
         periodMissed: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"), v.literal("qualquer"))),
         missedReason: v.optional(unavailableReasonValidator),
         noticeCut: v.optional(v.boolean()),
+        noticeMin: v.number(),
         people: v.number(),
         startTimes: v.array(v.number()),
         /** Alinhado a `startTimes`, só para grupo em serviço que pode dividir. */
@@ -186,6 +198,7 @@ export const internalSimulateFind = internalQuery({
         ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
         ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
         ...(searched.noticeCut ? { noticeCut: true } : {}),
+        noticeMin: searched.noticeMin,
         people: parsed.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
         ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),

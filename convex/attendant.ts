@@ -116,7 +116,6 @@ import {
   askIfCameBefore,
   BOOK_TOOL,
   newPeopleOf,
-  isCoupleUnit,
   offerTooSmall,
   withDepositParam,
   CONFIRM_CANCEL_TOOL,
@@ -8085,7 +8084,11 @@ export const simulateAttendant = action({
       named: [] as Array<{ startTime: number; professional: string }>,
     };
     const simGroupAsked = args.schedState?.groupAsked === true;
+    /** A marca que vai para a próxima fala: a busca aceita apaga só a de um turno ANTERIOR; a reserva apaga as duas (como na produção). */
+    let simAskedBefore = simGroupAsked;
     let simAskedNow = false;
+    let simGroupRefusals = 0;
+    const simHistory = args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content }));
     let simClaimedOnce = false;
     let simAgendaLeakedOnce = false;
     let simSafeText = false;
@@ -8279,7 +8282,17 @@ export const simulateAttendant = action({
             } else {
               simRoundSched = true;
               simSched.calls += 1;
-              if (name === FIND_TOOL) {
+              const groupRefusal =
+                name === FIND_TOOL && simGroupRefusals < 2
+                  ? isGroupRefusal(tc.function.arguments, simHistory, simGroupAsked, offerHoursOf(currentOffers(simOffers, simulatedNow), simTz))
+                  : null;
+              if (groupRefusal) {
+                simGroupRefusals += 1;
+                simAskedNow = true;
+                simResult = { status: "erro", error: "pedido_de_grupo", proximo_passo: groupRefusalNextStep(groupRefusal) };
+                actions.push("Não consultou: conferir quantas pessoas vão");
+              } else if (name === FIND_TOOL) {
+                simAskedBefore = false;
                 const found = await ctx.runQuery(internal.schedulingAi.internalSimulateFind, {
                   organizationId: args.organizationId,
                   agentMemberId: args.agentMemberId,
@@ -8310,6 +8323,7 @@ export const simulateAttendant = action({
                       ...(f.periodMissed ? { periodMissed: f.periodMissed } : {}),
                       ...(f.missedReason ? { missedReason: f.missedReason } : {}),
                       ...(f.noticeCut ? { noticeCut: true } : {}),
+                      noticeMin: f.noticeMin,
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
@@ -8347,13 +8361,16 @@ export const simulateAttendant = action({
                     const sinal = context.sched?.deposit;
                     const who = sinal ? newPeopleOf({ people, said: parsedBook.newPeople, house: false, trustClientWord: sinal.trust }) : null;
                     const party = partySignalInTalk(
-                      args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content })),
+                      simHistory,
                       simGroupAsked,
                       offerHoursOf(currentOffers(simOffers, simulatedNow), simTz)
                     );
-                    // o simulador não lê os recursos: com um serviço de casal no cadastro, "massagem de casal" é só o nome dele
-                    const coupleService = (context.sched?.services ?? []).some((sv) => isCoupleUnit(sv, false));
-                    const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, party: party === "casal" && coupleService ? undefined : party });
+                    const coupleUnit = await ctx.runQuery(internal.schedulingAi.internalSimulateCoupleUnit, {
+                      organizationId: args.organizationId,
+                      agentMemberId: args.agentMemberId,
+                      serviceId: resolved.offer.serviceId as Id<"schedServices">,
+                    });
+                    const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, party, coupleUnit });
                     if (tooSmall) {
                       simAskedNow = true;
                       simResult = projectToolResult(toolSpecByName(name)!, tooSmall);
@@ -8363,6 +8380,8 @@ export const simulateAttendant = action({
                       actions.push("Perguntou se o cliente já foi atendido (prazo do sinal)");
                     } else {
                       simSched.offered.push(resolved.offer.startTime);
+                      simAskedBefore = false;
+                      simAskedNow = false;
                       const note = sinal && who && !who.ask && who.newPeople > 0 ? { newPeople: who.newPeople, minutes: sinal.minutes, receipt: false } : undefined;
                       simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText, { people, ...(note ? { deposit: note } : {}) }));
                       actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
@@ -8420,6 +8439,12 @@ export const simulateAttendant = action({
         reply = null;
         replyImageUrl = null;
       }
+      // Produção (`finishStuckSchedTurn`): gastou as rodadas na agenda e não respondeu = texto seguro com repasse.
+      if (reply === null && simSched.calls > 0 && !botFlagged && !context.followUp) {
+        reply = simSafeReply("agenda_sem_resposta").text;
+        simSafeText = true;
+        actions.push("A IA consultou a agenda e não respondeu: em produção sai o texto padrão e um repasse é criado");
+      }
       // Mesma conversão do runtime: sem isto o "Testar" mostraria `**x**` onde a
       // produção manda `*x*`, e a simulação deixaria de valer como ensaio.
       if (reply === null && actions.length === 0 && !context.followUp) {
@@ -8469,7 +8494,7 @@ export const simulateAttendant = action({
         ...catalog?.simulatedResult(finalReply, replyImageUrl !== null),
         actions,
         error: null,
-        ...(simOffers.offers.length > 0
+        ...(simOffers.offers.length > 0 || simAskedBefore || simAskedNow
           ? {
               schedState: {
                 offerSeq: simOffers.offerSeq,
@@ -8484,7 +8509,7 @@ export const simulateAttendant = action({
                   ...(o.professional ? { professional: o.professional } : {}),
                   ...(o.people !== undefined ? { people: o.people } : {}),
                 })),
-                ...(simGroupAsked || simAskedNow ? { groupAsked: true } : {}),
+                ...(simAskedBefore || simAskedNow ? { groupAsked: true } : {}),
               },
             }
           : {}),

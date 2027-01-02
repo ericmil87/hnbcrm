@@ -265,6 +265,26 @@ describe("grupo falso com certeza (o servidor entendeu grupo, o cliente vai só)
 });
 
 describe("grupo de verdade nunca termina com a reserva de uma pessoa", () => {
+  test.each(["10h pra mim e pro meu filho", "pode ser às 10h, vamos eu e meu cunhado", "às 10h, eu e a Lívia"])("resposta sem verbo de marcar: %s", async (said) => {
+    const s = await seedAiAgenda(t);
+    await offered(s, "10:00");
+    const m = stubModel([bookFirst, ASK]);
+    await turn(s, s.ana, said);
+    expect(lastResult(m)).toMatchObject({ error: "oferta_para_menos_pessoas" });
+    expect(await appointments()).toHaveLength(0);
+  });
+
+  test("consultado para 2 e chega mais uma ('minha mãe também quer'): o código de 2 é recusado", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await turn(s, s.ana, "Queria uma massagem segunda pra 2 pessoas");
+    const m = stubModel([bookFirst, reply("Vou ver com a equipe.")]);
+    await turn(s, s.ana, "Pode ser o primeiro. Minha mãe também quer");
+    expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ error: "oferta_para_menos_pessoas" });
+    expect(String(toolResults(m.calls()[1]).at(-1)?.proximo_passo)).toContain("people = 3");
+    expect(await appointments()).toHaveLength(0);
+  });
+
   test.each<[string, string, string]>([
     ["Pode ser o primeiro, pra nós duas", "Vocês já vieram aqui antes?", "não"],
     ["Pode ser o primeiro. Somos 3 amigas", "Já vieram aqui alguma vez?", "não, primeira vez"],
@@ -350,6 +370,63 @@ describe("simulador", () => {
     expect(c.actions.some((x) => x.startsWith("Simulou a reserva"))).toBe(true);
   });
 
+  /** O simulador com a pergunta já feita (`groupAsked`) e uma oferta de 1 mostrada. */
+  async function askedInSim(s: AiSeed) {
+    stubModel([find("Consulta", "2026-06-15"), offering]);
+    const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
+    const talk: Array<["customer" | "agent", string]> = [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Quero esse horário, meu marido vai comigo"]];
+    stubModel([bookFirst, ASK]);
+    const b = await sim(s, talk, a.schedState, AI_NOW + 60_000);
+    expect(b.schedState).toMatchObject({ groupAsked: true });
+    return { talk: [...talk, ["agent", b.reply!]] as typeof talk, state: b.schedState! };
+  }
+  test("a marca da pergunta sai com a busca aceita e com a reserva do turno seguinte, como na produção", async () => {
+    const s = await seedAiAgenda(t);
+    const { talk, state } = await askedInSim(s);
+    const next: typeof talk = [...talk, ["customer", "não, só eu"]];
+    stubModel([find("Consulta", "2026-06-15"), offering]);
+    expect((await sim(s, next, state, AI_NOW + 120_000)).schedState).not.toHaveProperty("groupAsked");
+    stubModel([bookFirst, reply("A equipe confirma em seguida.")]);
+    const booked = await sim(s, next, state, AI_NOW + 120_000);
+    expect(booked.actions.some((x) => x.startsWith("Simulou a reserva"))).toBe(true);
+    expect(booked.schedState).not.toHaveProperty("groupAsked");
+  });
+  test("busca no MESMO turno da recusa não apaga a marca", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15"), offering]);
+    const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
+    stubModel([bookFirst, find("Consulta", "2026-06-15"), ASK]);
+    const b = await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Quero esse horário, meu marido vai comigo"]], a.schedState, AI_NOW + 60_000);
+    expect(b.schedState).toMatchObject({ groupAsked: true });
+  });
+  test.each([[true, true], [false, false]])("serviço de casal em UMA vaga (%s): o simulador lê os recursos e reserva (%s)", async (onePlace, books) => {
+    const s = await seedAiAgenda(t);
+    if (onePlace) await coupleAsOnePlace(s);
+    stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
+    stubModel([bookFirst, ASK]);
+    const b = await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Quero a massagem de casal no primeiro"]], a.schedState, AI_NOW + 60_000);
+    expect(b.actions.some((x) => x.startsWith("Simulou a reserva"))).toBe(books);
+  });
+  test("busca de grupo sem tamanho é recusada também no simulador, e a marca vai para a próxima fala", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), reply("Quantas pessoas são ao todo?")]);
+    const a = await sim(s, [["customer", "Queria uma massagem segunda, eu e minha irmã"]]);
+    expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ error: "pedido_de_grupo" });
+    expect(a.schedState).toMatchObject({ groupAsked: true });
+    // a resposta vale na próxima fala: a busca com o tamanho é aceita
+    const next = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await sim(s, [["customer", "Queria uma massagem segunda, eu e minha irmã"], ["agent", a.reply!], ["customer", "duas"]], a.schedState, AI_NOW + 60_000);
+    expect(toolResults(next.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
+  });
+  test("modelo que só consulta e nunca responde: sai o texto seguro, como na produção", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15")]);
+    const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
+    expect(a.reply).toBeTruthy();
+    expect(a.actions.some((x) => x.includes("não respondeu"))).toBe(true);
+  });
+
   test("turno sem vaga: o simulador recebe o mesmo texto da produção", async () => {
     const s = await seedAiAgenda(t);
     const m = stubModel([find("Consulta", "2026-06-15", { period: "noite" }), offering]);
@@ -424,7 +501,7 @@ describe("por que não dá para marcar: o motivo vai à IA (produção e simulad
     assertMatchesReturns(raw, schedulingAiModule.internalSimulateFind);
     const m = stubModel([{ tools: [{ name: "findAvailableTimes", args: { service: "Consulta", ...args } }] }, reply("Vou ver com a equipe.")]);
     await t.withIdentity({ subject: `${s.adminUserId}|s1` }).action(api.attendant.simulateAttendant, {
-      organizationId: s.organizationId, agentMemberId: s.agentId, simulatedNow: Date.now(), transcript: [{ role: "customer", content: "Tem horário?" }],
+      organizationId: s.organizationId, agentMemberId: s.agentId, simulatedNow: Date.now(), transcript: [{ role: "customer", content: args.people === 2 ? "Somos 2 pessoas, tem horário?" : "Tem horário?" }],
     });
     const plain = (x: unknown) => String(x).replace(/^h\d+ —/gm, "h —"); // o simulador numera do zero
     expect(plain(toolResults(m.calls()[1]).at(-1)?.resultado)).toBe(plain(out.result.resultado));
@@ -478,7 +555,48 @@ describe("por que não dá para marcar: o motivo vai à IA (produção e simulad
   test("turno: 'hoje de manhã' cortado pela antecedência oferece a tarde e diz por quê", async () => {
     const r = await both(await seedNotice(240), { dateRef: "hoje", period: "manha" });
     expect(r.text).toContain("mas há em OUTRO turno");
-    expect(r.text).toContain("MOTIVO: em cima da hora");
+    expect(r.text).toContain("MOTIVO: antecedência mínima");
+  });
+  describe("antecedência longa é regra da casa, não encaixe: nada de repasse", () => {
+    const day = async () => seedNotice(24 * 60);
+    test("hora pedida, com alternativas no mesmo dia (antecedência de 4 h)", async () => {
+      const r = await both(await seedNotice(240), { dateRef: "hoje", time: "10:00" });
+      expect(r.text).toContain("4 horas de antecedência");
+      expect(r.text).toMatch(/NÃO está ocupado/);
+      expect(r.text + r.next).not.toMatch(/em cima da hora|chame requestHandoff|encaixe/);
+      expect(r.text).toMatch(/^h1 — .*às 13:00/m);
+    });
+    test("'tem hoje?' com 24 h: diz a regra e oferece a próxima data", async () => {
+      const s = await day();
+      for (const args of [{ dateRef: "hoje" }, { dateRef: "hoje", time: "15:00" }, { dateRef: "hoje", period: "tarde" }]) {
+        const r = await both(s, args);
+        expect(r.status).toBe("sem_horarios");
+        expect(r.text).toContain("1 dia de antecedência");
+        expect(r.text).toContain("A próxima data com horário livre é");
+        expect(r.next).toContain("data sugerida");
+        expect(r.text + r.next).not.toMatch(/em cima da hora|requestHandoff|encaixe/);
+      }
+    });
+    test("parte do dia cortada: o aviso diz a regra, sem repasse", async () => {
+      const r = await both(await seedNotice(240), { dateRef: "hoje" });
+      expect(r.text).toContain("não diga que o começo está cheio");
+      expect(r.text).toContain("4 horas de antecedência");
+      expect(r.text).not.toMatch(/requestHandoff/);
+    });
+    test("3 h ainda é encaixe", async () => expect((await both(await seedNotice(180), { dateRef: "hoje", time: "10:00" })).text).toMatch(/requestHandoff/));
+    test("a antecedência do SERVIÇO vence a da casa", async () => {
+      const s = await seedNotice(60);
+      await t.run((ctx) => ctx.db.patch(s.services.consulta, { minNoticeMin: 24 * 60 }));
+      expect((await both(s, { dateRef: "hoje", time: "15:00" })).text).toContain("1 dia de antecedência");
+    });
+    test("ponta a ponta: a resposta com a regra passa nas travas e sai sem repasse", async () => {
+      const s = await day();
+      const TEXT = "Para marcar por aqui é preciso pelo menos 1 dia de antecedência. Posso ver a segunda-feira para você?";
+      stubModel([find("Consulta", "hoje"), reply(TEXT)]);
+      await turn(s, s.ana, "Tem hoje?");
+      expect((await outbound(s.ana)).map((x) => x.content)).toEqual([TEXT]);
+      expect(await handoffs()).toHaveLength(0);
+    });
   });
   test("parte do dia cortada: as ofertas vêm com o aviso de que o começo não está cheio; amanhã em diante, sem aviso", async () => {
     const s = await seedNotice();

@@ -273,6 +273,13 @@ const saysDone = (n: string) => {
   const at = n.search(DONE_BY_OTHER);
   return at >= 0 && !isHedged(n, at);
 };
+/** "…e ele já marcou", "…e já deu o ok", "…deu certo", "…já está liberado": depois do repasse, a marcação ou o aval dito como FEITO. Futuro e condição ("ele confirma", "assim que ele confirmar") não casam. */
+const BOOKED_BY_OTHER =
+  /(?<!\b(?:voce|vc|cliente)\s)(?<!\b(?:voce|vc|cliente)\sja\s)(?:\b(?:marc|agend|reserv|encaix|confirm|aprov|autoriz|liber|separ|segur|guard|coloc|bot|acert|top|aceit)(?:ou|aram)\b|\bconsegu(?:iu|iram)\b|\bf(?:ez|izeram)\s+(?:a|o|sua|seu)\s+(?:reserva|marcacao|agendamento|encaixe)\b|\b(?:disse|respondeu|falou)\s+que\s+sim\b|\bfech(?:ou|aram)\b(?!\s+(?:por\s+)?hoje)|\bgarant(?:iu|iram)\b|\bde(?:u|ram)\s+(?:(?:o|um|seu)\s+)?(?:ok|okay|aval|sinal\s+verde)\b|\bdeu\s+(?:tudo\s+)?certo\b|\b(?:esta|ta|foi|ficou)\s+(?:tudo\s+)?(?:marcad|agendad|reservad|encaixad|confirmad|aprovad|autorizad|liberad|garantid)[oa]\b)/;
+const saysBooked = (n: string) => {
+  const at = n.search(BOOKED_BY_OTHER);
+  return at >= 0 && !isHedged(n, at);
+};
 const DAY_PART = /(?<!\bboa )\b(?:manha|tarde|noite|turno|semana|mes|feriado)\b/;
 function passedToPerson(raw: string, n: string): boolean {
   const m = PASSEI_TO_PERSON.exec(raw.normalize("NFC"));
@@ -289,6 +296,8 @@ function wordsOnly(n: string): string {
     .trim();
 }
 const NOW_IS = /\b(?:agora\s+(?:e|eh|fica|ficou|vai ser|sera)|ficou|fica|ficara|vai ficar)\b/;
+/** "com hora marcada para quinta": com o dia, deixa de ser a regra da casa. */
+const MARKED_FOR_DAY = /^\s+(?:para|pra|nesta|nessa)\s+(?:o\s+|a\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|dia\s+\d)/;
 /** "para quarta", "pra dia 25", "para as 9h": destino de uma mudança de horário. */
 const MOVE_TARGET = /\b(?:para|pra)\s+(?:o\s+|a\s+|as\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|dia\s+\d|\d)/;
 /** "A equipe cuida / resolve / responde": o que a equipe fará depois do repasse. */
@@ -404,7 +413,7 @@ function markersIn(n: string): Hit[] {
       // "cadastro confirmado", "pagamento confirmado": o assunto do marcador não é horário.
       const near = (n.slice(0, found.index ?? 0).split(/[,;:()—]/).pop() ?? "").trim().split(/\s+/).slice(-5).join(" ");
       if (PAYMENT_CUE.test(near)) continue;
-      if (m.notAfter && m.notAfter.test((n.slice(0, found.index ?? 0).split(/[,;:()—]/).pop() ?? "").trim()) && !(m.exemptOnlyWithoutTime && extractAiTimes(n).length > 0)) continue;
+      if (m.notAfter && m.notAfter.test((n.slice(0, found.index ?? 0).split(/[,;:()—]/).pop() ?? "").trim()) && !(m.exemptOnlyWithoutTime && (extractAiTimes(n).length > 0 || MARKED_FOR_DAY.test(n.slice((found.index ?? 0) + found[0].length))))) continue;
       out.push({ level: m.level, needsMention: m.needsMention === true, readback: m.readback === true, domain: m.domain === true, generic: m.generic === true });
     }
   }
@@ -1065,7 +1074,23 @@ const BOOKING_TALK =
 const SURE_TALK =
   /\bte\s+(?:esper|aguard|vej|receb|atend)\w*|\bnos\s+vemos\b|\bate\s+(?:la|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b|\b(?:pode|podem|so)\s+vir\b|\b(?:e|eh|sao)\s+(?:seus?|suas?)(?=\s*(?:[^a-z0-9\s]|$)|\s+(?:horario|vaga|consulta|sessao|atendimento|agendamento|reserva)\b)|\bliber(?:ou|aram|ei|amos|ad[oa]s?)\b|\bna\s+agenda\b|\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|esta|ta|sera)\b|\bobrigad[oa]\s+por\s+(?:marcar|agendar|reservar|confirmar)\b|\b(?:consulta|sessao|horario)\s+ok\b/;
 /** "Sempre com hora marcada" (regra da casa) e "é sua primeira vez?" não são posse nem marcação. */
-const NEUTRAL_TALK = /\b(?:sempre|so|somente|apenas)\s+com\s+hora\s+marcada\b|\b(?:sua|suas)\s+primeiras?\s+(?:vez|visita|sessao|consulta)\b/g;
+const NEUTRAL_TALK = /\b(?:sempre|so|somente|apenas)\s+com\s+hora\s+marcada\b|\b(?:sua|suas)\s+primeiras?\s+(?:vez|visita|sessao|consulta)\b|\bvejo\s+os\s+horarios\s+livres\s+na\s+agenda\b/g;
+/**
+ * "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então o horário fica reservado pra você": regra da casa. A frase INTEIRA,
+ * com "ordem de chegada" (sem ela, "o horário fica reservado" é afirmação), e só em mensagem sem hora que pergunta o dia.
+ */
+const BY_APPOINTMENT =
+  /^(?:(?:sim|isso|claro)\s+)?(?:(?:(?:a gente|aqui)\s+)?(?:(?:atende|trabalha|e)\s+)?(?:sempre|so|somente|apenas)\s+com\s+hora\s+marcada\s+)?(?:(?:a gente|aqui|nos)\s+)?nao\s+(?:atende|atendemos|trabalha|trabalhamos)\s+por\s+ordem\s+de\s+chegada(?:\s+(?:(?:e|entao|por isso)\s+)?(?:o\s+horario\s+(?:e|fica)\s+reservado(?:\s+(?:(?:para|pra)\s+(?:voce|vc|cada\s+(?:pessoa|cliente))|na\s+agenda))?|cada\s+(?:pessoa|cliente|um|uma)\s+tem\s+(?:o\s+)?seu\s+horario(?:\s+reservado)?))?$/;
+const isByAppointment = (p: { raw: string; term: string }) => !/[!?]/.test(p.term) && !/[✅✔🎉]/u.test(p.raw) && BY_APPOINTMENT.test(wordsOnly(norm(p.raw)));
+/** "📅 14h — os dois juntos na mesma sala": a colocação do grupo, só na ponta do item de lista (o resto tem de ser dia e hora). */
+const GROUP_PLACE = "(?:na mesma sala|em salas (?:diferentes|separadas)|no mesmo horario|ao mesmo tempo|uma? (?:atendid[oa] )?(?:depois d[oa] outr[oa]|em cada sala))";
+const GROUP_ITEM = new RegExp(
+  `[—–(:,-] ?(?:(?:(?:voces|todos|todas) )?(?:(?:os|as) )?(?:dois|duas|tres|quatro|cinco|seis|\\d) (?:(?:pessoas|sessoes) )?|(?:todos|todas) )?(?:(?:juntos|juntas),? )?${GROUP_PLACE}(?:,? ${GROUP_PLACE}){0,2}[^a-z0-9]*$`
+);
+const isGroupItem = (n: string) => GROUP_ITEM.test(n) && isBareTimeSentence(n.replace(GROUP_ITEM, " "));
+/** "Já é de vocês", "guardei": posse ou reserva que o léxico de marcadores não cobre. */
+const HELD_FOR_YOU = /\b(?:e|eh|sao|ficou|esta)\s+(?:de|para|pra|com)\s+(?:voces?|vcs?)\b|\b(?:guard|segur|bloque|deix|coloqu|bot)(?:ei|amos)\b/;
+const ASKS_CHOICE = /\b(?:qual|quais|prefere\w*|melhor|algum|alguma|serve|pode ser)\b/;
 /** Frase com palavra de agenda que só informa: preço, duração, funcionamento, apresentação, oferta. */
 const INFORMS = /r\$|\b\d+\s*min\w*|\baqui\s+e\s+o\s+atendimento\b|\bquem\s+confirma\s+os\s+horarios\b|\b(?:tenho|temos|consigo|vejo|ver)\b[^.!?\n]{0,30}\bhorarios?\b|\bhorarios\s+livres\b|\bvejo\s+a\s+agenda\b|\bsobre\s+os?\s+horarios?\b|\b(?:ultimo|primeiro)\s+(?:horario|atendimento)\b|\bcom\s+hora\s+marcada\b|\btem\s+vagas?\b/;
 /**
@@ -1100,6 +1125,8 @@ type Talk = {
   sure: boolean;
   /** Alguma frase afirmativa fala de pedido ou de algo registrado. */
   registered: boolean;
+  /** Frases que são a regra "com hora marcada, não por ordem de chegada", quando a mensagem não cita hora e pergunta o dia. */
+  policy: number[];
   pending: boolean;
   nounAt: number[];
   ack: boolean;
@@ -1122,9 +1149,11 @@ function talkOf(parts: Array<{ raw: string; term: string }>, text: string, st: C
   const pick = (q: boolean) => ns.filter((_, k) => asks(k) === q).join("\n");
   const said = pick(false);
   const asked = pick(true);
-  const whole = norm(text).replace(NEUTRAL_TALK, " ");
+  const policy = parts.flatMap((p, k) => (isByAppointment(p) ? [k] : []));
+  const whole = (policy.length === 0 ? norm(text) : ns.filter((_, k) => !policy.includes(k)).join(" .\n")).replace(NEUTRAL_TALK, " ");
   const known = [...st.offered, ...st.booked, ...st.existing];
   const content = ns.flatMap((n, k) => (/[a-z0-9]/.test(n) ? [k] : []));
+  const timed = extractAiTimes(text).length > 0;
   // Item de lista ("sexta, às 9h") só conta como oferta depois de uma frase que oferece.
   let offering = false;
   let looseTime = false;
@@ -1137,8 +1166,9 @@ function talkOf(parts: Array<{ raw: string; term: string }>, text: string, st: C
   }
   return {
     booking: BOOKING_TALK.test(whole),
-    sure: SURE_TALK.test(whole) || ns.some((n, k) => !asks(k) && saysDone(n)),
-    registered: /\bpedido\b|\b(?:registr|anot|reserv|solicit|encaminh)(?:ei|amos|ad[oa]s?)\b/.test(said),
+    sure: SURE_TALK.test(whole) || ns.some((n, k) => !asks(k) && (saysDone(n) || (st.handoff === true && saysBooked(n)))),
+    registered: /\bpedido\b|\b(?:registr|anot|reserv|solicit|encaminh|envi|mand|avis|pass|lev)(?:ei|amos|ad[oa]s?)\b|\b(?:pedi|pedimos|recebi|recebemos|recebid[oa]s?)\b/.test(said),
+    policy: !timed && !HELD_FOR_YOU.test(whole) && /\b(?:qual|que)\s+dia\b/.test(whole) ? policy : [],
     pending: [...st.booked, ...st.existing].some((k) => k.status === "pending"),
     nounAt: ns.flatMap((n, k) => (!asks(k) && SCHEDULE_NOUN.test(withoutHeard(n.replace(WAITS_CUSTOMER, " ").replace(NO_SERVICE_TAIL, " "))) && !INFORMS.test(n) ? [k] : [])),
     ack: ACK.test(said),
@@ -1146,7 +1176,7 @@ function talkOf(parts: Array<{ raw: string; term: string }>, text: string, st: C
     question: asked !== "" || INVITES.test(said),
     wrapsUp: WRAPS_UP.test(whole),
     looseTime,
-    timed: extractAiTimes(text).length > 0,
+    timed,
     waits: WAITS_CUSTOMER.test(whole) && !DAY_CITED.test(whole) && extractAiTimes(text).length === 0 && !SCHEDULE_NOUN.test(whole.replace(WAITS_CUSTOMER, " ").replace(WILL_LOOK, " ")),
     first: content.find((k) => !SALUTATION.test(ns[k])) ?? -1,
     afterHours: content.filter((k, x) => x > 0 && !asks(content[x - 1]) && HOURS_RANGE.test(ns[content[x - 1]])),
@@ -1173,6 +1203,7 @@ function blankDescriptions(p: { raw: string; term: string }, i: number, t: Talk)
   // regra geral ("o horário", sem dia, hora, "seu" nem "pedido"): vale sem pendência, se a mensagem não diz que algo foi registrado
   const general = !!rule && !rule[1] && /\bhorario\s+(?:so\s+)?(?:e|sera|fica)\b/.test(n) && times.length === 0 && !DAY_CITED.test(n) && !t.looseTime && !t.registered;
   if (rule) return !t.sure && (t.pending || general) ? n.replace(rule[2], (m) => " ".repeat(m.length)) : n;
+  if (t.policy.includes(i) && !t.booking && !t.sure) return n.replace(/\b(?:(?:e|fica)\s+)?reservado\b/, (m) => " ".repeat(m.length));
   if (t.booking || t.sure || t.nounAt.some((k) => k !== i)) return n;
   // "Ao meio-dia a clínica está fechada para o almoço: …": a hora é do almoço, não de um horário combinado
   let out = (times.length === 0 && !t.looseTime && !SCHEDULE_NOUN.test(n.replace(/\bn?esse horario\b/, " ").replace(NO_SERVICE_TAIL, " "))) || isClosedHoursSentence(n) ? n.replace(PLACE_CLOSED, (m) => m.replace(/fechad[oa]$/, (w) => " ".repeat(w.length))) : n;
@@ -1345,6 +1376,15 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     if ((cancelOk || changeOk) && changeVerbIn(s.n)) backedChange.add(s);
   }
 
+  // 0c. "Passei seu pedido pro Marcos e ele já marcou", ou na frase seguinte: o repasse não é lastro de marcação nem de aval. Só com horário
+  // marcado de verdade é que pode ser relato.
+  if (!bookedScheduled && scheduledExisting.length === 0) {
+    const said = live.filter((s) => !s.skip && !(s.question && !s.tagQuestion));
+    const from = said.findIndex((s) => HANDOFF_PASS.test(s.n) || (st.handoff === true && passedToPerson(s.raw, s.n)));
+    const done = from < 0 ? undefined : said.slice(from).find((s) => saysBooked(s.n));
+    if (done) return { kind: bookedPending || pendingExisting ? "confirmed_but_pending" : "claim_without_booking", evidence: done.raw.slice(0, EVIDENCE_MAX) };
+  }
+
   // 0a. "Já passei seu pedido para a equipe" SEM repasse (nem neste turno nem pendente na conversa): a IA afirma uma ação que não fez.
   if (st.handoff !== true) {
     for (const s of live) {
@@ -1392,10 +1432,14 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
   for (const s of live) {
     if (s.skip || s.mentions.length === 0 || s.noInvent) continue;
     const hits = hitsOf(s);
-    const agenda = isAgendaSentence(s, hits) || messageClaim;
+    const agenda = isAgendaSentence(s, hits) || messageClaim || isGroupItem(s.n);
     if (!agenda) continue;
     if (s.mentions.some((m) => invented(m, s, hits.length > 0 || messageClaim))) return { kind: "time_not_offered", evidence: s.raw.slice(0, EVIDENCE_MAX) };
   }
+
+  // "📅 14h — os dois juntos na mesma sala": item de lista. Só com a pergunta de qual prefere e nada fechado, possuído ou despedido na mensagem.
+  const listsGroup =
+    !talk.sure && !HELD_FOR_YOU.test(whole) && !/\b(?:seu|sua)\s+(?:horario|sessao|consulta|vaga|reserva)\b/.test(whole) && live.some((s) => s.question && !s.tagQuestion && ASKS_CHOICE.test(s.n)) && live.every((s) => hitsOf(s).length === 0);
 
   // 2. Por frase: fechamento (léxico), lista de permissão para horário só ofertado e para pedido pendente.
   for (const s of live) {
@@ -1455,6 +1499,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
         (OFFER_VERB.test(s.n) && !POSSESSIVE_SLOT.test(s.n)) ||
         OFFER_HEDGE.test(s.n) ||
         isBareTimeSentence(s.n) ||
+        (listsGroup && isGroupItem(s.n)) ||
         handoffTalk ||
         endsWithConfirmQuestion;
       if (!allowed) return { kind: "claim_without_booking", evidence };

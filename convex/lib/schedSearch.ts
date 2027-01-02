@@ -89,6 +89,8 @@ export type SearchSlotsResult = {
   firstPossible: FoundSlot | undefined;
   /** Menor instante que a audiência pode marcar (antecedência mínima aplicada). */
   earliestBookableAt: number;
+  /** A antecedência mínima aplicada, em minutos (do serviço ou da casa). */
+  noticeMin: number;
   /** Os primeiros horários em ordem cronológica (comparação "sem o modo inteligente"). */
   chronological: FoundSlot[];
   truncated: boolean;
@@ -104,7 +106,7 @@ export type SearchSlotsResult = {
   noticeCut?: boolean;
 };
 
-const EMPTY = (earliest: number, mode: SmartMode, reason: SearchSlotsResult["reason"]): SearchSlotsResult => ({
+const EMPTY = (now: number, earliest: number, mode: SmartMode, reason: SearchSlotsResult["reason"]): SearchSlotsResult => ({
   slots: [],
   hasMore: false,
   relaxed: false,
@@ -112,6 +114,7 @@ const EMPTY = (earliest: number, mode: SmartMode, reason: SearchSlotsResult["rea
   mode,
   firstPossible: undefined,
   earliestBookableAt: earliest,
+  noticeMin: Math.round((earliest - now) / MINUTE_MS),
   chronological: [],
   truncated: false,
   reason,
@@ -311,7 +314,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     (service.active || (args.allowArchivedService === true && args.ignoreAppointmentId !== undefined && args.audience === "staff")) &&
     (args.audience !== "ai" || service.aiBookable !== false) &&
     (args.audience !== "public" || service.publicBookable === true);
-  if (!serviceOk) return EMPTY(args.now, "rank", "service_unavailable");
+  if (!serviceOk) return EMPTY(args.now, args.now, "rank", "service_unavailable");
   if (args.variantKey !== undefined && !service.variants?.some((v) => v.key === args.variantKey)) {
     throw new ConvexError("Variação de serviço desconhecida.");
   }
@@ -332,7 +335,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     const wanted = new Set<string>(args.resourceIds);
     const chosen = usable.filter((r) => wanted.has(r._id));
     const restricted = chosen.length === 0 ? null : restrictRequirements(service, chosen);
-    if (restricted === null) return EMPTY(earliest, mode, "no_matching_resource");
+    if (restricted === null) return EMPTY(args.now, earliest, mode, "no_matching_resource");
     requirements = restricted;
   }
   const lite: ServiceLite = {
@@ -450,6 +453,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     mode,
     firstPossible,
     earliestBookableAt: earliest,
+    noticeMin: Math.round((earliest - args.now) / MINUTE_MS),
     chronological,
     truncated,
     reason: slots.length === 0 && unverifiable ? "unverifiable" : "ok",

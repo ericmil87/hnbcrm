@@ -350,3 +350,98 @@ describe("outras pessoas: juntos sem verbo, número de atendimentos e terceiros"
     "Dois atendimentos foram ótimos, minha irmã me indicou, quero marcar",
   ])("não é grupo: %s", (text) => expect(mentionsGroup(text)).toBe(false));
 });
+
+/** Terceira leva (frases inventadas): resposta à oferta sem verbo de marcar, desistência do grupo e grupo que não existe. */
+describe("resposta à oferta de UMA pessoa", () => {
+  const OFFER = { de: "ia", texto: "Tenho segunda às 14h ou às 15h. Qual prefere?" };
+  const at = (texto: string, before: Array<{ de: string; texto: string }> = []) => partySignalOf([...before, OFFER, { de: "cliente", texto }], { offerHours: [14, 15] });
+  test.each([
+    "15h, pra mim e pro meu sobrinho",
+    "às 15h pra mim e pra minha cunhada",
+    "pode ser às 15h, vamos eu e minha irmã",
+    "15h então, eu e meu noivo",
+    "a das 15h, eu e a Lívia",
+    "eu e o Davi, 15h",
+    "pra mim e pra Lívia, às 15h",
+    "15h, só eu e minha cunhada",
+    "15h, só pra mim e pra minha cunhada",
+    "15h, minha sogra e eu",
+    "pra mim e pra minha sogra às 15h? Ela já foi aí",
+  ])("mais gente: %s", (text) => expect([2, true, "duvida"]).toContain(at(text)));
+  test.each([
+    "15h. Eu e a Lívia somos amigas",
+    "15h, eu e minha irmã conversamos e escolhi essa",
+    "15h pra mim, minha irmã me indicou",
+    "15h, pra mim e só",
+    "pode ser às 15h, meu noivo também quer saber o valor",
+  ])("só ele: %s", (text) => expect([undefined, false]).toContain(at(text)));
+
+  const TWO = [{ de: "cliente", texto: "Queria segunda pra nós duas" }];
+  test.each(["minha tia também quer", "Pode ser 15h. Minha tia também vai", "minha tia quer ir também"])("grupo de 2 que cresce: %s", (text) => expect(at(text, TWO)).toBe(3));
+  test("quem já estava na conta não soma de novo, e o número dito vence", () => {
+    expect(at("minha tia também quer às 15h", [{ de: "cliente", texto: "Quero marcar pra mim e pra minha tia" }])).toBe(2);
+    expect(at("minha tia também quer, somos 4", TWO)).toBe(4);
+    expect(at("minha tia também quer saber o preço", TWO)).toBe(2);
+    expect(at("minha tia também vai pagar", TWO)).toBe(2);
+    expect(at("minha tia e meu primo também querem", TWO)).toBe(4);
+  });
+});
+
+describe("desistiu do grupo", () => {
+  const after = (question: string, texto: string, opts = {}) =>
+    partySignalOf([{ de: "cliente", texto: "Queria segunda pra nós duas" }, { de: "ia", texto: question }, { de: "cliente", texto }], opts);
+  const OFFER = "Tenho segunda às 14h ou às 15h.";
+  const COUNT = "Quantas pessoas vão?";
+  const OR = "É só você ou vai mais alguém?";
+  test.each<[string, string]>([
+    [OFFER, "marca só o meu então"],
+    [OFFER, "reserva só a minha, por favor"],
+    [OFFER, "reserva só a minha e tira a dela"],
+    [OFFER, "vai ser um horário só"],
+    [OFFER, "só um atendimento mesmo"],
+    [COUNT, "pode marcar pra mim"],
+    [COUNT, "pra mim mesmo"],
+    [OR, "eu mesma"],
+    [OR, "eu mesmo, pode ser às 15h"],
+    [OR, "só eu"],
+  ])("%s / %s", (question, text) => expect(after(question, text)).toBe(false));
+  test.each<[string, string]>([
+    [OFFER, "pode marcar pra mim"],
+    [OFFER, "marca só o meu nome no cadastro"],
+    [OFFER, "nós duas num horário só"],
+    [OFFER, "vai ser um horário só pra nós duas"],
+    [OFFER, "tem um horário só?"],
+    ["Quantas pessoas vão? E qual horário prefere?", "15h, pode marcar pra mim"],
+    [COUNT, "pode marcar pra mim e pra ela"],
+    [OR, "eu mesma e minha irmã"],
+  ])("segue grupo: %s / %s", (question, text) => expect([2, true]).toContain(after(question, text)));
+  test("lista na resposta conta todos", () => expect(after(COUNT, "pra mim, minha sogra e minha tia")).toBe(3));
+  test("'vai mais alguém?' → 'só meu marido': ele vai", () => expect(after("Vai mais alguém?", "só meu marido")).toBe(true));
+  test("a recusa mandou perguntar e a IA usou outras palavras", () => expect(after("E nesse caso, como fica?", "pode marcar pra mim", { asked: true })).toBe(false));
+});
+
+describe("grupo que não existe", () => {
+  test.each([
+    "Quero marcar pra 2ª feira",
+    "tem horário pra 3ª?",
+    "Queria marcar pra 2a feira de manhã",
+    "quero agendar pra 4ª-feira",
+    "pode marcar pra 2º horário",
+    "Quero marcar uma sessão. Meu marido também quer saber o preço",
+    "Queria um horário, minha irmã também quer conhecer a clínica",
+    "eu e meu marido conversamos e resolvi marcar",
+    "Eu e minha mãe já falamos sobre isso, quero agendar uma consulta",
+  ])("%s", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+    expect(partySignalOf([{ de: "cliente", texto: text }])).toBeUndefined();
+  });
+  test("'2ª feira' não responde quantas pessoas", () => expect(groupCountAnswer("2ª feira")).toBeNull());
+  test.each([
+    "Quero marcar pra 2 na 2ª feira",
+    "eu e meu marido conversamos e queremos marcar",
+    "eu e minha irmã resolvemos marcar juntas",
+    "Queria marcar, eu e minha prima conversamos e ela também quer",
+    "Quero marcar só eu e minha irmã",
+    "Quero marcar um horário, meu marido também quer saber se tem vaga pra ele",
+  ])("continua grupo: %s", (text) => expect(mentionsGroup(text)).toBe(true));
+});

@@ -240,7 +240,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   }
   if (slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
-    const none = noSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, nextDateLabel: next, ...(parsed.args.timeMin !== undefined ? { wanted: { timeMin: parsed.args.timeMin, reason: reasonForProfessional(found.wanted?.reason) } } : {}), reason: reasonForProfessional(found.emptyReason) });
+    const none = noSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, nextDateLabel: next, ...(parsed.args.timeMin !== undefined ? { wanted: { timeMin: parsed.args.timeMin, reason: reasonForProfessional(found.wanted?.reason) } } : {}), reason: reasonForProfessional(found.emptyReason), noticeMin: found.noticeMin });
     return outcome({
       ...none,
       resultado: `${rescheduleSlotsHeader(label)}\n${none.resultado}`,
@@ -264,7 +264,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: fresh, patch: { offers: issued.state }, now });
   const lines = issued.issued.map((o) => formatOfferLine(o.code, o.startTime, now, access.tz));
   const total = Math.max(found.totalFree - (found.slots.length - notCurrent(found.slots).length), lines.length);
-  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, ...(found.noticeCut ? { noticeCut: true } : {}), ...(wanted ? { wanted } : {}) });
+  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, noticeMin: found.noticeMin, ...(found.noticeCut ? { noticeCut: true } : {}), ...(wanted ? { wanted } : {}) });
   return outcome(
     {
       ...base,
