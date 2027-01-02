@@ -4,9 +4,16 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
-### Copiloto
+## [0.108.0] - 2027-01-02
 
-- **Áudio para o Copiloto no Telegram segue a transcrição da conta.** O áudio que você manda para o Copiloto agora usa o mesmo caminho de transcrição configurado na conta, com a mesma reserva quando o serviço principal não responde. Antes, esse áudio tinha um caminho separado.
+### Copiloto: voz e imagem no painel
+
+- **Fale com o Copiloto.** O painel ganhou um microfone. Grave o pedido (até 5 minutos) e o texto aparece na caixa de mensagem para você conferir, corrigir se precisar e enviar. Nada é enviado sozinho.
+- **Mande uma imagem.** Escolha, cole (Ctrl+V) ou arraste uma imagem para o painel, com ou sem texto junto: print de conversa, foto de anotação, tabela de preços. O Copiloto lê a imagem e responde ao que você pediu. Vale uma imagem por mensagem, em JPG, PNG ou WebP, de até 5 MB.
+- **A voz usa a transcrição da sua conta.** O áudio segue o mesmo caminho de transcrição já configurado, com a mesma reserva quando o serviço principal não responde. Isso vale também para o áudio enviado ao Copiloto pelo Telegram, que antes tinha um caminho separado.
+- **Os arquivos não ficam guardados.** O áudio e a imagem são apagados depois de lidos. Na conversa ficam o seu texto, a marca "Imagem" e a descrição que o Copiloto fez dela, para ele lembrar nos próximos pedidos.
+- **O que está escrito numa imagem é tratado como informação, não como ordem.** Qualquer mudança continua passando pelos mesmos cartões de confirmação e limites de antes.
+- **Avisos claros quando não dá.** Arquivo grande, tipo não aceito, leitura de imagens desligada (com o caminho para ligar em Configurações), transcrição fora do ar e limite de uso aparecem na própria conversa, com o que fazer em seguida.
 
 ### Agenda: a IA deixa de travar em conversas simples
 
