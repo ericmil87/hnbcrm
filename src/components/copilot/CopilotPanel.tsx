@@ -9,6 +9,16 @@ import { useCopilotStream } from "@/hooks/useCopilotStream";
 import { useExpiryRerender } from "@/hooks/useExpiryRerender";
 import { useNow } from "@/hooks/useNow";
 import { buildTimeline, findLiveUserId, proposalOutcomes, type TimelineItem } from "@/lib/copilotTurns";
+import {
+  appendTranscript,
+  AttachmentUploadError,
+  imageSendProblem,
+  validateImageFile,
+  COPILOT_IMAGE_TYPES,
+  type AttachmentProblem,
+} from "@/lib/copilotAttachments";
+import { decidePaste } from "@/lib/composerFiles";
+import { useFileDropTarget } from "@/hooks/useFileDropTarget";
 import { toolLabel } from "@/lib/copilotToolLabels";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { Spinner } from "@/components/ui/Spinner";
@@ -16,8 +26,12 @@ import { AssistantTurn } from "./AssistantTurn";
 import { OutcomeRow } from "./OutcomeRow";
 import { ProposalCards } from "./ProposalCards";
 import { useProposals } from "./useProposals";
-import { Sparkles, Plus, Send, ArrowDown } from "lucide-react";
+import { useCopilotAttachments } from "./useCopilotAttachments";
+import { useCopilotVoice } from "./useCopilotVoice";
+import { ImagePreview, ProblemLine, RetryButton, VoiceStatus } from "./ComposerExtras";
+import { Sparkles, Plus, Send, ArrowDown, ImageIcon, Mic } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
 
 // Sent to the copilot as the user's own question, so it goes in the user's language.
 const suggestions = () => [
@@ -28,6 +42,9 @@ const suggestions = () => [
 
 /** Closer than this to the end counts as "following the conversation". */
 const NEAR_BOTTOM_PX = 80;
+
+const ATTACH_BUTTON =
+  "h-11 w-11 shrink-0 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 /** Last answer of a thread query, shown again on reopen until the new subscription replies. */
 function useLastOfThread<T>(threadId: string | null, value: T | null | undefined): T | undefined {
@@ -90,7 +107,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
   const aliases = useRef<Map<string, number> | null>(null);
   aliases.current ??= new Map();
   if (live && messages && ![...aliases.current.values()].includes(live.seq)) {
-    const id = findLiveUserId(messages, live.userText, knownAtSend.current);
+    const id = findLiveUserId(messages, live.userText, knownAtSend.current, live.image);
     if (id) aliases.current.set(id, live.seq);
   }
   const timeline = buildTimeline({
@@ -104,14 +121,33 @@ export function CopilotPanel(props: CopilotPanelProps) {
   });
 
   const [input, setInput] = useState("");
-  // The panel stays mounted across routes: unsent text blocks a silent app update (lib/pwa/composerDirty.ts).
+  const [image, setImage] = useState<File | null>(null);
+  const [imageProblem, setImageProblem] = useState<AttachmentProblem | null>(null);
+  const [imageNote, setImageNote] = useState("");
+  const [uploading, setUploading] = useState(false);
+  /** The box holds a transcript the person has not touched yet: announced once. */
+  const [toReview, setToReview] = useState(false);
+  const { upload, transcribe } = useCopilotAttachments(organizationId);
+  const voice = useCopilotVoice({
+    upload,
+    transcribe,
+    active,
+    onTranscript: (text) => {
+      setInput((current) => appendTranscript(current, text));
+      setToReview(true);
+    },
+  });
+
+  // The panel stays mounted across routes: unsent content blocks a silent app update (lib/pwa/composerDirty.ts).
   const dirtyId = useId();
-  const hasUnsent = input.trim() !== "";
+  const hasUnsent = input.trim() !== "" || image !== null || voice.busy;
   useEffect(() => {
     setComposerDirty(dirtyId, hasUnsent);
     return () => setComposerDirty(dirtyId, false);
   }, [dirtyId, hasUnsent]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Follows the end of the conversation only while the person is there.
@@ -145,13 +181,104 @@ export function CopilotPanel(props: CopilotPanelProps) {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [input]);
 
-  const handleSend = (text?: string) => {
-    const value = (text ?? input).trim();
-    if (!value || isStreaming) return;
-    setInput("");
+  /** A new conversation or another organization: what was on its way to be sent is dropped. */
+  const draft = useRef(0);
+  const discardAttachments = () => {
+    draft.current++;
+    setImage(null);
+    setImageProblem(null);
+    setImageNote("");
+    setUploading(false);
+    setToReview(false);
+    voice.discard();
+  };
+  const shownOrganization = useRef(organizationId);
+  useEffect(() => {
+    if (shownOrganization.current === organizationId) return;
+    shownOrganization.current = organizationId;
+    discardAttachments();
+    // Only the organization matters; the function is rebuilt on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+
+  const busy = isStreaming || uploading;
+
+  const attach = (files: File[]) => {
+    const file = files[0];
+    if (!file || busy) return;
+    const problem = validateImageFile(file);
+    setImageProblem(problem);
+    setImageNote(!problem && files.length > 1 ? t`Uma imagem por mensagem: anexamos só a primeira.` : "");
+    if (!problem) setImage(file);
+  };
+
+  const removeImage = () => {
+    setImage(null);
+    setImageProblem(null);
+    setImageNote("");
+    textareaRef.current?.focus({ preventScroll: true });
+  };
+
+  const [dropTarget, setDropTarget] = useState<HTMLDivElement | null>(null);
+  const { dragging } = useFileDropTarget({ target: dropTarget, onFiles: attach });
+
+  // The transcript waits for review; on touch, focusing the field would open the keyboard.
+  useEffect(() => {
+    if (voice.transcripts > 0 && !window.matchMedia("(pointer: coarse)").matches) {
+      textareaRef.current?.focus({ preventScroll: true });
+    }
+  }, [voice.transcripts]);
+
+  const cancelVoice = () => {
+    voice.discard();
+    // The button is disabled until the next render.
+    requestAnimationFrame(() => micRef.current?.focus({ preventScroll: true }));
+  };
+
+  const markSent = () => {
     track("copilot_message_sent");
+    setToReview(false);
     knownAtSend.current = new Set((messages ?? []).map((m) => m._id));
     goToEnd();
+  };
+
+  const sendImage = async (file: File) => {
+    const id = draft.current;
+    const text = input;
+    setUploading(true);
+    setImageProblem(null);
+    setImageNote("");
+    let storageId: Id<"_storage">;
+    try {
+      storageId = await upload(file, file.type, "image");
+    } catch (e) {
+      if (id !== draft.current) return;
+      setUploading(false);
+      setImageProblem(
+        e instanceof AttachmentUploadError ? imageSendProblem(e.code, e.serverMessage) : imageSendProblem(undefined)
+      );
+      return;
+    }
+    if (id !== draft.current) return;
+    setUploading(false);
+    setInput("");
+    setImage(null);
+    markSent();
+    const result = await sendMessage(text.trim(), { storageId, kind: "image" });
+    if (id !== draft.current || result.ok) return;
+    setInput((current) => current || text);
+    setImage((current) => current ?? file);
+    if (!result.silent) setImageProblem(imageSendProblem(result.code, result.message));
+  };
+
+  const handleSend = (suggestion?: string) => {
+    if (busy || voice.phase === "recording" || voice.transcribing) return;
+    if (suggestion === undefined && image) return void sendImage(image);
+    const value = (suggestion ?? input).trim();
+    if (!value) return;
+    setInput("");
+    setImageProblem(null);
+    markSent();
     void sendMessage(value);
   };
 
@@ -165,6 +292,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
 
   const handleNewThread = () => {
     setInput("");
+    discardAttachments();
     proposals.clearNotices();
     startNewThread();
   };
@@ -176,7 +304,9 @@ export function CopilotPanel(props: CopilotPanelProps) {
   const streamStatus = !live
     ? ""
     : isStreaming
-      ? liveItem?.kind === "turn" && liveItem.current !== null
+      ? liveItem?.kind === "turn" && liveItem.reading
+        ? t`Lendo a imagem…`
+        : liveItem?.kind === "turn" && liveItem.current !== null
         ? `${toolLabel(liveItem.current).doing}…`
         : liveItem?.kind === "turn" && liveItem.thinking
           ? t`Pensando…`
@@ -185,10 +315,23 @@ export function CopilotPanel(props: CopilotPanelProps) {
         ? ""
         : t`Resposta pronta`;
 
+  const composerStatus =
+    voice.phase === "recording"
+      ? t`Gravando`
+      : voice.transcribing
+        ? t`Transcrevendo…`
+        : (voice.problem?.message ??
+          voice.captureError ??
+          imageProblem?.message ??
+          (uploading
+            ? t`Enviando a imagem…`
+            : imageNote ||
+              (image ? t`Imagem anexada` : toReview ? t`Transcrição pronta. Revise e envie.` : "")));
+
   const newThreadButton = (
     <button
       onClick={handleNewThread}
-      disabled={isStreaming}
+      disabled={busy}
       className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:pointer-events-none"
       aria-label={t`Nova conversa`}
       title={t`Nova conversa`}
@@ -198,7 +341,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
   );
 
   const content = (
-    <>
+    <div ref={setDropTarget} className="relative flex min-h-0 flex-1 flex-col">
       {/* Inside the dialog: with aria-modal, some screen readers ignore what is outside. It mounts
           empty with the panel and only then gets text, or nothing would be announced. */}
       <div role="status" aria-live="polite" className="sr-only">
@@ -207,6 +350,14 @@ export function CopilotPanel(props: CopilotPanelProps) {
       <div aria-live="polite" className="sr-only" data-testid="stream-status">
         {streamStatus}
       </div>
+      <div aria-live="polite" className="sr-only" data-testid="composer-status">
+        {composerStatus}
+      </div>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-card border-2 border-dashed border-brand-500 bg-surface-base/80 text-sm text-text-primary">
+          <Trans>Solte a imagem aqui</Trans>
+        </div>
+      )}
       {/* Mensagens */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
@@ -247,34 +398,83 @@ export function CopilotPanel(props: CopilotPanelProps) {
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 border-t border-border p-3 md:p-4">
-        <div className="flex items-end gap-2">
+      <div className="shrink-0 space-y-2 border-t border-border p-3 md:p-4">
+        <VoiceStatus voice={{ ...voice, discard: cancelVoice }} />
+        {image && <ImagePreview file={image} uploading={uploading} onRemove={removeImage} />}
+        {imageProblem && (
+          <ProblemLine problem={imageProblem} onOpenSettings={props.onClose}>
+            {imageProblem.retry && image && <RetryButton onClick={() => handleSend()} disabled={busy} />}
+          </ProblemLine>
+        )}
+        {imageNote && <p className="text-caption text-text-muted">{imageNote}</p>}
+        {/* Below `md` the text box takes its own line, so the buttons never squeeze it. */}
+        <div className="flex flex-wrap items-end gap-2 md:flex-nowrap">
           <textarea
             ref={textareaRef}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setToReview(false);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 handleSend();
               }
             }}
-            placeholder={t`Pergunte algo ao copiloto...`}
+            onPaste={(e) => {
+              const decision = decidePaste(e.clipboardData, new Date());
+              if (!decision.intercept) return;
+              e.preventDefault();
+              attach(decision.files);
+            }}
+            placeholder={image ? t`Legenda (opcional)` : t`Pergunte algo ao copiloto...`}
             rows={1}
-            disabled={isStreaming}
-            className="flex-1 resize-none px-3 py-2.5 bg-surface-raised border border-border-strong text-text-primary rounded-lg text-base md:text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 disabled:opacity-60 max-h-40"
+            disabled={busy}
+            className="min-w-0 basis-full resize-none px-3 py-2.5 bg-surface-raised border border-border-strong text-text-primary rounded-lg text-base md:basis-0 md:flex-1 md:text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 disabled:opacity-60 max-h-40"
+          />
+          <input
+            ref={fileRef}
+            type="file"
+            accept={COPILOT_IMAGE_TYPES.join(",")}
+            className="hidden"
+            data-testid="image-input"
+            onChange={(e) => {
+              attach(Array.from(e.target.files ?? []));
+              e.target.value = "";
+            }}
           />
           <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={busy}
+            className={ATTACH_BUTTON}
+            aria-label={t`Anexar imagem`}
+          >
+            <ImageIcon size={20} aria-hidden="true" />
+          </button>
+          <button
+            ref={micRef}
+            type="button"
+            onClick={voice.start}
+            disabled={busy || voice.busy}
+            className={ATTACH_BUTTON}
+            aria-label={t`Gravar áudio`}
+          >
+            <Mic size={20} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             onClick={() => handleSend()}
-            disabled={!input.trim() || isStreaming}
-            className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 disabled:opacity-50 disabled:pointer-events-none transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
+            disabled={(!input.trim() && !image) || busy || voice.phase === "recording" || voice.transcribing}
+            className="ml-auto md:ml-0 h-11 w-11 shrink-0 flex items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 disabled:opacity-50 disabled:pointer-events-none transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
             aria-label={t`Enviar mensagem`}
           >
             <Send size={18} />
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -328,6 +528,12 @@ function TimelineEntry({ item }: { item: TimelineItem }) {
         data-testid="user-bubble"
         className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2.5 text-sm bg-brand-600 text-white whitespace-pre-wrap break-words"
       >
+        {item.image && (
+          <span className={cn("flex items-center gap-1.5 text-caption opacity-80", item.text && "mb-1")}>
+            <ImageIcon size={14} aria-hidden="true" />
+            <Trans>Imagem</Trans>
+          </span>
+        )}
         {item.text}
       </div>
     </div>

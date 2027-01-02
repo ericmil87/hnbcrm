@@ -176,3 +176,24 @@ describe("buildTimeline", () => {
     expect(findLiveUserId([old, fresh], "oi", new Set([old._id]))).toBe(fresh._id);
   });
 });
+
+describe("anexo de imagem", () => {
+  it("o evento attachment liga a leitura; qualquer passo do turno desliga, também depois do merge", () => {
+    const reading = applyStreamEvent(EMPTY_STREAM, { type: "attachment", stage: "reading_image" });
+    expect(reading.readingImage).toBe(true);
+    expect(applyStreamEvent(reading, { type: "thread" }).readingImage).toBe(true);
+    for (const type of ["delta", "tool", "done", "error"]) {
+      expect({ ...reading, ...applyStreamEvent(reading, { type, text: "a" }) }.readingImage).toBe(false);
+    }
+    expect(applyStreamEvent(EMPTY_STREAM, { type: "attachment", stage: "outro" })).toBe(EMPTY_STREAM);
+  });
+
+  it("acha a linha salva da mensagem com imagem mesmo com outro texto", () => {
+    const rows = [
+      { _id: "velha", role: "user" as const, content: "", createdAt: 1, attachment: { kind: "image" as const } },
+      { _id: "nova", role: "user" as const, content: "[imagem]", createdAt: 2, attachment: { kind: "image" as const } },
+    ];
+    expect(findLiveUserId(rows, "", new Set(["velha"]), true)).toBe("nova");
+    expect(findLiveUserId(rows, "", new Set(["velha"]))).toBeUndefined();
+  });
+});
