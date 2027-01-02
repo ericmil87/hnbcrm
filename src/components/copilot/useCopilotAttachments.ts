@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback } from "react";
 import { useAction } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
@@ -18,6 +19,8 @@ export function useCopilotAttachments(organizationId: Id<"organizations">) {
   /** Throws `AttachmentUploadError` when the server says why it refused the file. */
   const upload = useCallback(
     async (blob: Blob, mimeType: string, kind: "audio" | "image"): Promise<Id<"_storage">> => {
+      const expired = () => t`Sessão expirada — faça login novamente`;
+      if (!token) throw new AttachmentUploadError(undefined, expired());
       const query = new URLSearchParams({ organizationId, kind });
       const response = await fetch(`${CONVEX_SITE_URL}/api/copilot/attachment?${query}`, {
         method: "POST",
@@ -27,10 +30,14 @@ export function useCopilotAttachments(organizationId: Id<"organizations">) {
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
-        throw new AttachmentUploadError(
-          typeof data?.code === "string" ? data.code : undefined,
-          typeof data?.error === "string" ? tServer(data.error) : undefined
-        );
+        // The server's text on 401/403 is about the credential, not for the person.
+        const serverMessage =
+          response.status === 401
+            ? expired()
+            : response.status !== 403 && typeof data?.error === "string"
+              ? tServer(data.error)
+              : undefined;
+        throw new AttachmentUploadError(typeof data?.code === "string" ? data.code : undefined, serverMessage);
       }
       const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
       return storageId;

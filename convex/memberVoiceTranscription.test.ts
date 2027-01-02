@@ -220,3 +220,39 @@ describe("falhas e limites", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+const MEDIUM = 400_000;
+
+describe("janela da Groq e transcrição suspeita", () => {
+  test("local travado não gasta a vez da Groq", async () => {
+    vi.stubEnv("GROQ_LONG_AUDIO_SECONDS", "200"); // ~160 s de áudio: local primeiro, com teto próprio acima de 165 s
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const timeouts = vi.spyOn(AbortSignal, "timeout");
+    const hang: Reply = () => {
+      // O local consome o teto inteiro que recebeu e só então é abortado.
+      vi.setSystemTime(Date.now() + timeouts.mock.calls.at(-1)![0]);
+      throw new DOMException("timeout", "TimeoutError");
+    };
+    const calls = stubEngines(hang, ok("pela reserva"));
+    expect((await run(t, s, MEDIUM)).text).toBe("pela reserva");
+    expect(calls.map((c) => c.engine)).toEqual(["local", "groq"]);
+    expect(timeouts.mock.calls[0]![0]).toBeLessThanOrEqual(160_000);
+  });
+
+  test("sem Groq permitida, o local mantém o teto inteiro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, "off");
+    const timeouts = vi.spyOn(AbortSignal, "timeout");
+    stubEngines(ok("texto"), ok("não"));
+    await run(t, s, MEDIUM);
+    expect(timeouts.mock.calls[0]![0]).toBeGreaterThan(160_000);
+  });
+
+  test("alucinação de silêncio vira empty, não texto", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, "off");
+    stubEngines(ok("Legendas pela comunidade Amara.org"), ok("não"));
+    expect(await run(t, s)).toEqual({ status: "empty", engine: "faster-whisper" });
+  });
+});

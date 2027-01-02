@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const { transcribeVoice, saved } = vi.hoisted(() => ({
+const { transcribeVoice, saved, auth } = vi.hoisted(() => ({
+  auth: { token: "token" as string | null },
   transcribeVoice: vi.fn(),
   // `none` is one array: a new one on every render would loop the panel's query cache.
   saved: { messages: [] as Record<string, unknown>[], none: [] as never[] },
@@ -23,7 +24,7 @@ vi.mock("convex/react", () => ({
   useMutation: () => vi.fn(),
   useAction: () => transcribeVoice,
 }));
-vi.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => "token" }));
+vi.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => auth.token }));
 
 import { CopilotPanel } from "./CopilotPanel";
 
@@ -79,6 +80,7 @@ beforeEach(() => {
   uploads = 0;
   uploadRequests = [];
   uploadRefusal = null;
+  auth.token = "token";
   saved.messages = [];
   answer = () => sse({ type: "done" });
   transcribeVoice.mockReset().mockResolvedValue({ status: "done", text: "ligar para a Marta" });
@@ -222,13 +224,16 @@ describe("Copiloto: voz", () => {
     [413, "attachment_too_large", "grande demais", false],
     [415, "attachment_bad_type", "formato deste áudio", false],
     [429, "attachment_rate_limited", "limite de uso", true],
-    [403, undefined, "O Copiloto está desligado.", true],
+    [401, undefined, "Sessão expirada", true],
+    [403, undefined, "Não foi possível transcrever", true],
+    [500, "attachment_failed", "Não foi possível transcrever", true],
   ])("upload recusado (%s %s)", async (statusCode, code, text, retry) => {
     uploadRefusal = () => new Response(JSON.stringify({ error: "O Copiloto está desligado.", code }), { status: statusCode });
     render(ui());
     await record();
     await finish();
     expect(await screen.findByTestId("composer-problem")).toHaveTextContent(text);
+    expect(screen.getByTestId("composer-problem")).not.toHaveTextContent("O Copiloto está desligado.");
     expect(screen.queryByRole("button", { name: "Tentar de novo" }) !== null).toBe(retry);
     expect(transcribeVoice).not.toHaveBeenCalled();
   });
@@ -371,7 +376,8 @@ describe("Copiloto: imagem", () => {
     [413, "attachment_too_large", "passa de 5 MB"],
     [415, "attachment_bad_type", "não é aceito"],
     [429, "attachment_rate_limited", "limite de anexos"],
-    [403, undefined, "O Copiloto está desligado."],
+    [401, undefined, "Sessão expirada"],
+    [403, undefined, "Não foi possível enviar a imagem."],
   ])("upload recusado (%s %s): mantém a imagem e não envia", async (statusCode, code, text) => {
     uploadRefusal = () => new Response(JSON.stringify({ error: "O Copiloto está desligado.", code }), { status: statusCode });
     render(ui());
@@ -382,6 +388,15 @@ describe("Copiloto: imagem", () => {
     expect(uploadRequests[0].url).toContain("kind=image");
     expect(uploadRequests[0].headers["Content-Type"]).toBe("image/png");
     expect(sent).toEqual([]);
+  });
+
+  it("sem token não chama o upload e avisa que a sessão expirou", async () => {
+    auth.token = null;
+    render(ui());
+    pick(png());
+    await act(async () => fireEvent.click(button("Enviar mensagem")));
+    expect(screen.getByTestId("composer-problem")).toHaveTextContent("Sessão expirada");
+    expect(uploadRequests).toEqual([]);
   });
 
   it("o evento attachment vira 'Lendo a imagem…'", async () => {
@@ -398,8 +413,10 @@ describe("Copiloto: imagem", () => {
     await push({ type: "attachment", stage: "reading_image" });
     expect(screen.getByTestId("turn-activity")).toHaveTextContent("Lendo a imagem…");
     expect(screen.getByTestId("stream-status")).toHaveTextContent("Lendo a imagem…");
-    await push({ type: "delta", text: "É um recibo." });
+    await push({ type: "thread", threadId: "t1" });
     expect(screen.queryByText(/Lendo a imagem/)).toBeNull();
+    expect(screen.getByTestId("turn-activity")).toHaveTextContent("Pensando…");
+    await push({ type: "delta", text: "É um recibo." });
     await act(async () => stream.close());
   });
 

@@ -112,7 +112,12 @@ async function readImage(
   } catch (e) {
     throw e instanceof AttachmentError ? e : new AttachmentError("attachment_failed");
   } finally {
-    await ctx.runMutation(internal.copilotAttachments.internalDiscardUpload, { storageId: claim.storageId });
+    // Uma falha aqui não troca a descrição pronta por erro: o descarte agendado recolhe.
+    try {
+      await ctx.runMutation(internal.copilotAttachments.internalDiscardUpload, { storageId: claim.storageId });
+    } catch {
+      console.warn("[copilot] anexo do painel: falha no descarte");
+    }
   }
 }
 

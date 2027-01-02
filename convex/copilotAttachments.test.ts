@@ -12,6 +12,18 @@ import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
+const discardFails = vi.hoisted(() => ({ on: false }));
+vi.mock("./lib/fileRefs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./lib/fileRefs")>();
+  return {
+    ...real,
+    deleteOrphanBlob: async (...args: Parameters<typeof real.deleteOrphanBlob>) => {
+      if (discardFails.on) throw new Error("boom");
+      return await real.deleteOrphanBlob(...args);
+    },
+  };
+});
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("OPENROUTER_API_KEY", "sk-or-FAKE-test-key");
@@ -20,6 +32,7 @@ beforeEach(() => {
   vi.stubEnv("GROQ_API_KEY", "");
 });
 afterEach(() => {
+  discardFails.on = false;
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -232,13 +245,25 @@ describe("rota de upload", slow, () => {
     const big = { status: 413, json: { code: "attachment_too_large" } };
     expect(await post(t, s, "application/pdf", { kind: "image" })).toMatchObject(bad);
     expect(await post(t, s, "image/png", { bytes: bytesFor("image/png", 32, "pdf") })).toMatchObject(bad);
-    expect(await post(t, s, "image/png", { bytes: bytesFor("image/jpeg") })).toMatchObject(bad);
     expect(await post(t, s, "image/png", { kind: "audio" })).toMatchObject(bad);
     expect(await post(t, s, "image/png", { bytes: bytesFor("image/png", 5 * 1024 * 1024 + 1) })).toMatchObject(big);
     expect(await post(t, s, "audio/ogg", { bytes: bytesFor("audio/ogg", 20 * 1024 * 1024 + 1) })).toMatchObject(big);
     expect((await post(t, s, "image/png", { kind: "video" })).status).toBe(400);
     expect(await blobs(t)).toHaveLength(0);
     for (const type of ["image/jpeg", "image/webp", "audio/ogg", "audio/mp4"]) await upload(t, s, type);
+  });
+
+  test("imagem com rótulo trocado: guarda o mime dos bytes, e a visão recebe ele", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const calls = stubFetch();
+    const r = await post(t, s, "image/jpeg", { bytes: bytesFor("image/webp") });
+    expect(r.status).toBe(200);
+    expect((await uploads(t))[0]!.mimeType).toBe("image/webp");
+    await stream(t, s, img(r.json.storageId!));
+    expect(JSON.stringify(calls.find((c) => c.kind === "vision")!.body)).toContain("data:image/webp;base64,");
+    // Um header que não é de imagem continua recusado, mesmo com bytes de imagem.
+    expect((await post(t, s, "application/pdf", { kind: "image", bytes: bytesFor("image/png") })).status).toBe(415);
   });
 
   test("limite de 30 por hora, antes de guardar", async () => {
@@ -293,6 +318,21 @@ describe("voz", slow, () => {
     const id = await upload(t, s, "audio/mp4");
     expect(await voice(t, s, id)).toEqual({ status: "failed" });
     expect(await exists(t, id)).toBe(false);
+  });
+
+  test("falha no descarte não troca o resultado pronto (voz e imagem)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    stubFetch();
+    const audio = await upload(t, s, "audio/ogg");
+    const image = await upload(t, s, "image/png");
+    discardFails.on = true;
+    expect(await voice(t, s, audio)).toEqual({ status: "done", text: "quantos leads hoje" });
+    expect((await stream(t, s, img(image))).events.at(-1)).toEqual({ type: "done" });
+    discardFails.on = false;
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await exists(t, audio)).toBe(false);
+    expect(await exists(t, image)).toBe(false);
   });
 
   test("dois pedidos ao mesmo tempo: só um passa", async () => {

@@ -297,6 +297,8 @@ type EngineRequest = {
   /** Quanto esta chamada pode gastar, contado de `startedAt`. */
   budgetMs: number;
   customerWaiting: boolean;
+  /** O teto do local deixa sobrar a janela da Groq (só a voz do membro: orçamento curto). */
+  keepGroqWindow?: boolean;
   /** Vocabulário para o Whisper LOCAL (só a voz do membro). A Groq nunca recebe. */
   prompt?: string;
   /** Mensagem que entra na fila estimada do Whisper local; ausente = não entra. */
@@ -367,7 +369,12 @@ async function runEngines(ctx: ActionCtx, req: EngineRequest): Promise<EngineRes
     // Whisper local (serial na VPS): registra na fila estimada, com teto que
     // cabe no que sobra do orçamento da action.
     const remainingMs = budgetMs - (Date.now() - startedAt);
-    const timeoutMs = Math.min(whisperTimeoutMsForSize(req.size), remainingMs);
+    let timeoutMs = Math.min(whisperTimeoutMsForSize(req.size), remainingMs);
+    if (req.keepGroqWindow && groqAllowed && !groqTried) {
+      // Um local travado não pode gastar a vez da Groq (a mesma conta de `groqFitsBudget`, com 5 s de sobra).
+      const beforeGroq = remainingMs - 2 * GROQ_TIMEOUT_MS - 15_000 - 5_000;
+      timeoutMs = Math.min(timeoutMs, Math.max(LOCAL_MIN_TIMEOUT_MS, beforeGroq));
+    }
     if (timeoutMs < 30_000) break;
     const messageId = req.queueMessageId;
     const localStart: { solo: boolean } | null = messageId
@@ -416,6 +423,9 @@ async function runEngines(ctx: ActionCtx, req: EngineRequest): Promise<EngineRes
 
   return lastFailure ? { status: "failed", ...lastFailure } : { status: "none" };
 }
+
+/** Piso do teto do local quando ele é encurtado para guardar a janela da Groq. */
+const LOCAL_MIN_TIMEOUT_MS = 60_000;
 
 /** Folga de 30 s abaixo do limite de 10 min de uma action do Convex. */
 const ACTION_BUDGET_MS = 570_000;
@@ -677,13 +687,15 @@ export const internalTranscribeMemberVoice = internalAction({
         startedAt,
         budgetMs: MEMBER_VOICE_BUDGET_MS,
         customerWaiting: false,
+        keepGroqWindow: true,
         prompt: args.prompt,
       });
       if (result.status === "none") return { status: "unavailable" };
       if (result.status === "failed") return { status: "failed" };
       const engine = result.groqModel ? `groq:${result.groqModel}` : ENGINE;
       const text = result.text.trim();
-      return text ? { status: "done", text, engine } : { status: "empty", engine };
+      // Suspeito = eco do vocabulário ou alucinação de silêncio: não é o que a pessoa disse.
+      return text && !result.suspect ? { status: "done", text, engine } : { status: "empty", engine };
     } catch {
       // Sem a mensagem do erro: ela pode carregar a URL do áudio.
       console.warn("[transcription] voz do membro: falha inesperada");

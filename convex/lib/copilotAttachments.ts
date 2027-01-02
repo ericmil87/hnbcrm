@@ -12,6 +12,11 @@ export const MAX_VOICE_BYTES = 20 * 1024 * 1024;
 export type AttachmentKind = "audio" | "image";
 type Container = "jpeg" | "png" | "webp" | "gif" | "ogg" | "webm" | "mp4" | "wav" | "mp3" | "aac";
 
+/** Mime the vision model gets for each image container. */
+const IMAGE_MIME_OF: Partial<Record<Container, string>> = {
+  jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
+};
+
 /** Accepted `Content-Type` per kind, with the containers its first bytes may show. */
 const ACCEPTED: Record<AttachmentKind, Record<string, Container[]>> = {
   image: {
@@ -51,11 +56,16 @@ function sniffContainer(b: Uint8Array): Container | null {
   return null;
 }
 
-/** The base mime when both the header and the bytes are accepted for `kind`; otherwise null. */
+/**
+ * The mime to store when both the header and the bytes are accepted for `kind`;
+ * otherwise null. An image may be mislabeled (a WebP named `foto.jpg`): any
+ * accepted image header goes, and the mime comes from the bytes.
+ */
 export function acceptedMime(kind: AttachmentKind, contentType: string | null, bytes: Uint8Array): string | null {
   const mime = baseMime(contentType);
   const containers = Object.prototype.hasOwnProperty.call(ACCEPTED[kind], mime) ? ACCEPTED[kind][mime]! : [];
   const found = sniffContainer(bytes);
+  if (kind === "image") return containers.length > 0 && found ? (IMAGE_MIME_OF[found] ?? null) : null;
   return found && containers.includes(found) ? mime : null;
 }
 

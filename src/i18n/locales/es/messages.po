@@ -44196,6 +44196,7 @@ msgstr "Servidor propio: disponible"
 msgid "Servidor próprio: indisponível"
 msgstr "Servidor propio: no disponible"
 
+#: src/components/copilot/useCopilotAttachments.ts
 #: src/hooks/useCopilotStream.ts
 msgid "Sessão expirada — faça login novamente"
 msgstr "Sesión expirada — inicia sesión de nuevo"

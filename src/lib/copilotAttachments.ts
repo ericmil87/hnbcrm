@@ -78,6 +78,9 @@ export function voiceUploadProblem(error: unknown): AttachmentProblem {
       return transcriptionProblem("bad_type");
     case "attachment_rate_limited":
       return transcriptionProblem("rate_limited");
+    case "attachment_failed":
+      // The server writes it in Portuguese; ours is translated.
+      return transcriptionProblem("failed");
     default:
       return { message: error.serverMessage || transcriptionProblem("failed").message, retry: true };
   }

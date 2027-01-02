@@ -221,7 +221,7 @@ export function useCopilotStream(
             if (event.type === "thread") {
               setThreadId(event.threadId as Id<"copilotThreads">);
               if (storageKeyRef.current) writeCopilotThread(storageKeyRef.current, event.threadId);
-              continue;
+              // No `continue`: the live turn also hears it (the image reading is over).
             }
             if (event.type === "error") {
               if (attachment && isAttachmentErrorCode(event.code)) {

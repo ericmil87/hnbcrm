@@ -181,8 +181,7 @@ describe("anexo de imagem", () => {
   it("o evento attachment liga a leitura; qualquer passo do turno desliga, também depois do merge", () => {
     const reading = applyStreamEvent(EMPTY_STREAM, { type: "attachment", stage: "reading_image" });
     expect(reading.readingImage).toBe(true);
-    expect(applyStreamEvent(reading, { type: "thread" }).readingImage).toBe(true);
-    for (const type of ["delta", "tool", "done", "error"]) {
+    for (const type of ["thread", "delta", "tool", "done", "error"]) {
       expect({ ...reading, ...applyStreamEvent(reading, { type, text: "a" }) }.readingImage).toBe(false);
     }
     expect(applyStreamEvent(EMPTY_STREAM, { type: "attachment", stage: "outro" })).toBe(EMPTY_STREAM);

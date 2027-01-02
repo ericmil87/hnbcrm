@@ -40,8 +40,9 @@ export const copilotAttachmentUpload = httpAction(async (ctx, request) => {
   let gate: { memberId: Id<"teamMembers">; refusal: string | null };
   try {
     gate = await ctx.runQuery(internal.copilotAttachments.internalGate, { organizationId });
-  } catch (e) {
-    return respond(401, { error: e instanceof Error ? e.message : "Não autenticado" });
+  } catch {
+    // A frase que a tela do stream mostra num 401.
+    return respond(401, { error: "Sessão expirada — faça login novamente" });
   }
   if (gate.refusal) return respond(403, { error: gate.refusal });
 

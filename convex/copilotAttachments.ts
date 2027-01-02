@@ -236,7 +236,12 @@ export const transcribeVoice = action({
       console.warn("[copilot] voz do painel: falha inesperada");
       return { status: "failed" };
     } finally {
-      await ctx.runMutation(internal.copilotAttachments.internalDiscardUpload, { storageId: claim.storageId });
+      // A failure here must not replace a finished transcript: the scheduled expiry collects the blob.
+      try {
+        await ctx.runMutation(internal.copilotAttachments.internalDiscardUpload, { storageId: claim.storageId });
+      } catch {
+        console.warn("[copilot] voz do painel: falha no descarte");
+      }
     }
   },
 });

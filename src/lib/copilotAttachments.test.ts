@@ -5,6 +5,8 @@ import {
   isAttachmentErrorCode,
   transcriptionProblem,
   validateImageFile,
+  voiceUploadProblem,
+  AttachmentUploadError,
   COPILOT_IMAGE_MAX_BYTES,
 } from "./copilotAttachments";
 
@@ -64,6 +66,13 @@ describe("imageSendProblem", () => {
       retry: true,
     });
     expect(imageSendProblem("outro").message).toBe("Não foi possível enviar a imagem.");
+  });
+});
+
+describe("voiceUploadProblem", () => {
+  it("falha do servidor no upload usa a frase traduzida da tela, não o texto dele", () => {
+    const problem = voiceUploadProblem(new AttachmentUploadError("attachment_failed", "texto do servidor"));
+    expect(problem).toEqual(transcriptionProblem("failed"));
   });
 });
 

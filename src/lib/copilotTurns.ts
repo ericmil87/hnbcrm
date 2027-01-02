@@ -112,6 +112,8 @@ export function applyStreamEvent(
   if (event.type === "attachment") {
     return event.stage === "reading_image" ? { ...state, readingImage: true } : state;
   }
+  // The thread is announced once the image was read: from here on the model is thinking.
+  if (event.type === "thread") return state.readingImage ? { ...state, readingImage: false } : state;
   const next = applyTurnEvent(state, event);
   // Anything that happens to the turn means the reading is over. Explicit `false`: callers merge.
   return state.readingImage && next !== state ? { ...next, readingImage: false } : next;
