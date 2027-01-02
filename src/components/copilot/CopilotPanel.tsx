@@ -399,7 +399,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
 
       {/* Composer */}
       <div className="shrink-0 space-y-2 border-t border-border p-3 md:p-4">
-        <VoiceStatus voice={{ ...voice, discard: cancelVoice }} />
+        <VoiceStatus voice={{ ...voice, discard: cancelVoice }} onOpenSettings={props.onClose} />
         {image && <ImagePreview file={image} uploading={uploading} onRemove={removeImage} />}
         {imageProblem && (
           <ProblemLine problem={imageProblem} onOpenSettings={props.onClose}>

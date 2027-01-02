@@ -238,6 +238,18 @@ describe("Copiloto: voz", () => {
     expect(transcribeVoice).not.toHaveBeenCalled();
   });
 
+  it("IA desligada no upload da voz: link para os recursos da IA, sem tentar de novo", async () => {
+    uploadRefusal = () => new Response(JSON.stringify({ error: "x", code: "ai_disabled" }), { status: 403 });
+    render(ui());
+    await record();
+    await finish();
+    expect(await screen.findByRole("link", { name: "Abrir configurações" })).toHaveAttribute(
+      "href",
+      "/app/configuracoes?secao=ai-features"
+    );
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  });
+
   it("falhou: a gravação fica para tentar de novo", async () => {
     transcribeVoice.mockRejectedValueOnce(new Error("offline"));
     render(ui());

@@ -25,7 +25,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requireAuth, isMembershipRevoked, isActiveMemberOf } from "./lib/auth";
 import { assertAgentCan, orgAiActive } from "./lib/agentSecurity";
-import { captionOfImageMessage, copilotGateError } from "./lib/copilotAttachments";
+import { captionOfImageMessage, copilotGateRefusal } from "./lib/copilotAttachments";
 import { isSchedCopilotReadTool, isSchedCopilotWriteTool } from "./lib/schedCopilotTools";
 import { runSchedCopilotReadTool, runSchedCopilotWriteTool, schedSessionInfo } from "./lib/schedCopilotOps";
 import {
@@ -297,8 +297,8 @@ export const internalResolveSession = internalQuery({
     const member = await requireAuth(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    const refusal = copilotGateError(org);
-    if (refusal) throw new Error(refusal);
+    const refusal = copilotGateRefusal(org);
+    if (refusal) throw new Error(refusal.message);
     const aiConfig = org.settings.aiConfig!;
     return {
       member: { _id: member._id, name: member.name, role: member.role },

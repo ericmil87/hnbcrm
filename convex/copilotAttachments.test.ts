@@ -13,6 +13,17 @@ import schema from "./schema";
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
 const discardFails = vi.hoisted(() => ({ on: false }));
+const attachFails = vi.hoisted(() => ({ on: false }));
+vi.mock("./lib/copilotUploadOps", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./lib/copilotUploadOps")>();
+  return {
+    ...real,
+    attachUploadBlob: async (...args: Parameters<typeof real.attachUploadBlob>) => {
+      if (attachFails.on) throw new Error("boom");
+      return await real.attachUploadBlob(...args);
+    },
+  };
+});
 vi.mock("./lib/fileRefs", async (importOriginal) => {
   const real = await importOriginal<typeof import("./lib/fileRefs")>();
   return {
@@ -33,6 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   discardFails.on = false;
+  attachFails.on = false;
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -234,7 +246,16 @@ describe("rota de upload", slow, () => {
     const off = await seedOrg(t, "c", { copilotEnabled: false });
     expect((await post(t, s, "image/png", { anonymous: true })).status).toBe(401);
     expect((await post(t, { ...s, userId: other.userId }, "image/png")).status).toBe(401);
-    expect((await post(t, off, "image/png")).status).toBe(403);
+    expect(await post(t, off, "image/png")).toMatchObject({ status: 403, json: { code: "copilot_disabled" } });
+    const noAi = await seedOrg(t, "d");
+    await t.run(async (ctx) => {
+      const org = await ctx.db.get(noAi.organizationId);
+      await ctx.db.patch(noAi.organizationId, {
+        settings: { ...org!.settings, aiConfig: { ...org!.settings.aiConfig!, enabled: false } },
+      });
+    });
+    expect(await post(t, noAi, "image/png")).toMatchObject({ status: 403, json: { code: "ai_disabled" } });
+    expect((await stream(t, noAi, { message: "oi" })).json).toMatchObject({ code: "ai_disabled" });
     expect(await blobs(t)).toHaveLength(0);
   });
 
@@ -293,6 +314,148 @@ describe("rota de upload", slow, () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await exists(t, id)).toBe(false);
     expect(await uploads(t)).toHaveLength(0);
+  });
+});
+
+const MINUTE = 60_000;
+
+/** What the route leaves behind when the action dies before recording the `storageId`. */
+async function deadUpload(t: T, s: Seed, bytes: Uint8Array, opts: { stored: boolean }) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  await t.mutation(internal.copilotAttachments.internalRecordUpload, {
+    organizationId: s.organizationId,
+    memberId: s.memberId,
+    kind: "image",
+    mimeType: "image/png",
+    size: bytes.byteLength,
+    sha256: Buffer.from(digest).toString("hex"),
+  });
+  return opts.stored ? await t.run((ctx) => ctx.storage.store(new Blob([bytes as BlobPart]))) : null;
+}
+
+/** Only the cron: the clock jumps without running the expiry scheduled at upload. */
+async function sweepAfter(t: T, ms: number) {
+  vi.setSystemTime(Date.now() + ms);
+  await t.mutation(internal.copilotAttachments.internalSweepStaleUploads, {});
+}
+
+describe("varredura de uploads", slow, () => {
+  test("action morta entre a linha e o storageId: apaga o blob certo e só ele", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const bytes = bytesFor("image/png", 64);
+    const put = (content: Uint8Array) => t.run((ctx) => ctx.storage.store(new Blob([content as BlobPart])));
+    await deadUpload(t, s, bytes, { stored: false });
+    // All born in the window and before the orphan: same bytes in `files`, same bytes with its own row, same size.
+    const filed = await put(bytes);
+    await t.run((ctx) =>
+      ctx.db.insert("files", {
+        organizationId: s.organizationId, storageId: filed, name: "a.png", mimeType: "image/png", size: 64,
+        fileType: "other", createdAt: Date.now(),
+      })
+    );
+    const twin = (await post(t, s, "image/png", { bytes })).json.storageId!;
+    const sameSize = await put(bytesFor("image/webp", 64));
+    const orphan = await put(bytes);
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    // In use, so the sweep leaves `twin`'s row alone and only the dead upload is collected.
+    await t.mutation(internal.copilotAttachments.internalClaimUpload, {
+      organizationId: s.organizationId, memberId: s.memberId, storageId: twin, kind: "image",
+    });
+    await t.mutation(internal.copilotAttachments.internalSweepStaleUploads, {});
+    expect(await exists(t, orphan)).toBe(false);
+    for (const id of [filed, twin, sameSize]) expect(await exists(t, id)).toBe(true);
+    expect((await uploads(t)).map((u) => u.storageId)).toEqual([twin]);
+  });
+
+  test("blob igual fora da janela de criação fica; linha sem blob sai", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const bytes = bytesFor("image/png", 64);
+    await deadUpload(t, s, bytes, { stored: false });
+    vi.setSystemTime(Date.now() + 3 * MINUTE);
+    const later = await t.run((ctx) => ctx.storage.store(new Blob([bytes as BlobPart])));
+    await sweepAfter(t, 31 * MINUTE);
+    expect(await uploads(t)).toHaveLength(0);
+    expect(await exists(t, later)).toBe(true);
+  });
+
+  test("velhos saem, usados ou não; recentes e em uso ficam", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const claim = (storageId: Id<"_storage">) =>
+      t.mutation(internal.copilotAttachments.internalClaimUpload, {
+        organizationId: s.organizationId, memberId: s.memberId, storageId, kind: "audio",
+      });
+    const unused = await upload(t, s, "audio/ogg");
+    const used = await upload(t, s, "audio/ogg");
+    await claim(used);
+    const busy = await upload(t, s, "audio/ogg");
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    const fresh = await upload(t, s, "audio/ogg");
+    await claim(busy);
+    await t.mutation(internal.copilotAttachments.internalSweepStaleUploads, {});
+    expect(await Promise.all([unused, used, busy, fresh].map((id) => exists(t, id)))).toEqual([false, false, true, true]);
+    expect((await uploads(t)).map((u) => u.storageId).sort()).toEqual([busy, fresh].sort());
+  });
+
+  test("segue por cursor além de um lote, com o mesmo `before`", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const ids: Id<"_storage">[] = [];
+    for (let i = 0; i < 28; i++) ids.push(await upload(t, s, "audio/ogg"));
+    // Without this the scheduled expiries would clean everything, continuation or not.
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) await ctx.scheduler.cancel(job._id);
+    });
+    vi.setSystemTime(Date.now() + 31 * MINUTE);
+    // convex-test's cursor is the id of the page's last doc (a real one is an index position): keep that row.
+    await t.mutation(internal.copilotAttachments.internalClaimUpload, {
+      organizationId: s.organizationId, memberId: s.memberId, storageId: ids[24]!, kind: "audio",
+    });
+    const before = Date.now() - 30 * MINUTE;
+    await t.mutation(internal.copilotAttachments.internalSweepStaleUploads, {});
+    expect(await uploads(t)).toHaveLength(4);
+    const next = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.state.kind === "pending")
+    );
+    expect(next).toHaveLength(1);
+    expect(next[0]!.args[0]).toMatchObject({ before, cursor: expect.any(String) });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await uploads(t)).map((u) => u.storageId)).toEqual([ids[24]]);
+    expect(await blobs(t)).toHaveLength(1);
+  });
+
+  test("falha do store: a linha sai, e um blob igual de outra origem na janela sobrevive à varredura", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const bytes = bytesFor("image/png", 64);
+    // convex-test hashes the blob inside `store`.
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockRejectedValueOnce(new Error("boom"));
+    expect(await post(t, s, "image/png", { bytes })).toMatchObject({ status: 500, json: { code: "attachment_failed" } });
+    expect(await uploads(t)).toHaveLength(0);
+    expect(await blobs(t)).toHaveLength(0);
+    const foreign = await t.run((ctx) => ctx.storage.store(new Blob([bytes as BlobPart])));
+    await sweepAfter(t, 31 * MINUTE);
+    expect(await exists(t, foreign)).toBe(true);
+  });
+
+  test("falha ao completar a linha: saem o blob e a linha", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    attachFails.on = true;
+    expect(await post(t, s, "image/png")).toMatchObject({ status: 500, json: { code: "attachment_failed" } });
+    expect(await uploads(t)).toHaveLength(0);
+    expect(await blobs(t)).toHaveLength(0);
+  });
+
+  test("CRONS_DISABLED: não faz nada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedOrg(t, "a");
+    const id = await upload(t, s, "audio/ogg");
+    vi.stubEnv("CRONS_DISABLED", "1");
+    await sweepAfter(t, 31 * MINUTE);
+    expect(await exists(t, id)).toBe(true);
   });
 });
 
@@ -508,12 +671,12 @@ describe("imagem no turno", slow, () => {
     expect(await exists(t, id)).toBe(true);
 
     await disableCopilot(t, s);
-    expect((await stream(t, s, img(id))).status).toBe(403);
+    expect(await stream(t, s, img(id))).toMatchObject({ status: 403, json: { code: "copilot_disabled" } });
     expect(await exists(t, id)).toBe(false);
 
     const capped = await upload(t, other, "image/png");
     await capSpend(t, other);
-    expect((await stream(t, other, img(capped))).status).toBe(403);
+    expect(await stream(t, other, img(capped))).toMatchObject({ status: 403, json: { code: "spend_cap" } });
     expect(await exists(t, capped)).toBe(false);
     expect(calls).toHaveLength(0);
   });

@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.108.1] - 2027-01-02
+
+### Copiloto: acabamento de voz e imagem
+
+- **Aviso certo quando o anexo é recusado.** Se a IA ou o Copiloto estiver desligado na conta, ou o limite de gasto da IA tiver sido atingido, o painel agora diz isso e aponta onde resolver em Configurações. Antes aparecia só uma falha genérica com "Tentar de novo".
+- **Limpeza garantida dos arquivos enviados.** Além do descarte em 15 minutos, uma verificação de hora em hora apaga qualquer áudio ou imagem que tenha sobrado, inclusive depois de uma falha no meio do envio.
+
 ## [0.108.0] - 2027-01-02
 
 ### Copiloto: voz e imagem no painel

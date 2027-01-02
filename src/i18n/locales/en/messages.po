@@ -4737,6 +4737,10 @@ msgstr "The AI is active in your organization. LGPD acknowledgment recorded."
 msgid "a IA está desativada"
 msgstr "the AI is turned off"
 
+#: src/lib/copilotAttachments.ts
+msgid "A IA está desligada nesta conta. Ligue em Configurações → Recursos da IA."
+msgstr "AI is off in this account. Turn it on in Settings → AI features."
+
 #: src/lib/agendaHumanConfirm.ts
 msgid "A IA está desligada, então o sistema só sugere."
 msgstr "AI is turned off, so the system only suggests."
@@ -33785,6 +33789,10 @@ msgstr "Chat content is stored on the platform as part of the organization's cus
 msgid "O controlador dos dados de cadastro, de cobrança e de contato comercial é:"
 msgstr "The controller of sign-up, billing and business contact data is:"
 
+#: src/lib/copilotAttachments.ts
+msgid "O Copiloto está desligado nesta conta. Um administrador pode ligar em Configurações."
+msgstr "The Copilot is off in this account. An administrator can turn it on in Settings."
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação."
 msgstr "Copilot answers questions about your data and prepares actions. Before changing anything, it shows what it will do and waits for your confirmation."
@@ -34144,6 +34152,10 @@ msgstr "The lead returns to the \"{nomeEtapa}\" stage and no longer counts as lo
 #: src/lib/agendaConfigForms.ts
 msgid "O lembrete precisa ser antes do fim do prazo."
 msgstr "The reminder must come before the deadline."
+
+#: src/lib/copilotAttachments.ts
+msgid "O limite de gasto da IA desta conta foi atingido. Um administrador pode ver em Configurações → Uso e limites de gasto."
+msgstr "This account has reached its AI spending limit. An administrator can check it in Settings → Usage and spending limits."
 
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."

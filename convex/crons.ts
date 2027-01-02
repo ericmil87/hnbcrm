@@ -164,4 +164,8 @@ crons.interval("scheduling outcome pending", { hours: 1 }, internal.schedulingJo
 crons.interval("webhook deliveries sweep", { minutes: 15 }, internal.webhookDeliveries.internalSweepStaleWorkers, {});
 crons.daily("webhook deliveries retention", { hourUTC: 6, minuteUTC: 40 }, internal.webhookDeliveries.internalPurgeOldDeliveries, {});
 
+// Anexos do Copiloto do painel (`copilotUploads`) com mais de 30 min: rede de segurança do descarte
+// agendado no upload (restore de backup, falha repetida, action morta). `cronsDisabled()` dentro.
+crons.interval("copilot uploads sweep", { hours: 1 }, internal.copilotAttachments.internalSweepStaleUploads, {});
+
 export default crons;

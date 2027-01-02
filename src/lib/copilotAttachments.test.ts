@@ -76,6 +76,25 @@ describe("voiceUploadProblem", () => {
   });
 });
 
+describe("upload recusado pela conta (403)", () => {
+  it.each([
+    ["ai_disabled", "Configurações → Recursos da IA", true],
+    ["copilot_disabled", "Copiloto está desligado nesta conta", false],
+    ["spend_cap", "limite de gasto da IA desta conta foi atingido", false],
+  ])("%s: mesma frase para voz e imagem, sem nova tentativa", (code, text, settings) => {
+    const voice = voiceUploadProblem(new AttachmentUploadError(code, undefined));
+    expect(voice.message).toContain(text);
+    expect(voice.retry).toBe(false);
+    expect(voice.settings === true).toBe(settings);
+    expect(imageSendProblem(code)).toEqual(voice);
+  });
+
+  it.each([undefined, "outro"])("sem código conhecido (%s) fica a falha genérica, com nova tentativa", (code) => {
+    expect(voiceUploadProblem(new AttachmentUploadError(code, undefined))).toEqual(transcriptionProblem("failed"));
+    expect(imageSendProblem(code)).toEqual({ message: "Não foi possível enviar a imagem.", retry: true });
+  });
+});
+
 describe("appendTranscript", () => {
   it("acrescenta ao que já foi digitado", () => {
     expect(appendTranscript("", " olá ")).toBe("olá");

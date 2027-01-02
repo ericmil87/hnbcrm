@@ -13,7 +13,7 @@ const timer = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60)
 const ICON_BUTTON = "h-11 w-11 shrink-0 !p-0 rounded-full";
 
 /** Recording, transcribing or what went wrong: one quiet line above the text box. */
-export function VoiceStatus({ voice }: { voice: CopilotVoice }) {
+export function VoiceStatus({ voice, onOpenSettings }: { voice: CopilotVoice; onOpenSettings: () => void }) {
   const { phase, problem, captureError } = voice;
   if (phase === "recording") {
     const time = timer(voice.elapsed);
@@ -49,7 +49,7 @@ export function VoiceStatus({ voice }: { voice: CopilotVoice }) {
   }
   if (problem) {
     return (
-      <ProblemLine problem={problem}>
+      <ProblemLine problem={problem} onOpenSettings={onOpenSettings}>
         {problem.retry && <RetryButton onClick={voice.retry} />}
         <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={voice.discard}>
           <Trans>Descartar gravação</Trans>

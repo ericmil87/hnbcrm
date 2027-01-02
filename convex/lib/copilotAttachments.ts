@@ -69,11 +69,15 @@ export function acceptedMime(kind: AttachmentKind, contentType: string | null, b
   return found && containers.includes(found) ? mime : null;
 }
 
-/** The panel turn's org gate (master AI + Copilot toggle): the refusal text, or null. */
-export function copilotGateError(org: Doc<"organizations">): string | null {
-  if (!orgAiActive(org)) return "IA não está ativada nesta organização";
+/** The panel turn's org gate (master AI + Copilot toggle): the refusal, or null. */
+export function copilotGateRefusal(
+  org: Doc<"organizations">
+): { code: "ai_disabled" | "copilot_disabled"; message: string } | null {
+  if (!orgAiActive(org)) return { code: "ai_disabled", message: "IA não está ativada nesta organização" };
   // P3: toggle específico do copiloto sob o mestre (undefined = ligado).
-  if (org.settings.aiConfig?.copilotEnabled === false) return "O Copiloto está desativado nesta organização";
+  if (org.settings.aiConfig?.copilotEnabled === false) {
+    return { code: "copilot_disabled", message: "O Copiloto está desativado nesta organização" };
+  }
   return null;
 }
 

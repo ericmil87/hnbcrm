@@ -4737,6 +4737,10 @@ msgstr "La IA está activa en tu organización. Reconocimiento LGPD registrado."
 msgid "a IA está desativada"
 msgstr "la IA está desactivada"
 
+#: src/lib/copilotAttachments.ts
+msgid "A IA está desligada nesta conta. Ligue em Configurações → Recursos da IA."
+msgstr "La IA está desactivada en esta cuenta. Actívala en Configuración → Funciones de la IA."
+
 #: src/lib/agendaHumanConfirm.ts
 msgid "A IA está desligada, então o sistema só sugere."
 msgstr "La IA está desactivada, así que el sistema solo sugiere."
@@ -33785,6 +33789,10 @@ msgstr "El contenido de las conversaciones se almacena en la plataforma como par
 msgid "O controlador dos dados de cadastro, de cobrança e de contato comercial é:"
 msgstr "El controlador de los datos de registro, de cobro y de contacto comercial es:"
 
+#: src/lib/copilotAttachments.ts
+msgid "O Copiloto está desligado nesta conta. Um administrador pode ligar em Configurações."
+msgstr "El Copiloto está desactivado en esta cuenta. Un administrador puede activarlo en Configuración."
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação."
 msgstr "El Copiloto responde sobre tus datos y prepara acciones. Antes de cambiar algo, te muestra lo que va a hacer y espera tu confirmación."
@@ -34144,6 +34152,10 @@ msgstr "El lead vuelve a la etapa \"{nomeEtapa}\" y deja de contar como perdido 
 #: src/lib/agendaConfigForms.ts
 msgid "O lembrete precisa ser antes do fim do prazo."
 msgstr "El recordatorio debe ser antes del final del plazo."
+
+#: src/lib/copilotAttachments.ts
+msgid "O limite de gasto da IA desta conta foi atingido. Um administrador pode ver em Configurações → Uso e limites de gasto."
+msgstr "Se alcanzó el límite de gasto de IA de esta cuenta. Un administrador puede revisarlo en Configuración → Uso y límites de gasto."
 
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."

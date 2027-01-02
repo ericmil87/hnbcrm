@@ -68,6 +68,30 @@ export class AttachmentUploadError extends Error {
   }
 }
 
+/** The account does not allow the upload (403); `null` for any other code. Same for voice and image. */
+function accountRefusal(code: string | undefined): AttachmentProblem | null {
+  switch (code) {
+    case "ai_disabled":
+      return {
+        message: t`A IA está desligada nesta conta. Ligue em Configurações → Recursos da IA.`,
+        retry: false,
+        settings: true,
+      };
+    case "copilot_disabled":
+      return {
+        message: t`O Copiloto está desligado nesta conta. Um administrador pode ligar em Configurações.`,
+        retry: false,
+      };
+    case "spend_cap":
+      return {
+        message: t`O limite de gasto da IA desta conta foi atingido. Um administrador pode ver em Configurações → Uso e limites de gasto.`,
+        retry: false,
+      };
+    default:
+      return null;
+  }
+}
+
 /** A recording that did not get to the server. */
 export function voiceUploadProblem(error: unknown): AttachmentProblem {
   if (!(error instanceof AttachmentUploadError)) return transcriptionProblem("failed");
@@ -82,7 +106,12 @@ export function voiceUploadProblem(error: unknown): AttachmentProblem {
       // The server writes it in Portuguese; ours is translated.
       return transcriptionProblem("failed");
     default:
-      return { message: error.serverMessage || transcriptionProblem("failed").message, retry: true };
+      return (
+        accountRefusal(error.code) ?? {
+          message: error.serverMessage || transcriptionProblem("failed").message,
+          retry: true,
+        }
+      );
   }
 }
 
@@ -105,7 +134,7 @@ export function isAttachmentErrorCode(code: string | undefined): code is Attachm
 /** A send with an image that the server did not take. `serverMessage` is already translated. */
 export function imageSendProblem(code: string | undefined, serverMessage?: string): AttachmentProblem {
   if (!isAttachmentErrorCode(code)) {
-    return { message: serverMessage || t`Não foi possível enviar a imagem.`, retry: true };
+    return accountRefusal(code) ?? { message: serverMessage || t`Não foi possível enviar a imagem.`, retry: true };
   }
   switch (code) {
     case "attachment_too_large":

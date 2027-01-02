@@ -4737,6 +4737,10 @@ msgstr "A IA está ativa na sua organização. Reconhecimento LGPD registrado."
 msgid "a IA está desativada"
 msgstr "a IA está desativada"
 
+#: src/lib/copilotAttachments.ts
+msgid "A IA está desligada nesta conta. Ligue em Configurações → Recursos da IA."
+msgstr "A IA está desligada nesta conta. Ligue em Configurações → Recursos da IA."
+
 #: src/lib/agendaHumanConfirm.ts
 msgid "A IA está desligada, então o sistema só sugere."
 msgstr "A IA está desligada, então o sistema só sugere."
@@ -33785,6 +33789,10 @@ msgstr "O conteúdo das conversas é armazenado na plataforma como parte do hist
 msgid "O controlador dos dados de cadastro, de cobrança e de contato comercial é:"
 msgstr "O controlador dos dados de cadastro, de cobrança e de contato comercial é:"
 
+#: src/lib/copilotAttachments.ts
+msgid "O Copiloto está desligado nesta conta. Um administrador pode ligar em Configurações."
+msgstr "O Copiloto está desligado nesta conta. Um administrador pode ligar em Configurações."
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação."
 msgstr "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação."
@@ -34144,6 +34152,10 @@ msgstr "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como perdido
 #: src/lib/agendaConfigForms.ts
 msgid "O lembrete precisa ser antes do fim do prazo."
 msgstr "O lembrete precisa ser antes do fim do prazo."
+
+#: src/lib/copilotAttachments.ts
+msgid "O limite de gasto da IA desta conta foi atingido. Um administrador pode ver em Configurações → Uso e limites de gasto."
+msgstr "O limite de gasto da IA desta conta foi atingido. Um administrador pode ver em Configurações → Uso e limites de gasto."
 
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."
