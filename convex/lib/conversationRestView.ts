@@ -1,7 +1,7 @@
 /**
  * `GET /api/v1/conversations` como FILA (frente N, P1-6): cursor por última mensagem e a projeção enxuta
  * `view=compact`. Puro, sem ctx. O formato `full` (padrão da rota) é a linha de sempre
- * (`conversations.internalGetConversations`), com lead, contato e responsável inteiros.
+ * (`conversations.internalGetConversations`), com lead e contato inteiros e o responsável em cartão.
  */
 import { isAiPaused } from "./conversationAiMode";
 
@@ -50,7 +50,7 @@ function personName(contact: Record<string, unknown> | null | undefined): string
 
 /**
  * Linha enxuta da lista (`view=compact`): o que um agente precisa para decidir "o que responder agora",
- * sem lead, contato e responsável inteiros (o E2E mediu 3–4 KB por conversa no formato `full`).
+ * sem lead e contato inteiros (o E2E mediu 3–4 KB por conversa no formato `full`).
  */
 export function compactConversationRow(row: Record<string, any>) {
   const lead = (row.lead ?? null) as Record<string, any> | null;

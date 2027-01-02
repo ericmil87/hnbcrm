@@ -14,9 +14,11 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { clientCandidateName, clientCandidateSub, type ClientCandidate } from "@/lib/agendaClientPicker";
-import { clearsAcceptance, QUICK_PEOPLE, quickBookArgs, quickErrors, quickFailure, quickPin, type QuickErrors, type QuickFailure, type QuickForm } from "@/lib/agendaQuickBook";
+import { clearsAcceptance, dropsPicked, QUICK_PEOPLE, quickBookArgs, quickErrors, quickFailure, quickMore, quickPin, quickPlaces, quickStart, type QuickErrors, type QuickFailure, type QuickForm } from "@/lib/agendaQuickBook";
+import type { AgendaView } from "@/lib/agendaViewParams";
+import type { ExceptionLite, ResourceLite } from "../../../../convex/lib/schedAvailability";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
-import { minutesLabel, zonedDateKey, zonedMinutes, zonedWhenPhrase, type LocalDate } from "@/lib/agendaZone";
+import { isValidLocalDate, minutesLabel, zonedDateKey, zonedMinutes, zonedWhenPhrase, type LocalDate } from "@/lib/agendaZone";
 import { chosenDurationMin, defaultServiceId, newIdempotencyKey, timeInputValue, undoFreshBooking, undoRefusedText, violationText, type OfferedSlot, type ServiceLike } from "@/lib/bookingFlow";
 import { mutationErrorMessage } from "@/lib/errors";
 import { VOCAB } from "@/lib/vocab";
@@ -31,6 +33,8 @@ export interface QuickBookViewProps {
   form: QuickForm;
   onChange: (patch: Partial<QuickForm>) => void;
   services: readonly ServiceLike[];
+  /** Salas e profissionais que o serviço aceita; com um só (ou em grupo) não há o que escolher. */
+  places?: ReadonlyArray<{ _id: string; name: string; kind: string }>;
   /** Contatos parecidos com o nome digitado (vazio = nada a sugerir). */
   suggestions: readonly ClientCandidate[];
   errors: QuickErrors;
@@ -45,9 +49,10 @@ export interface QuickBookViewProps {
 }
 
 /** Folha da marcação rápida, só por props. Aviso de regra aparece aqui mesmo e o botão vira "Marcar mesmo assim". */
-export function QuickBookView({ context, placeNotUsed, onOpenExisting, form, onChange, services, suggestions, errors, failure, resourceNames, tz, busy, onPickAlternative, onSubmit, onMore }: QuickBookViewProps) {
+export function QuickBookView({ context, placeNotUsed, onOpenExisting, form, onChange, services, places = [], suggestions, errors, failure, resourceNames, tz, busy, onPickAlternative, onSubmit, onMore }: QuickBookViewProps) {
   const service = services.find((s) => s._id === form.serviceId);
   const variants = service?.variants ?? [];
+  const choosePlace = form.people === 1 && places.length > 1;
   const canForce = failure !== null && failure.accept.length > 0;
   return (
     <form
@@ -121,10 +126,20 @@ export function QuickBookView({ context, placeNotUsed, onOpenExisting, form, onC
         })}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+        <FormField label={t`Dia`} error={errors.date}>
+          {(aria) => <Input {...aria} type="date" value={form.date} disabled={busy} onChange={(e) => onChange({ date: e.target.value })} />}
+        </FormField>
         <FormField label={t`Hora`} error={errors.time}>
           {(aria) => <Input {...aria} type="time" value={form.time} disabled={busy} onChange={(e) => onChange({ time: e.target.value })} />}
         </FormField>
+        {choosePlace && (
+          <FormField label={places.every((p) => p.kind === "room") ? VOCAB.scheduling.resource.room.title : t`Sala ou profissional`}>
+            {(aria) => (
+              <Select {...aria} value={places.some((p) => p._id === form.resourceId) ? form.resourceId : ""} disabled={busy} onValueChange={(resourceId) => onChange({ resourceId })} options={[{ value: "", label: t`Automático` }, ...places.map((p) => ({ value: p._id, label: p.name }))]} />
+            )}
+          </FormField>
+        )}
         <FormField label={t`Sinal pago (R$)`} error={errors.deposit}>
           {(aria) => <Input {...aria} inputMode="decimal" autoComplete="off" placeholder="0,00" value={form.deposit} disabled={busy} onChange={(e) => onChange({ deposit: e.target.value })} />}
         </FormField>
@@ -198,29 +213,39 @@ export function QuickBookView({ context, placeNotUsed, onOpenExisting, form, onC
 interface QuickBookSheetProps {
   organizationId: Id<"organizations">;
   dateLabel: (date: LocalDate) => string;
+  /** Visão e dia da tela; com `minute` (horário tocado), o dia é exatamente este. */
+  view: AgendaView;
   date: LocalDate;
-  minute: number;
-  resource?: { _id: string; kind: string; name: string };
-  resources: ReadonlyArray<{ _id: string; name: string; kind: string }>;
+  /** Ausente = aberta pelo "+": dia e hora iniciais saem de `quickStart`. */
+  minute?: number;
+  now: number;
+  resourceId?: string;
+  resources: readonly ResourceLite[];
+  closures: readonly ExceptionLite[];
   services: readonly ServiceLike[];
   preferredServiceId?: string | null;
   tz: string;
   onClose: () => void;
-  onMore: () => void;
+  /** Leva ao fluxo completo o dia, a hora e o lugar que estão na folha. */
+  onMore: (at: { date: LocalDate; minute?: number; resource?: ResourceLite }) => void;
   onOpenAppointment: (id: Id<"schedAppointments">) => void;
 }
 
 /** Contêiner: sugere contatos (2+ letras), marca pela mesma mutation do fluxo completo e oferece "Desfazer". */
-export function QuickBookSheet({ organizationId, dateLabel, date, minute, resource, resources, services, preferredServiceId, tz, onClose, onMore, onOpenAppointment }: QuickBookSheetProps) {
+export function QuickBookSheet({ organizationId, dateLabel, view, date, minute, now, resourceId, resources, closures, services, preferredServiceId, tz, onClose, onMore, onOpenAppointment }: QuickBookSheetProps) {
   const book = useMutation(api.schedulingMutations.bookAppointment);
   const undo = useMutation(api.schedulingMutations.undoBooking);
+  const [start] = useState(() => {
+    const serviceId = defaultServiceId(services, preferredServiceId) ?? "";
+    return { serviceId, ...(minute !== undefined ? { date, minute } : quickStart({ view, date, now, tz, resourceId, resources, closures, service: services.find((s) => s._id === serviceId) })) };
+  });
   const [form, setForm] = useState<QuickForm>(() => ({
-    name: "", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: defaultServiceId(services, preferredServiceId) ?? "", variantKey: "", time: timeInputValue(minute),
+    name: "", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: start.serviceId, variantKey: "", date: start.date, time: timeInputValue(start.minute), resourceId: resourceId ?? "",
   }));
-  /** Dia e lugar podem mudar ao aceitar uma alternativa do servidor. */
-  const [place, setPlace] = useState<{ date: LocalDate; resource?: { _id: string; kind: string; name: string } }>(() => ({ date, resource }));
   const [key, setKey] = useState(() => newIdempotencyKey());
   const [failure, setFailure] = useState<QuickFailure | null>(null);
+  /** Alternativa do servidor aceita: o lugar dela vai junto até mudar quando, onde, o quê ou quantos. */
+  const [picked, setPicked] = useState<OfferedSlot | null>(null);
   const [existingId, setExistingId] = useState<Id<"schedAppointments"> | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -229,9 +254,11 @@ export function QuickBookSheet({ organizationId, dateLabel, date, minute, resour
   const searching = form.contactId === null && term.length >= 2;
   const found = useQuery(api.contacts.searchContacts, searching ? { organizationId, searchText: term, limit: 4 } : "skip") as ClientCandidate[] | undefined;
   const service = services.find((s) => s._id === form.serviceId);
+  const resource = resources.find((r) => r._id === form.resourceId);
 
   const change = (patch: Partial<QuickForm>) => {
     setForm((f) => ({ ...f, ...patch }));
+    if (dropsPicked(patch)) setPicked(null);
     // Aviso aceito vale para o que estava na tela: mudou quem, quando ou o quê, o servidor confere de novo.
     if (clearsAcceptance(patch)) {
       setFailure(null);
@@ -247,7 +274,7 @@ export function QuickBookSheet({ organizationId, dateLabel, date, minute, resour
 
   const submit = async () => {
     if (busy) return;
-    const args = quickBookArgs(form, { organizationId, date: place.date, tz, service, resource: place.resource, idempotencyKey: key, force: failure?.accept });
+    const args = quickBookArgs(form, { organizationId, tz, service, resource, picked, idempotencyKey: key, force: failure?.accept });
     if (!args) {
       setShowErrors(true);
       return;
@@ -273,23 +300,24 @@ export function QuickBookSheet({ organizationId, dateLabel, date, minute, resour
   };
 
   const pickAlternative = (s: OfferedSlot) => {
-    const room = resources.find((r) => s.resourceIds.includes(r._id) && r.kind === (place.resource?.kind ?? "room"));
-    setPlace({ date: zonedDateKey(s.startTime, tz), resource: room });
+    const room = resources.find((r) => s.resourceIds.includes(r._id) && r.kind === (resource?.kind ?? "room"));
     setKey(newIdempotencyKey());
-    change({ time: minutesLabel(zonedMinutes(s.startTime, tz)) });
+    change({ date: zonedDateKey(s.startTime, tz), resourceId: room?._id ?? "", time: minutesLabel(zonedMinutes(s.startTime, tz)) });
+    setPicked(s);
   };
 
-  const pinned = quickPin(form.people, place.resource, service).length > 0;
-  const context = [dateLabel(place.date), pinned ? place.resource?.name : undefined].filter(Boolean).join(" · ");
+  const pinned = quickPin(form.people, resource, service).length > 0;
+  const context = [isValidLocalDate(form.date) ? dateLabel(form.date) : undefined, picked?.resourceNames.length ? picked.resourceNames.join(", ") : pinned ? resource?.name : undefined].filter(Boolean).join(" · ");
   return (
     <AgendaSheet open onClose={onClose} title={VOCAB.scheduling.book}>
       <QuickBookView
         context={context}
-        placeNotUsed={form.people === 1 && service && !pinned ? place.resource?.name : undefined}
+        placeNotUsed={form.people === 1 && service && !pinned ? resource?.name : undefined}
         onOpenExisting={existingId ? () => onOpenAppointment(existingId) : undefined}
         form={form}
         onChange={change}
         services={services}
+        places={quickPlaces(resources, service)}
         suggestions={searching ? (found ?? []).filter((c) => clientCandidateName(c) !== "") : []}
         errors={showErrors ? quickErrors(form) : {}}
         failure={failure}
@@ -298,7 +326,7 @@ export function QuickBookSheet({ organizationId, dateLabel, date, minute, resour
         busy={busy}
         onPickAlternative={pickAlternative}
         onSubmit={() => void submit()}
-        onMore={onMore}
+        onMore={() => onMore({ ...quickMore(form, { today: zonedDateKey(now, tz), suggestedTime: minute === undefined ? timeInputValue(start.minute) : undefined }), resource })}
       />
     </AgendaSheet>
   );

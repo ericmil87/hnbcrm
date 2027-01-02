@@ -18,6 +18,7 @@ import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { getLeadRef } from "./lib/leadRef";
 import { botTagFor, clearBotSuspicion } from "./lib/botGuardOps";
 import { batchGet } from "./lib/batchGet";
+import { apiMemberCards, colleagueCards } from "./lib/memberView";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { decodeSyncCursor, pageHandoffsByChange } from "./lib/syncUpdated";
@@ -802,14 +803,15 @@ async function rejectHandoffCore(
 
 // Enriquecimento comum das listagens: lead/contato/membros + conversa do
 // repasse (campo novo, com fallback para os documentos antigos).
-async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[]) {
+// As pessoas vão em cartão (`lib/memberView.ts`); a REST passa `apiMemberCards` em `toCards`.
+async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[], toCards: typeof colleagueCards = colleagueCards) {
   const [leadMap, memberMap] = await Promise.all([
     batchGet(ctx.db, handoffs.map(h => h.leadId)),
     batchGet(ctx.db, [
       ...handoffs.map(h => h.fromMemberId),
       ...handoffs.map(h => h.toMemberId),
       ...handoffs.map(h => h.acceptedBy),
-    ]),
+    ]).then(toCards),
   ]);
   const contactMap = await batchGet(ctx.db, Array.from(leadMap.values()).map((l: any) => l?.contactId));
 
@@ -1159,6 +1161,8 @@ export const internalGetHandoffs = internalQuery({
     conversationId: v.optional(v.id("conversations")),
     leadId: v.optional(v.id("leads")),
     since: v.optional(v.number()),
+    // REST: chave com `team: view` recebe também o e-mail da pessoa embutida (`lib/memberView.ts`).
+    withMemberEmail: v.optional(v.boolean()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -1203,7 +1207,7 @@ export const internalGetHandoffs = internalQuery({
       filtered, limit, buildCursorFromCreationTime
     );
 
-    return { handoffs: await enrichHandoffs(ctx, handoffs), nextCursor, hasMore };
+    return { handoffs: await enrichHandoffs(ctx, handoffs, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor, hasMore };
   },
 });
 
@@ -1227,6 +1231,7 @@ async function getHandoffsFiltered(
     conversationId?: Id<"conversations">;
     leadId?: Id<"leads">;
     since?: number;
+    withMemberEmail?: boolean;
   }
 ) {
   const empty = { handoffs: [], nextCursor: null, hasMore: false };
@@ -1289,7 +1294,7 @@ async function getHandoffsFiltered(
     });
   }
   const visible = scope ? await filterVisibleHandoffs(ctx, scope, page.items) : page.items;
-  return { handoffs: await enrichHandoffs(ctx, visible), nextCursor: page.nextCursor, hasMore: page.hasMore };
+  return { handoffs: await enrichHandoffs(ctx, visible, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor: page.nextCursor, hasMore: page.hasMore };
 }
 
 // Internal: Request handoff

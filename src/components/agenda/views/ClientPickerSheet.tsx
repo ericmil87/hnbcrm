@@ -1,3 +1,4 @@
+import { t as tr } from "@lingui/core/macro";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -38,10 +39,12 @@ export interface ClientPickerViewProps {
   onPick: (client: PickedClient) => void;
   /** "Novo contato": abre o formulário de criar contato que já existe; ausente = sem o atalho. */
   onNewContact?: () => void;
+  /** Ligar um horário que já existe: as dicas não falam em seguir para o horário. */
+  linking?: boolean;
 }
 
 /** Escolha de quem será atendido (a grade e o botão da agenda não têm cliente). Apresentacional. */
-export function ClientPickerView({ context, term, onTermChange, results, onPick, onNewContact }: ClientPickerViewProps) {
+export function ClientPickerView({ context, term, onTermChange, results, onPick, onNewContact, linking }: ClientPickerViewProps) {
   const hasTerm = term.trim().length >= 2;
   return (
     <div className="space-y-3">
@@ -64,7 +67,7 @@ export function ClientPickerView({ context, term, onTermChange, results, onPick,
           {t.searching}
         </div>
       ) : results.length === 0 ? (
-        <EmptyState icon={UserRound} size="sm" title={t.none.title} description={onNewContact ? t.none.hintNew : t.none.hint} />
+        <EmptyState icon={UserRound} size="sm" title={t.none.title} description={!onNewContact ? t.none.hint : linking ? tr`Cadastre pelo botão de novo contato e ligue este horário a ele.` : t.none.hintNew} />
       ) : (
         <ul className="space-y-1" aria-label={t.searchLabel}>
           {results.map((c) => {
@@ -102,12 +105,13 @@ export interface NewContactFormViewProps {
   busy: boolean;
   onSubmit: () => void;
   onBack: () => void;
+  linking?: boolean;
 }
 
 const nc = NEW_CONTACT_COPY;
 
 /** Formulário mínimo (nome + telefone) de "Novo contato". Apresentacional. */
-export function NewContactFormView({ value, onChange, errors, busy, onSubmit, onBack }: NewContactFormViewProps) {
+export function NewContactFormView({ value, onChange, errors, busy, onSubmit, onBack, linking }: NewContactFormViewProps) {
   return (
     <form
       className="space-y-4"
@@ -116,7 +120,7 @@ export function NewContactFormView({ value, onChange, errors, busy, onSubmit, on
         onSubmit();
       }}
     >
-      <p className="text-sm text-text-secondary">{nc.hint}</p>
+      <p className="text-sm text-text-secondary">{linking ? tr`Só o essencial para ligar. Você completa o cadastro depois em Contatos.` : nc.hint}</p>
       <FormField label={nc.name} error={errors.name}>
         {(aria) => <Input {...aria} value={value.name} maxLength={80} autoComplete="off" autoFocus disabled={busy} onChange={(e) => onChange({ ...value, name: e.target.value })} />}
       </FormField>
@@ -129,7 +133,7 @@ export function NewContactFormView({ value, onChange, errors, busy, onSubmit, on
           {nc.back}
         </Button>
         <Button type="submit" className="sm:flex-1" loading={busy}>
-          {busy ? nc.creating : nc.create}
+          {busy ? nc.creating : linking ? tr`Criar e ligar` : nc.create}
         </Button>
       </div>
     </form>
@@ -140,6 +144,8 @@ interface ClientPickerSheetProps {
   organizationId: Id<"organizations">;
   open: boolean;
   context: string;
+  /** `link` = escolher o contato de um horário já marcado; padrão: marcar um horário novo. */
+  purpose?: "book" | "link";
   onClose: () => void;
   onPick: (client: PickedClient) => void;
 }
@@ -149,7 +155,8 @@ interface ClientPickerSheetProps {
  * "Novo contato" (só com `contacts:edit`) troca o conteúdo da própria folha pelo formulário mínimo e, criado o
  * contato, já o escolhe: a pessoa segue direto para o passo de horário.
  */
-export function ClientPickerSheet({ organizationId, open, context, onClose, onPick }: ClientPickerSheetProps) {
+export function ClientPickerSheet({ organizationId, open, context, purpose = "book", onClose, onPick }: ClientPickerSheetProps) {
+  const linking = purpose === "link";
   const [term, setTerm] = useState("");
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<NewContactForm>({ name: "", phone: "" });
@@ -191,11 +198,12 @@ export function ClientPickerSheet({ organizationId, open, context, onClose, onPi
 
   // Esc/fechar enquanto cria volta para a busca (a pilha de Esc fecha uma camada por vez); só então fecha a folha.
   return (
-    <AgendaSheet open={open} onClose={creating ? (busy ? () => undefined : () => setCreating(false)) : onClose} title={creating ? nc.title : t.title}>
+    <AgendaSheet open={open} onClose={creating ? (busy ? () => undefined : () => setCreating(false)) : onClose} title={creating ? nc.title : linking ? tr`Ligar a um contato` : t.title}>
       {creating ? (
-        <NewContactFormView value={form} onChange={setForm} errors={showErrors ? errors : {}} busy={busy} onSubmit={() => void submit()} onBack={() => setCreating(false)} />
+        <NewContactFormView linking={linking} value={form} onChange={setForm} errors={showErrors ? errors : {}} busy={busy} onSubmit={() => void submit()} onBack={() => setCreating(false)} />
       ) : (
         <ClientPickerView
+          linking={linking}
           context={context}
           term={term}
           onTermChange={setTerm}

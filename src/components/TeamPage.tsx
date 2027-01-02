@@ -74,9 +74,11 @@ function memberStatus(m: {
 export function TeamPage() {
   usePageTitle(VOCAB.team.title);
   const { organizationId } = useOutletContext<AppOutletContext>();
-  const { can, member: currentMember } = usePermissions(organizationId);
+  const { can, member: currentMember, isLoading: permissionsLoading } = usePermissions(organizationId);
   const canManage = can("team", "manage");
   const reportsAccess = useReportsAccess(organizationId);
+  // Mesma regra do menu. Quem vê os números da equipe também entra: "Números da equipe" volta para cá.
+  const canView = can("team", "view") || (!!reportsAccess?.enabled && reportsAccess.canSeeTeam);
 
   const [showInvite, setShowInvite] = useState(false);
   // Membro aberto (push: o "voltar" fecha) e busca (replace) moram na URL.
@@ -94,9 +96,7 @@ export function TeamPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [showFilters, setShowFilters] = useState(false);
 
-  const teamMembers = useQuery(api.teamMembers.getTeamMembers, {
-    organizationId,
-  });
+  const teamMembers = useQuery(api.teamMembers.getTeamMembers, canView ? { organizationId } : "skip");
 
   const filteredMembers = useMemo(() => {
     if (!teamMembers) return [];
@@ -171,6 +171,10 @@ export function TeamPage() {
       default: return "default" as const;
     }
   };
+
+  if (!canView && !permissionsLoading && reportsAccess !== undefined) {
+    return <EmptyState icon={Users} title={tr`Sem acesso`} description={tr`Você não tem permissão para ver a equipe. Peça a um administrador.`} />;
+  }
 
   if (!teamMembers) {
     return (
@@ -361,7 +365,8 @@ export function TeamPage() {
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {filteredMembers.map((member) => {
             const status = memberStatus(member);
-            const desde = new Date(member.createdAt).toLocaleDateString("pt-BR");
+            // Sem `team:view` o servidor não manda a data: a linha some em vez de mostrar data inválida.
+            const desde = member.createdAt === undefined ? null : new Date(member.createdAt).toLocaleDateString("pt-BR");
             return (
             <Card
               key={member._id}
@@ -403,9 +408,11 @@ export function TeamPage() {
                 </Badge>
               </div>
 
-              <div className="text-xs text-text-muted mt-3">
-                <Trans>Desde {desde}</Trans>
-              </div>
+              {desde && (
+                <div className="text-xs text-text-muted mt-3">
+                  <Trans>Desde {desde}</Trans>
+                </div>
+              )}
             </Card>
             );
           })}

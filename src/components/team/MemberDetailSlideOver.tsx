@@ -53,7 +53,8 @@ interface TeamMember {
   invitedBy?: Id<"teamMembers"> | null;
   avatarFileId?: Id<"files"> | null;
   avatarUrl?: string | null;
-  createdAt: number;
+  /** Ausente = quem abriu não vê o cadastro da equipe (`team:view`): sem data nem permissões. */
+  createdAt?: number;
 }
 
 interface MemberDetailSlideOverProps {
@@ -133,11 +134,9 @@ export function MemberDetailSlideOver({
 
   if (!member) return null;
 
-  const criadoEm = new Date(member.createdAt).toLocaleDateString("pt-BR", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  const criadoEm = member.createdAt === undefined
+    ? null
+    : new Date(member.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const nomeMembro = member.name;
 
   const isSelf = currentMemberId === member._id;
@@ -424,7 +423,7 @@ export function MemberDetailSlideOver({
                 catalogEnabled={modules.catalog}
               />
             </div>
-          ) : (
+          ) : criadoEm && (
             <div>
               <PermissionsEditor
                 value={resolvedPermissions}
@@ -595,9 +594,11 @@ export function MemberDetailSlideOver({
 
           {/* Metadata */}
           <div className="text-xs text-text-muted space-y-1 pt-2 border-t border-border-subtle">
-            <p>
-              <Trans>Criado em {criadoEm}</Trans>
-            </p>
+            {criadoEm && (
+              <p>
+                <Trans>Criado em {criadoEm}</Trans>
+              </p>
+            )}
             {member.mustChangePassword && (
               <p className="text-semantic-warning">
                 <Trans>Aguardando troca de senha</Trans>

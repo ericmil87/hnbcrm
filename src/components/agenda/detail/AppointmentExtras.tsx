@@ -173,7 +173,7 @@ export function AppointmentExtras({ organizationId, appointment: a, canEdit, qui
       )}
       {open === "link" && (
         <Suspense fallback={null}>
-          <ClientPickerSheet organizationId={organizationId} open context={a.guestName ?? ""} onClose={() => setOpen(null)} onPick={(who) => void saveLink(who.contactId)} />
+          <ClientPickerSheet purpose="link" organizationId={organizationId} open context={a.guestName ?? ""} onClose={() => setOpen(null)} onPick={(who) => void saveLink(who.contactId)} />
         </Suspense>
       )}
     </>

@@ -47,6 +47,8 @@ describe("ClientPickerView", () => {
     expect(screen.getByText("Cadastre o contato primeiro e volte aqui.")).toBeInTheDocument();
     rerender(<ClientPickerView {...base} results={[]} onNewContact={() => {}} />);
     expect(screen.getByText(/Cadastre pelo botão de novo contato e siga direto para o horário/)).toBeInTheDocument();
+    rerender(<ClientPickerView {...base} results={[]} onNewContact={() => {}} linking />);
+    expect(screen.getByText("Cadastre pelo botão de novo contato e ligue este horário a ele.")).toBeInTheDocument();
   });
 });
 

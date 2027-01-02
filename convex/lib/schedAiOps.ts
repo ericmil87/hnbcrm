@@ -1300,7 +1300,7 @@ async function slotTaken(
   }
 ): Promise<SchedToolOutcome> {
   const { access, args, offer, now } = input;
-  // Grupo: as alternativas da porta são de UMA pessoa; para o grupo a IA consulta de novo (`findAvailableTimes` com people).
+  // Grupo: a IA consulta de novo (`findAvailableTimes` com people), que já emite a oferta com o tamanho do grupo e "juntos/separados".
   const group = (offer.people ?? 1) > 1;
   const picks: OfferPick[] = group ? [] : input.alternatives.slice(0, 2).map((s) => ({ serviceId: offer.serviceId, variantKey: offer.variantKey, startTime: s.startTime, resourceIds: s.resourceIds }));
   const cleared = invalidateOffers(input.offers);

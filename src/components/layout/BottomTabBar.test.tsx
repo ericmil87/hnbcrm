@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { BottomTabBarView } from "./BottomTabBar";
 import { HelpModal } from "./HelpModal";
 import { visibleNavItems } from "@/lib/nav";
+import { AGENDA_ONLY_PERMISSIONS, hasPermission } from "../../../convex/lib/permissions";
 
 const items = visibleNavItems(() => true, { central: true });
 const zero = { inboxUnread: 0, pendingAttention: 0, pausedCampaigns: 0 };
@@ -95,6 +96,19 @@ describe("BottomTabBarView", () => {
     const names = within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual(["Painel", "Conversas", "Requer atenção", "Funil", "Mais opções"]);
     expect(within(nav).getByRole("button", { name: "Painel" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("Só agenda: Agenda e Contatos na barra, fora da folha Mais", async () => {
+    const only = visibleNavItems((c, l) => hasPermission(AGENDA_ONLY_PERMISSIONS, c, l), {});
+    const { onNavigate } = setup({ items: only, showMore: true, activeTab: "calendar" });
+    const nav = screen.getByRole("navigation", { hidden: true });
+    const names = within(nav).getAllByRole("button", { hidden: true }).map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(["Agenda", "Contatos", "Mais opções"]);
+    const sheet = within(screen.getByRole("dialog", { name: "Mais opções" }));
+    expect(sheet.queryByRole("button", { name: "Agenda" })).toBeNull();
+    expect(sheet.queryByRole("button", { name: "Contatos" })).toBeNull();
+    await userEvent.click(within(nav).getByRole("button", { name: "Agenda", hidden: true }));
+    expect(onNavigate).toHaveBeenCalledWith("calendar");
   });
 
   it("modo conversa: a barra some, mas continua montada", () => {

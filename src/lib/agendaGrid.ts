@@ -537,6 +537,69 @@ export function minuteFromOffset(offsetY: number, windowStartHour: number, windo
   return Math.min(Math.max(snapped, windowStartHour * 60), windowEndHour * 60 - SNAP_MIN);
 }
 
+const TAP_SNAP_MIN = 30;
+
+export interface TapBounds {
+  /** Minutos em que a coluna (re)abre: abertura do expediente ou fim de um bloqueio. */
+  openStarts?: readonly number[];
+  /** O que ocupa a coluna; só vale junto de `seats` (coluna de um recurso só). */
+  busy?: readonly { startMin: number; endMin: number }[];
+  /** Vagas simultâneas da coluna. */
+  seats?: number;
+}
+
+/**
+ * Minuto do TOQUE ou clique num vazio da grade: a hora cheia na metade de cima do quadrado, a meia hora na de
+ * baixo (o arrasto segue de 15 em 15, em `minuteFromOffset`). Se o começo dessa meia hora cai antes da abertura
+ * da coluna ou dentro de um horário cheio que já acabou no ponto tocado, vale a abertura ou o fim dele.
+ */
+export function tapMinuteFromOffset(offsetY: number, windowStartHour: number, windowEndHour: number, hourPx = HOUR_PX, bounds: TapBounds = {}): number {
+  const first = windowStartHour * 60;
+  const raw = first + (Math.max(0, offsetY) / hourPx) * 60;
+  const snapped = Math.min(Math.max(Math.floor(raw / TAP_SNAP_MIN) * TAP_SNAP_MIN, first), windowEndHour * 60 - TAP_SNAP_MIN);
+  const reached = (m: number) => m > snapped && m <= raw;
+  const minute = Math.max(snapped, ...(bounds.openStarts ?? []).filter(reached));
+  const { busy = [], seats } = bounds;
+  if (seats === undefined) return minute;
+  const full = (m: number) => concurrencyAt(busy, m) >= seats;
+  if (!full(minute)) return minute;
+  const freed = busy.map((b) => b.endMin).filter((m) => m > minute && m <= raw && !full(m));
+  return freed.length > 0 ? Math.min(...freed) : minute;
+}
+
+/** Linhas que o nome ocupa quebrando por palavra, com `perLine` letras por linha (palavra maior que a linha é partida). */
+function linesFor(label: string, perLine: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of label.split(/\s+/)) {
+    const next = used === 0 ? word.length : used + 1 + word.length;
+    if (next <= perLine) used = next;
+    else if (word.length <= perLine) {
+      lines++;
+      used = word.length;
+    } else return Infinity;
+  }
+  return lines;
+}
+
+/**
+ * Nomes do cabeçalho em coluna estreita: quando algum de um grupo que começa pela mesma palavra não cabe em duas
+ * linhas, o grupo perde o começo comum ("Consultório Azul" vira "Azul"). Quem não tem grupo, ou ficaria igual a
+ * outro, mantém o nome inteiro. A tela mantém o nome completo para o leitor de tela.
+ */
+export function shortColumnLabels(labels: readonly string[], perLine: number): string[] {
+  const words = labels.map((l) => l.trim().split(/\s+/));
+  const head = (w: string[]) => w[0].toLocaleLowerCase("pt-BR");
+  const out = labels.map((label, i) => {
+    const group = words.filter((w) => head(w) === head(words[i]));
+    if (group.length < 2 || group.every((w) => linesFor(w.join(" "), perLine) <= 2)) return label;
+    let common = 0;
+    while (group.every((w) => w.length > common + 1 && w[common].toLocaleLowerCase("pt-BR") === group[0][common].toLocaleLowerCase("pt-BR"))) common++;
+    return common === 0 ? label : words[i].slice(common).join(" ");
+  });
+  return out.map((s, i) => (out.some((o, j) => j !== i && o === s) ? labels[i] : s));
+}
+
 /** Altura total da grade (px). */
 export function gridHeight(window: { startHour: number; endHour: number }, hourPx = HOUR_PX): number {
   return (window.endHour - window.startHour) * hourPx;
