@@ -151,7 +151,7 @@ const ME_AND_KIN_TOGETHER = new RegExp(`\\beu\\s+e\\s+(?:(?:a|o)\\s+)?(?:(?:minh
 const COUNT_SERVICES = /\b(duas|dois|tres|quatro|[2-4])\s+(?:atendimentos|consultas|massagens|cortes|horarios|vagas|lugares|avaliacoes)\b/;
 const WITH_KIN = new RegExp(`\\b(?:com|e)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b`);
 const FOR_KIN = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b`);
-/** A lista de quem vai ser atendido: "pra minha esposa e pro meu cunhado", "pra mim, pra minha mãe e pra minha tia" (quem escreve pode não ir). */
+/** A lista de quem vai ser atendido: "pro meu filho e pra minha sogra", "pra mim, pra minha mãe e pra minha tia" (quem escreve pode não ir). */
 const BENEFICIARY = `(?:mim|(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN})`;
 const BENEFICIARIES = new RegExp(
   `\\b(?:para|pra|pro)\\s+${BENEFICIARY}(?:\\s*(?:,|e)\\s*(?:(?:para|pra|pro)\\s+)${BENEFICIARY}|\\s*(?:,|e)\\s*(?:minha|meu)\\s+${KIN}(?!\\s+(?:tambem\\s+)?(?:me\\b|que\\b|ja\\b|disse|falou|indicou|recomendou|foi|eh|e\\b|vai|vem|quer|gosta|esta|ta\\b|mora|adora)))+`
