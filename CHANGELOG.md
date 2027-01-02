@@ -17,6 +17,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Quem não tem permissão de ver a equipe recebe só o básico dos colegas.** Nome, foto, papel e situação continuam aparecendo para escolher responsável, mencionar e filtrar. E-mail e permissões ficam para quem pode ver a equipe; cada pessoa segue vendo o próprio cadastro. Para administradores e gerentes nada muda na página Equipe.
 
+### Para quem integra pela API ou pelo MCP
+
+- **Pessoas dentro de leads, conversas, mensagens, repasses, tarefas e comentários vêm em formato curto.** Os campos `assignee`, `creator`, `author`, `sender`, `fromMember`, `toMember` e `acceptedBy` trazem `_id`, `name`, `type`, `role`, `status`, `removed` (novo: `true` quando a pessoa saiu da equipe) e, nos agentes de IA, `agentProfile.kind`. O `email` vem quando a chave tem a permissão de ver a equipe (`team: view`). Os nomes e o lugar dos campos que já existiam não mudaram.
+- **Se a sua integração casa pessoas por e-mail, confira a chave.** Chaves de papel `agent` e `ai` não têm `team: view` por padrão e por isso deixam de receber o `email` dentro dos registros. Use ou crie uma chave com `team: view`; a pessoa dona da chave também precisa dessa permissão.
+- **O que fazer se a sua integração usava outros campos.** Consulte `GET /api/v1/team-members` com uma chave que tenha `team: view` e cruze pelo `_id`. Quem usa só o nome, o papel ou o `_id` não precisa mudar nada. No MCP, a ferramenta equivalente é `crm_list_team`, e não é preciso atualizar o pacote.
+
 ## [0.107.0] - 2027-01-02
 
 ### Conversa do Copiloto mais calma

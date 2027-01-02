@@ -396,6 +396,14 @@ function keyActorFields(auth: { _id: Id<"apiKeys">; actsAs?: ApiKeyActsAs }) {
   return { apiKeyId: auth._id, ...(auth.actsAs ? { apiKeyActsAs: auth.actsAs } : {}) };
 }
 
+/**
+ * Pessoas embutidas (responsável, autor, remetente, repasse) saem em cartão (`lib/memberView.ts`, `apiMemberCard`);
+ * o e-mail só para chave com `team: view`, o mesmo corte de `GET /team-members`.
+ */
+function memberEmailArg(auth: { permissions: Permissions }) {
+  return hasPermission(auth.permissions, "team", "view") ? { withMemberEmail: true } : {};
+}
+
 // ---- Enforcement de permissão das rotas /api/v1 ----
 //
 // TODA rota autenticada por `X-API-Key` declara aqui a permissão mínima que a
@@ -1138,6 +1146,7 @@ http.route({
         ...(noTeamContactForDays !== undefined
           ? { noTeamContactForDays, now: Math.floor(Date.now() / 3_600_000) * 3_600_000 }
           : {}),
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
@@ -1166,6 +1175,7 @@ http.route({
         actorMemberId: apiKeyRecord.teamMemberId,
         leadId: leadId as Id<"leads">,
         organizationId: apiKeyRecord.organizationId,
+        ...memberEmailArg(apiKeyRecord),
       });
 
       if (!lead) return errorResponse("Lead not found", 404);
@@ -1711,6 +1721,7 @@ http.route({
           ...(channelConfigParam ? { channelConfigId: channelConfigParam as Id<"channelConfigs"> } : {}),
           limit: parseLimit(url.searchParams.get("limit"), 50, 200),
           ...(cursor ? { cursor } : {}),
+          ...memberEmailArg(apiKeyRecord),
         });
         if (queue === "invalid_cursor") return invalidCursorResponse();
         return jsonResponse({
@@ -1729,6 +1740,7 @@ http.route({
         cursor,
         ...(kindParam ? { kind: kindParam as "direct" | "group" | "all" } : {}),
         ...(updatedSince !== undefined ? { updatedSince } : {}),
+        ...memberEmailArg(apiKeyRecord),
       });
 
       if (compact && updatedSince === undefined && result && Array.isArray((result as any).conversations)) {
@@ -1767,6 +1779,7 @@ http.route({
         // Sem `limit` = 500 (o teto antigo: cliente REST e MCP 0.7.0 não mandam limit e esperam "todas").
         limit: parseLimit(url.searchParams.get("limit"), 500, 500),
         cursor: url.searchParams.get("cursor") || undefined,
+        ...memberEmailArg(apiKeyRecord),
       });
       if (!page) return errorResponse("Conversation not found", 404);
       if (page === "invalid_cursor") return invalidCursorResponse();
@@ -2597,6 +2610,7 @@ http.route({
         ...(conversationIdParam ? { conversationId: conversationIdParam as Id<"conversations"> } : {}),
         ...(leadIdParam ? { leadId: leadIdParam as Id<"leads"> } : {}),
         ...(since !== undefined ? { since } : {}),
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
@@ -2622,6 +2636,7 @@ http.route({
         actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status: "pending",
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse({ handoffs });
@@ -4240,6 +4255,7 @@ http.route({
         limit,
         cursor,
         ...(updatedSince !== undefined ? { updatedSince } : {}),
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
@@ -4269,6 +4285,7 @@ http.route({
         actorMemberId: auth.teamMemberId,
         taskId: taskId as Id<"tasks">,
         organizationId,
+        ...memberEmailArg(auth),
       });
 
       if (!task) return errorResponse("Task not found", 404);
@@ -4326,6 +4343,7 @@ http.route({
         now: Date.now(),
         limit,
         cursor,
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse(result as any);
@@ -4357,6 +4375,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         searchText: q,
         limit,
+        ...memberEmailArg(apiKeyRecord),
       });
 
       return jsonResponse({ tasks });
@@ -4616,6 +4635,7 @@ http.route({
         organizationId,
         limit,
         cursor,
+        ...memberEmailArg(auth),
       });
 
       return jsonResponse(result as any);
