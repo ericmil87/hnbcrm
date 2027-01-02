@@ -110,3 +110,12 @@ export function resolvePeriodBound(
   }
   return null;
 }
+
+/** Prazo com a hora: "hoje 14:20"; em outro dia, "02/01 14:20" (com o ano se não for o de agora). */
+export function dueLabel(at: number, now: number, timeZone: string): string {
+  const p = localParts(at, timeZone);
+  const time = `${pad(p.hour)}:${pad(p.minute)}`;
+  if (dayDistance(at, now, timeZone) === 0) return `hoje ${time}`;
+  const year = p.y === localParts(now, timeZone).y ? "" : `/${p.y}`;
+  return `${pad(p.d)}/${pad(p.m)}${year} ${time}`;
+}

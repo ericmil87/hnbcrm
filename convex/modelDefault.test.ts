@@ -121,8 +121,52 @@ describe("cadeia da plataforma", () => {
     envKeys({ go: "go" });
     const tg = await resolveProductRoutes(noCtx, "x" as never, null, "telegramCopilot");
     expect(tg.canonicalModel).toBe("kimi-k2.7-code");
+    expect(summary(tg.routes)).toEqual(["opencode-go:kimi-k2.7-code"]);
     const tr = await resolveProductRoutes(noCtx, "x" as never, null, "translation");
     expect(summary(tr.routes)).toEqual([`opencode-go:${OLD}`]);
+  });
+});
+
+describe("Copiloto: padrão novo e reserva", () => {
+  const chain = ["openrouter:~deepseek/deepseek-flash-latest", "openrouter:moonshotai/kimi-k2.7-code", "opencode-go:kimi-k2.7-code"];
+  const web = (cfg: object | null = null) =>
+    resolveOrgRoutes(noCtx, "x" as never, cfg as never, DEFAULT_MODELS.copilot, "copilot").then(summary);
+
+  test("painel: alias, depois Kimi; nunca o deepseek-v4-flash", async () => {
+    envKeys({ go: "go", or: "or" });
+    expect(DEFAULT_MODELS.copilot).toBe(NEW);
+    expect(DEFAULT_STORED_MODELS.copilot).toBe(NEW);
+    expect(DEFAULT_MODELS.onboardingInterviewer).toBe("kimi-k2.7-code");
+    expect(await web()).toEqual(chain);
+    expect(await web({ platformOrder: "opencode-only" })).toEqual(["opencode-go:kimi-k2.7-code"]);
+  });
+
+  test("painel sem OPENROUTER_API_KEY: responde pelo Kimi", async () => {
+    envKeys({ go: "go" });
+    expect(await web()).toEqual(["opencode-go:kimi-k2.7-code"]);
+  });
+
+  test("Telegram: mesma cadeia, com reserva diferente do modelo", async () => {
+    envKeys({ go: "go", or: "or" });
+    const tg = await resolveProductRoutes(noCtx, "x" as never, null, "telegramCopilot");
+    expect(tg.canonicalModel).toBe(NEW);
+    expect(summary(tg.routes)).toEqual(chain);
+  });
+
+  test("Telegram sem OpenRouter usa o modelo gravado no Copiloto da org", async () => {
+    envKeys({ go: "go" });
+    const tg = await resolveProductRoutes(noCtx, "x" as never, { models: { copilot: "glm-5.2" } }, "telegramCopilot");
+    expect(summary(tg.routes)).toEqual(["opencode-go:glm-5.2"]);
+  });
+
+  test("BYO sem OpenRouter: o alias vira Kimi no painel e no Telegram", async () => {
+    vi.stubEnv("CHANNEL_ENCRYPTION_KEY", Buffer.alloc(32, 7).toString("base64"));
+    const enc = await encryptSecret("chave-propria");
+    const ctx = { runQuery: async () => enc } as never;
+    const cfg = { mode: "byo", byo: { provider: "opencode-go", apiKeyRef: { kind: "orgSecret", id: "s" } } } as never;
+    expect(summary(await resolveOrgRoutes(ctx, "x" as never, cfg, NEW, "copilot"))).toEqual(["opencode-go:kimi-k2.7-code"]);
+    const tg = await resolveProductRoutes(ctx, "x" as never, cfg, "telegramCopilot");
+    expect(summary(tg.routes)).toEqual(["opencode-go:kimi-k2.7-code"]);
   });
 });
 
@@ -148,6 +192,15 @@ describe("BYO", () => {
     expect(summary(go)).toEqual([`opencode-go:${OLD}`]);
     const custom = await resolveOrgRoutes(await byoCtx(), "x" as never, cfg("custom", "https://x.test/v1"), NEW, "attendant");
     expect(summary(custom)).toEqual([`custom:${OLD}`]);
+  });
+
+  test("Copiloto em gateway próprio: alias GRAVADO pela conta segue no equivalente de sempre; sem modelo gravado, no padrão anterior", async () => {
+    envKeys({ go: "go", or: "or" });
+    const custom = { mode: "byo", byo: { provider: "custom", baseUrl: "https://x.test/v1", apiKeyRef: { kind: "orgSecret", id: "s" } } };
+    const gravado = await resolveOrgRoutes(await byoCtx(), "x" as never, { ...custom, models: { copilot: NEW } } as never, NEW, "copilot");
+    expect(summary(gravado)).toEqual([`custom:${OLD}`]);
+    const padrao = await resolveOrgRoutes(await byoCtx(), "x" as never, custom as never, NEW, "copilot");
+    expect(summary(padrao)).toEqual(["custom:kimi-k2.7-code"]);
   });
 
   test("BYO com id aposentado gravado também vira o alias", async () => {
@@ -269,6 +322,68 @@ describe("internalReplaceModelAllOrgs", () => {
     await expect(
       t.mutation(internal.aiSettings.internalReplaceModelAllOrgs, { from: OLD, to: "inventado" })
     ).rejects.toThrow(/desconhecido/);
+  });
+});
+
+describe("internalReplaceModelAllOrgs com roles", () => {
+  const KIMI = "kimi-k2.7-code";
+  const stored = { copilot: KIMI, attendant: KIMI, classify: KIMI };
+  const run = (t: ReturnType<typeof convexTest>, extra: Record<string, unknown> = {}) =>
+    t.mutation(internal.aiSettings.internalReplaceModelAllOrgs, { from: KIMI, to: NEW, roles: ["copilot"], ...extra });
+  const modelsBySlug = async (t: ReturnType<typeof convexTest>) =>
+    Object.fromEntries(
+      (await t.run((ctx) => ctx.db.query("organizations").collect())).map((o) => [o.slug, o.settings.aiConfig?.providerConfig?.models])
+    );
+  const patchConfig = (t: ReturnType<typeof convexTest>, organizationId: string, extra: Record<string, unknown>) =>
+    t.run(async (ctx) => {
+      const org = (await ctx.db.get(organizationId as never)) as any;
+      const ai = org.settings.aiConfig;
+      await ctx.db.patch(org._id, {
+        settings: { ...org.settings, aiConfig: { ...ai, providerConfig: { ...ai.providerConfig, ...extra } } },
+      });
+    });
+
+  test("troca só o papel copilot; dryRun não grava; BYO e opencode-only são pulados e contados", async () => {
+    const t = convexTest(schema, modules);
+    await seed(t, "normal", stored);
+    const byo = await seed(t, "byo-go", stored);
+    const byoOr = await seed(t, "byo-or", stored);
+    const go = await seed(t, "so-go", stored);
+    const secretId = await t.run(async (ctx) => {
+      const member = (await ctx.db.query("teamMembers").first())!;
+      return await ctx.db.insert("orgSecrets", {
+        organizationId: byo.organizationId, name: "k", purpose: "llm-api-key", encryptedValue: "v1:x", last4: "0000",
+        createdBy: member._id, createdAt: Date.now(), updatedAt: Date.now(),
+      });
+    });
+    const apiKeyRef = { kind: "orgSecret", id: secretId };
+    await patchConfig(t, byo.organizationId, { mode: "byo", byo: { provider: "opencode-go", apiKeyRef } });
+    await patchConfig(t, byoOr.organizationId, { mode: "byo", byo: { provider: "openrouter", apiKeyRef } });
+    await patchConfig(t, go.organizationId, { products: { copilot: { order: "opencode-only" } } });
+
+    const dry = await run(t);
+    expect(dry).toMatchObject({ dryRun: true, scanned: 4, skippedByo: 1, skippedNoRoute: 1 });
+    expect(dry.affected).toEqual([
+      { slug: "normal", roles: ["copilot"] },
+      { slug: "byo-or", roles: ["copilot"] },
+    ]);
+    expect((await modelsBySlug(t))["normal"]).toEqual(stored);
+    expect(await t.run((ctx) => ctx.db.query("auditLogs").collect())).toHaveLength(0);
+
+    const real = await run(t, { dryRun: false });
+    expect(real.affected).toEqual(dry.affected);
+    const by = await modelsBySlug(t);
+    expect(by["normal"]).toEqual({ ...stored, copilot: NEW });
+    expect(by["byo-or"]).toEqual({ ...stored, copilot: NEW });
+    expect(by["byo-go"]).toEqual(stored);
+    expect(by["so-go"]).toEqual(stored);
+    expect(await t.run((ctx) => ctx.db.query("auditLogs").collect())).toHaveLength(2);
+  });
+
+  test("recusa papel desconhecido e lista vazia", async () => {
+    const t = convexTest(schema, modules);
+    await expect(run(t, { roles: ["vision"] })).rejects.toThrow(/Papel desconhecido/);
+    await expect(run(t, { roles: [] })).rejects.toThrow(/vazio/);
   });
 });
 

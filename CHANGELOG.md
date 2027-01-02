@@ -2,6 +2,36 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [0.107.0] - 2027-01-02
+
+### Conversa do Copiloto mais calma
+
+- **Uma resposta por bloco.** Cada pedido seu agora gera um bloco só de resposta. Antes, a mesma resposta aparecia em vários blocos, alguns repetidos ou vazios, e um deles sumia no fim. Acima do texto, uma linha discreta diz o que o Copiloto fez ("Consultou o funil · Criou tarefa"); quando são muitas ações, ela se recolhe.
+- **O que você confirmou fica na conversa.** Proposta confirmada, cancelada ou vencida vira uma linha fixa no ponto da conversa em que aconteceu, com a hora e o resultado, e continua lá depois de recarregar a página. Antes, o cartão sumia e sobrava só um aviso de alguns segundos.
+- **Nomes em português.** As ações aparecem com nome ("Propôs excluir o lead", "Criou tarefa"), em português, espanhol e inglês, no lugar de termos técnicos.
+- **Validade do cartão sem confusão.** O cartão diz quanto tempo falta ("vale por mais 12 min"), e o Copiloto fala da validade como ela é, sem arredondar para "meia-noite".
+- **A tela não puxa você para o fim.** Se você subiu para ler, a conversa não desce sozinha; um botão leva ao fim. O botão de copiar aparece também no celular e copia a resposta inteira.
+- **Resposta interrompida não fica girando.** Se uma resposta falha no meio, o bloco mostra o que chegou e diz que foi interrompida.
+
+### Copiloto com modelo novo e instruções mais firmes
+
+- **Modelo padrão do painel.** O Copiloto do app passa a usar o DeepSeek Flash, que numa comparação com casos reais acertou mais e custa cerca de um sexto; as respostas podem levar uns 3 segundos a mais. O modelo anterior fica de reserva e responde se o principal falhar. Contas que tinham o modelo anterior gravado nas configurações são trocadas em seguida, uma a uma; contas com chave própria de outro provedor continuam no modelo que já usavam.
+- **Aviso de disponibilidade vira proposta.** Ao contar que está lotada, fechada ou quando volta, o Copiloto já propõe o aviso para o Atendente IA, em vez de devolver um menu de opções. Ele grava só o que você disse, sem inventar data de volta.
+- **"Assuma as conversas" gera uma pergunta.** Diante de uma ordem vaga sobre quem atende, o Copiloto pergunta uma vez se o Atendente IA cuida ou se é você quem assume, sem agir antes.
+
+### Lembretes e tarefas pelo Copiloto
+
+- **"Me lembre em 30 minutos" cria um lembrete de verdade.** Antes, o Copiloto criava uma tarefa comum, que não avisava ninguém. Agora ele cria um lembrete, que avisa na hora marcada no sino do app e, se você ativou esses avisos, no celular e no Telegram.
+- **Alterar em vez de duplicar.** O Copiloto muda título, descrição, prioridade, prazo e lembrete de uma tarefa sua que já existe. Antes, ao pedir outro prazo, ele criava uma segunda tarefa igual. Se ele tentar criar uma tarefa com o mesmo título de outra criada há poucos minutos, recebe um aviso e altera a que já existe.
+- **A tarefa recém-criada aparece na lista.** Ao listar suas tarefas logo depois de criar uma, o Copiloto já a enxerga.
+- **Excluir lead avisa das tarefas.** O cartão de exclusão diz quantas tarefas abertas estão ligadas ao lead; elas continuam existindo, sem o vínculo.
+
+### Correções em Tarefas
+
+- **Lembrete reagendado volta a avisar.** Um lembrete que já tinha avisado e recebia um prazo novo não avisava de novo. Agora avisa, na tela de Tarefas, pela API e pelo Copiloto.
+- **Prazo novo vale mais que o adiamento antigo.** Mudar o prazo de uma tarefa adiada limpa o adiamento, para o aviso sair na hora nova.
+- **Lembrete que voltou a ser tarefa comum não avisa mais.**
+
 ## [0.106.0] - 2027-01-01
 
 ### Cartões de confirmação do Copiloto mais claros

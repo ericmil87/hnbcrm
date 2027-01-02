@@ -19,9 +19,9 @@ const ENV_BY_ROLE: Record<OnboardingModelRole, string> = {
   vision: "ONBOARDING_MODEL_VISION",
 };
 
-/** Entrevistador = Copiloto; leitor em quarentena = atendente; visão = passe de visão. */
+/** Entrevistador = constante própria (o A/B do Copiloto não mediu entrevista); leitor em quarentena = atendente; visão = passe de visão. */
 export const ONBOARDING_DEFAULT_MODELS: Record<OnboardingModelRole, string> = {
-  interviewer: DEFAULT_MODELS.copilot,
+  interviewer: DEFAULT_MODELS.onboardingInterviewer,
   reader: DEFAULT_MODELS.attendant,
   vision: DEFAULT_MODELS.vision,
 };

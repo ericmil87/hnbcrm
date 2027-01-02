@@ -85,7 +85,7 @@ export async function confirmPendingActionCore(
     throw new ConvexError("Apenas quem solicitou pode confirmar esta ação");
   }
   const overdue = pending.status === "pending" && pending.expiresAt < now;
-  if (overdue) await ctx.db.patch(pending._id, { status: "expired" });
+  if (overdue) await ctx.db.patch(pending._id, { status: "expired", resolvedAt: pending.expiresAt });
   if (overdue || pending.status === "expired") {
     return { ok: false, expired: true, message: PENDING_EXPIRED_MESSAGE };
   }
@@ -101,7 +101,7 @@ export async function confirmPendingActionCore(
   } catch (e) {
     throw asRefusal(e, pending.tool);
   }
-  await ctx.db.patch(pending._id, { status: "executed", executedAt: now, resultMessage: message });
+  await ctx.db.patch(pending._id, { status: "executed", executedAt: now, resolvedAt: now, resultMessage: message });
   return { ok: true, message };
 }
 
@@ -218,7 +218,7 @@ export async function cancelPendingActionCore(
     throw new ConvexError("Apenas quem solicitou pode cancelar esta ação");
   }
   if (pending.status === "pending") {
-    await ctx.db.patch(pending._id, { status: "canceled" });
+    await ctx.db.patch(pending._id, { status: "canceled", resolvedAt: Date.now() });
   }
   return null;
 }

@@ -9,6 +9,7 @@
 import { describe, expect, test } from "vitest";
 import { MAX_CUSTOMERS_PER_TURN } from "./lib/copilotReach";
 import { buildSystemPrompt } from "./lib/copilotTurn";
+import { COPILOT_READ_TOOLS, COPILOT_WRITE_TOOLS, toolSpecByName } from "./lib/agentTools";
 
 const session = {
   member: { name: "Eric" },
@@ -53,6 +54,37 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(prompt).toContain(rule);
     expect(prompt.indexOf(rule)).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
     expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
+  });
+
+  test("ordem vaga sobre as conversas vira pergunta, e aviso de disponibilidade vira proposta, na parte estável", () => {
+    for (const variant of ["web", "telegram"] as const) {
+      const prompt = buildSystemPrompt(session, SEXTA_1432_SP, { variant });
+      for (const head of ["QUEM ATENDE:", "AVISO:"]) {
+        const at = prompt.indexOf(head);
+        expect(at).toBeGreaterThan(0);
+        expect(at).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+      }
+      expect(prompt).toContain("não chame ferramenta nenhuma");
+      expect(prompt).toContain("o Atendente de IA cuida, ou é você quem assume?");
+      expect(prompt).toContain("sem menu de opções");
+    }
+    expect(buildSystemPrompt(session, SEXTA_1432_SP)).not.toContain("Telegram");
+  });
+
+  test("ferramenta do Copiloto não manda o modelo falar do Telegram para achar a conversa", () => {
+    const specs = [...COPILOT_READ_TOOLS, ...COPILOT_WRITE_TOOLS];
+    expect(JSON.stringify(specs.map((s) => s.parameters))).not.toContain("Telegram");
+    expect(toolSpecByName("acceptHandoff")!.description).toContain("pergunte antes quem atende");
+  });
+
+  test("a validade da proposta é dita como veio, na parte estável", () => {
+    for (const variant of ["web", "telegram"] as const) {
+      const prompt = buildSystemPrompt(session, SEXTA_1432_SP, { variant });
+      const at = prompt.indexOf("Diga a validade como veio no resultado");
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+      expect(prompt.slice(at, at + 200)).toContain("nunca arredonde nem converta");
+    }
   });
 
   test("carimba data e hora no fuso da org, no fim do prompt", () => {

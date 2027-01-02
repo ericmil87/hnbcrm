@@ -24,9 +24,10 @@ import {
   generateNextRecurrenceSafely,
   nextOrderInColumn,
   readTaskAssignees as readAssignees,
-  scheduleDueReminder,
-  schedulePreDueReminder,
   notifyNewAssignees,
+  createTaskCore,
+  resolveTaskSearchExtras,
+  updateTaskFieldsCore,
 } from "./lib/taskOps";
 import {
   assertNoActiveFollowUpForRecurrence,
@@ -201,19 +202,6 @@ async function normalizeLabelIds(
     }
   }
   return unique;
-}
-
-// searchText inclui nomes de labels + nome do projeto (resolvidos na escrita).
-async function resolveSearchExtras(
-  ctx: QueryCtx | MutationCtx,
-  opts: { labelIds?: Id<"taskLabels">[]; projectId?: Id<"taskProjects"> }
-): Promise<{ labelNames: string[]; projectName?: string }> {
-  const labels = await Promise.all((opts.labelIds ?? []).map((id) => ctx.db.get(id)));
-  const project = opts.projectId ? await ctx.db.get(opts.projectId) : null;
-  return {
-    labelNames: labels.filter((l): l is Doc<"taskLabels"> => l != null).map((l) => l.name),
-    projectName: project?.name,
-  };
 }
 
 /**
@@ -1211,96 +1199,34 @@ export const createTask = mutation({
       ? await normalizeLabelIds(ctx, args.organizationId, args.labelIds)
       : undefined;
 
-    const searchExtras = await resolveSearchExtras(ctx, { labelIds, projectId });
-
-    const taskId = await ctx.db.insert("tasks", {
-      organizationId: args.organizationId,
-      title: args.title,
-      description: args.description,
-      type: args.type,
-      status: "pending",
-      priority: args.priority,
-      activityType: args.activityType,
-      dueDate: args.dueDate,
-      leadId: args.leadId,
-      contactId: args.contactId,
-      assignedTo,
-      assigneeIds,
-      createdBy: userMember._id,
-      recurrence: args.recurrence,
-      parentTaskId: args.parentTaskId,
-      projectId,
-      columnId,
-      order,
-      labelIds,
-      blockedBy,
-      reminderMinutesBefore: args.reminderMinutesBefore,
-      checklist: args.checklist,
-      tags: args.tags,
-      searchText: buildTaskSearchText({
+    return await createTaskCore(
+      ctx,
+      userMember,
+      {
+        organizationId: args.organizationId,
         title: args.title,
         description: args.description,
-        tags: args.tags,
-        labelNames: searchExtras.labelNames,
-        projectName: searchExtras.projectName,
-      }),
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    // Schedule reminder if type=reminder and dueDate
-    if (args.type === "reminder" && args.dueDate) {
-      const delay = Math.max(0, args.dueDate - now);
-      await ctx.scheduler.runAfter(delay, internal.tasks.triggerReminder, { taskId });
-    }
-
-    // Lembrete antecipado (dueDate - reminderMinutesBefore)
-    await schedulePreDueReminder(ctx, taskId, args.dueDate, args.reminderMinutesBefore);
-
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: args.organizationId,
-      entityType: "task",
-      entityId: taskId,
-      action: "create",
-      actorId: userMember._id,
-      actorType: userMember.type === "ai" ? "ai" : "human",
-      metadata: { title: args.title, type: args.type },
-      description: buildAuditDescription({ action: "create", entityType: "task", metadata: { title: args.title } }),
-      severity: "medium",
-      createdAt: now,
-    });
-
-    // Log activity if task is linked to a lead
-    if (args.leadId) {
-      await ctx.db.insert("activities", {
-        organizationId: args.organizationId,
+        type: args.type,
+        priority: args.priority,
+        activityType: args.activityType,
+        dueDate: args.dueDate,
         leadId: args.leadId,
-        type: "task_created",
-        actorId: userMember._id,
-        actorType: userMember.type === "ai" ? "ai" : "human",
-        content: `Task "${args.title}" created`,
-        metadata: { taskId, type: args.type },
-        createdAt: now,
-      });
-    }
-
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: args.organizationId,
-      event: "task.created",
-      payload: { taskId, title: args.title, type: args.type, priority: args.priority, dueDate: args.dueDate, assignedTo, assigneeIds, projectId, columnId },
-    });
-
-    // Notificação (in-app + e-mail) para cada responsável, exceto o ator
-    await notifyNewAssignees(ctx, {
-      task: { _id: taskId, title: args.title, dueDate: args.dueDate, organizationId: args.organizationId },
-      assignees: assigneeIds,
-      previousAssignees: [],
-      actor: userMember,
-    });
-
-    return taskId;
+        contactId: args.contactId,
+        assignedTo,
+        assigneeIds,
+        recurrence: args.recurrence,
+        parentTaskId: args.parentTaskId,
+        projectId,
+        columnId,
+        order,
+        labelIds,
+        blockedBy,
+        reminderMinutesBefore: args.reminderMinutesBefore,
+        checklist: args.checklist,
+        tags: args.tags,
+      },
+      now
+    );
   },
 });
 
@@ -1344,14 +1270,6 @@ export const updateTask = mutation({
     const changes: Record<string, any> = {};
     const before: Record<string, any> = {};
 
-    const fields = ["title", "description", "priority", "activityType", "dueDate", "status", "tags", "recurrence", "reminderMinutesBefore"] as const;
-    for (const field of fields) {
-      if (args[field] !== undefined && JSON.stringify(args[field]) !== JSON.stringify((task as any)[field])) {
-        changes[field] = args[field];
-        before[field] = (task as any)[field];
-      }
-    }
-
     // Lead/contato: `null` limpa o vínculo; id novo precisa ser da mesma org
     for (const field of ["leadId", "contactId"] as const) {
       const value = args[field];
@@ -1380,7 +1298,7 @@ export const updateTask = mutation({
     // v1 do follow-up da IA: recorrência e execução automática não convivem
     // (`processRecurringTasks` copia campos explicitamente, e a próxima
     // ocorrência nasceria sem o vínculo — um follow-up fantasma).
-    if (args.recurrence !== undefined && changes.recurrence !== undefined) {
+    if (args.recurrence !== undefined && JSON.stringify(args.recurrence) !== JSON.stringify(task.recurrence)) {
       await assertNoActiveFollowUpForRecurrence(ctx, args.taskId);
     }
 
@@ -1467,11 +1385,9 @@ export const updateTask = mutation({
       changes.order = args.order;
     }
 
-    if (Object.keys(changes).length === 0) return null;
-
     // Concluir via status também move para a done column do projeto
-    if (changes.status === "completed" && task.status !== "completed") {
-      if (changes.completedAt === undefined) changes.completedAt = now;
+    if (args.status === "completed" && task.status !== "completed") {
+      changes.completedAt = now;
       const effectiveProjectId = "projectId" in changes ? changes.projectId : task.projectId;
       if (effectiveProjectId && !("columnId" in changes)) {
         const doneColumn = await doneColumnForProject(ctx, effectiveProjectId);
@@ -1482,70 +1398,45 @@ export const updateTask = mutation({
       }
     }
 
-    // Rebuild searchText if title/description/tags/labels/project changed
-    if (changes.title || changes.description || changes.tags || changes.labelIds || "projectId" in changes) {
-      const searchExtras = await resolveSearchExtras(ctx, {
-        labelIds: changes.labelIds ?? task.labelIds,
-        projectId: "projectId" in changes ? changes.projectId : task.projectId,
-      });
-      changes.searchText = buildTaskSearchText({
-        title: changes.title ?? task.title,
-        description: changes.description ?? task.description,
-        tags: changes.tags ?? task.tags,
-        labelNames: searchExtras.labelNames,
-        projectName: searchExtras.projectName,
-      });
-    }
-
-    // Lembrete antecipado: reagenda quando dueDate ou a antecedência mudam
-    const reminderChanged = "dueDate" in changes || "reminderMinutesBefore" in changes;
-    if (reminderChanged) {
-      changes.preDueReminderSentAt = undefined;
-    }
-
-    await ctx.db.patch(args.taskId, {
-      ...changes,
-      updatedAt: now,
-    });
+    const applied = await updateTaskFieldsCore(
+      ctx,
+      task,
+      userMember,
+      {
+        title: args.title,
+        description: args.description,
+        priority: args.priority,
+        activityType: args.activityType,
+        dueDate: args.dueDate,
+        status: args.status,
+        tags: args.tags,
+        recurrence: args.recurrence,
+        reminderMinutesBefore: args.reminderMinutesBefore,
+      },
+      now,
+      undefined,
+      { changes, before }
+    );
+    if (!applied) return null;
 
     // Concluída/cancelada por status (Kanban, seletor, calendário): os avisos de
     // prazo/atribuição deixam de valer e o e-mail de reserva não sai (porta única).
     if (
-      (changes.status === "completed" || changes.status === "cancelled") &&
+      (applied.status === "completed" || applied.status === "cancelled") &&
       task.status !== "completed" &&
       task.status !== "cancelled"
     ) {
       await resolveTaskNotifications(
         ctx,
         task,
-        changes.status === "completed" ? "task_completed" : "task_cancelled",
+        applied.status === "completed" ? "task_completed" : "task_cancelled",
         userMember._id
-      );
-    }
-
-    if (reminderChanged) {
-      await schedulePreDueReminder(
-        ctx,
-        args.taskId,
-        changes.dueDate ?? task.dueDate,
-        changes.reminderMinutesBefore ?? task.reminderMinutesBefore
-      );
-    }
-
-    // Prazo novo de lembrete ativo: agenda o disparo no prazo novo (o cron de
-    // resgate roda só de hora em hora).
-    if ("dueDate" in changes) {
-      await scheduleDueReminder(
-        ctx,
-        { _id: args.taskId, type: task.type, status: changes.status ?? task.status },
-        changes.dueDate,
-        now
       );
     }
 
     // Concluir pelo status também gera a próxima recorrência na hora (mesmo
     // núcleo de applyCompletion; o cron é só resgate).
-    if (changes.status === "completed" && task.status !== "completed") {
+    if (applied.status === "completed" && task.status !== "completed") {
       const fresh = await ctx.db.get(args.taskId);
       if (fresh) await generateNextRecurrenceSafely(ctx, fresh, now);
     }
@@ -1554,8 +1445,8 @@ export const updateTask = mutation({
       await notifyNewAssignees(ctx, {
         task: {
           _id: args.taskId,
-          title: changes.title ?? task.title,
-          dueDate: changes.dueDate ?? task.dueDate,
+          title: applied.title ?? task.title,
+          dueDate: applied.dueDate ?? task.dueDate,
           organizationId: task.organizationId,
         },
         assignees: nextAssignees,
@@ -1563,28 +1454,6 @@ export const updateTask = mutation({
         actor: userMember,
       });
     }
-
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: task.organizationId,
-      entityType: "task",
-      entityId: args.taskId,
-      action: "update",
-      actorId: userMember._id,
-      actorType: userMember.type === "ai" ? "ai" : "human",
-      changes: { before, after: changes },
-      metadata: { title: task.title },
-      description: buildAuditDescription({ action: "update", entityType: "task", metadata: { title: task.title }, changes: { before, after: changes } }),
-      severity: "low",
-      createdAt: now,
-    });
-
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: task.organizationId,
-      event: "task.updated",
-      payload: { taskId: args.taskId, changes },
-    });
 
     // A tarefa é a fonte do "quando" e do "de quem": remarcar, concluir,
     // cancelar ou trocar o responsável reflete no follow-up da IA.
@@ -2755,70 +2624,22 @@ export const internalUpdateTask = internalMutation({
       }
     }
 
-    const now = Date.now();
-    const changes: Record<string, any> = {};
-    const before: Record<string, any> = {};
-
-    const fields = ["title", "description", "priority", "activityType", "dueDate", "tags", "checklist"] as const;
-    for (const field of fields) {
-      if (args[field] !== undefined && JSON.stringify(args[field]) !== JSON.stringify((task as any)[field])) {
-        changes[field] = args[field];
-        before[field] = (task as any)[field];
-      }
-    }
-
-    if (Object.keys(changes).length === 0) {
-      if (assigneeChanged) await syncFollowUpForTask(ctx, args.taskId);
-      return null;
-    }
-
-    if (changes.title || changes.description || changes.tags) {
-      const searchExtras = await resolveSearchExtras(ctx, {
-        labelIds: task.labelIds,
-        projectId: task.projectId,
-      });
-      changes.searchText = buildTaskSearchText({
-        title: changes.title ?? task.title,
-        description: changes.description ?? task.description,
-        tags: changes.tags ?? task.tags,
-        labelNames: searchExtras.labelNames,
-        projectName: searchExtras.projectName,
-      });
-    }
-
-    // Mudou a data: o lembrete antecipado agendado vira obsoleto e é reagendado
-    if ("dueDate" in changes) {
-      changes.preDueReminderSentAt = undefined;
-    }
-
-    await ctx.db.patch(args.taskId, { ...changes, updatedAt: now });
-
-    if ("dueDate" in changes) {
-      await schedulePreDueReminder(ctx, args.taskId, changes.dueDate, task.reminderMinutesBefore);
-      await scheduleDueReminder(ctx, task, changes.dueDate, now);
-    }
-
-    await ctx.db.insert("auditLogs", {
-      organizationId: task.organizationId,
-      entityType: "task",
-      entityId: args.taskId,
-      action: "update",
-      actorId: teamMember._id,
-      actorType: teamMember.type === "ai" ? "ai" : "human",
-      changes: { before, after: changes },
-      metadata: { title: task.title },
-      description: buildAuditDescription({ action: "update", entityType: "task", metadata: { title: task.title }, changes: { before, after: changes } }),
-      severity: "low",
-      createdAt: now,
-    });
-
-    await scheduleWebhookEvent(ctx, {
-      organizationId: task.organizationId,
-      event: "task.updated",
-      payload: { taskId: args.taskId, changes },
-    });
-
-    await syncFollowUpForTask(ctx, args.taskId);
+    const applied = await updateTaskFieldsCore(
+      ctx,
+      task,
+      teamMember,
+      {
+        title: args.title,
+        description: args.description,
+        priority: args.priority,
+        activityType: args.activityType,
+        dueDate: args.dueDate,
+        tags: args.tags,
+        checklist: args.checklist,
+      },
+      Date.now()
+    );
+    if (applied || assigneeChanged) await syncFollowUpForTask(ctx, args.taskId);
 
     return null;
   },
@@ -3167,6 +2988,8 @@ export const triggerReminder = internalMutation({
 
     // Idempotent checks
     if (task.status !== "pending" && task.status !== "in_progress") return null;
+    // Job de quando ainda era lembrete: voltou a ser tarefa comum, não avisa.
+    if (task.type !== "reminder") return null;
     if (task.reminderTriggered) return null;
 
     // Check snooze

@@ -34,9 +34,14 @@ afterEach(async () => {
   fs.rmSync(saida, { recursive: true, force: true });
 });
 
+// O servidor falso e as contas de custo precisam de dois modelos distintos e de preço fixo: o painel
+// fica no Kimi aqui, qualquer que seja o padrão do registry (hoje igual ao do Telegram).
+const PAINEL = "painel:kimi-k2.7-code";
+
 async function preparar(modelo: Modelo, ...args: string[]): Promise<ConfigProva> {
   servidor = await iniciarServidorFalso(modelo);
-  return lerArgumentos(["--max-usd", "50", "--saida", saida, "--servidor-falso", servidor.url, ...args], RAIZ, "x");
+  const fixos = args.includes("--modelos") ? args.map((a) => (a === "painel" ? PAINEL : a)) : ["--modelos", `${PAINEL},telegram`, ...args];
+  return lerArgumentos(["--max-usd", "50", "--saida", saida, "--servidor-falso", servidor.url, ...fixos], RAIZ, "x");
 }
 
 test("todo caso pronto tem verificador, e todo verificador tem caso", () => {
@@ -134,7 +139,7 @@ describe("um relógio só na conversa", () => {
     expect(segundo.find((m) => m.role === "user")!.content).toBe(`[${dia} 15:00] aceito Pix`);
     const estado = segundo.find((m) => m.role === "tool")!.content;
     expect(estado).toContain("aguardando_confirmacao");
-    expect(estado).toContain("vale até 15:15");
+    expect(estado).toMatch(/vale por mais \d+ min \(até 15:15 de /);
     expect(rep.evidencia!.propostas.map((x) => x.status)).toEqual(["pending"]);
     expect(JSON.stringify(pedidos)).not.toContain(hojeDeVerdade());
   });

@@ -5,6 +5,7 @@ import { AlertTriangle, Ban, CheckCircle2, CircleAlert, ClipboardCheck, Clock, X
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/format";
+import { useNow } from "@/hooks/useNow";
 import { proposalActOf, proposalTitle } from "@/lib/copilotProposal";
 import { ConfigPreview } from "./ConfigPreview";
 import { noticeText, type Proposal, type ProposalNoticeData, type useProposals } from "./useProposals";
@@ -16,7 +17,7 @@ export function ProposalCards({
 }: {
   proposals: ReturnType<typeof useProposals>;
   /** The item that had the focus left, and there is no other to take it. */
-  onFocusLost: () => void;
+  onFocusLost: (leftId: string) => void;
 }) {
   const { open, notices, busyOf, refusalOf, confirm, cancel, dismiss } = proposals;
   const items = [
@@ -38,13 +39,14 @@ export function ProposalCards({
     // A new refusal also counts: the button that was tapped got disabled and lost the focus.
     const refused = same?.refusal !== undefined && same.refusal !== before[at].refusal;
     if (same && same.isCard === before[at].isCard && !refused) return;
+    const leftId = before[at].id;
     const target = same ?? before.slice(at + 1).find((item) => now.some((n) => n.id === item.id));
     lastUsed.current = target?.id ?? null;
     // The person already moved on (typing, another control): leave the focus alone.
     if (document.activeElement && document.activeElement !== document.body) return;
     const element = target && listRef.current?.querySelector<HTMLElement>(`[data-proposal-id="${target.id}"]`);
     if (element) element.focus();
-    else onFocusLost();
+    else onFocusLost(leftId);
   });
 
   if (items.length === 0) return null;
@@ -92,6 +94,8 @@ function ProposalCard({
 }) {
   const act = proposalActOf(proposal.tool, proposal.preview);
   const time = formatTime(proposal.expiresAt);
+  const msLeft = proposal.expiresAt - useNow(true, 30_000);
+  const minutes = Math.ceil(msLeft / 60_000);
   return (
     <div
       role="group"
@@ -135,7 +139,15 @@ function ProposalCard({
       )}
       <p className="mt-2 mb-3 flex items-center gap-1.5 text-caption tabular-nums text-text-secondary">
         <Clock size={14} className="shrink-0" aria-hidden="true" />
-        <Trans>Vale até {time}</Trans>
+        <span>
+          <Trans>Vale até {time}</Trans>
+        </span>
+        {msLeft > 0 && (
+          <span>
+            {" · "}
+            <Trans>vale por mais {minutes} min</Trans>
+          </span>
+        )}
       </p>
       {/* Wraps instead of squeezing: some acts have long names, more so in other languages. */}
       <div className="flex flex-wrap gap-2">

@@ -9,8 +9,12 @@
  */
 import type { Doc } from "../_generated/dataModel";
 import { localParts } from "./executiveReport";
+import { oneLine } from "./pendingPreview";
 
-export type ProposalState = Pick<Doc<"pendingActions">, "tool" | "status" | "expiresAt" | "executedAt">;
+export type ProposalState = Pick<Doc<"pendingActions">, "tool" | "status" | "expiresAt" | "executedAt" | "resultMessage">;
+
+/** Teto do texto da confirmação que volta ao modelo. */
+const RESULT_MAX = 300;
 
 /**
  * Nome de cada proposta para o modelo. Texto fixo do servidor, nunca a prévia,
@@ -79,7 +83,7 @@ const APPLIED_NOTES: ReadonlyMap<string, string> = new Map([
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "19:15" no fuso dado (já validado por `safeTimezone`). */
-export function clockLabel(at: number, timezone: string): string {
+function clockLabel(at: number, timezone: string): string {
   const p = localParts(at, timezone);
   return `${pad(p.hour)}:${pad(p.minute)}`;
 }
@@ -88,6 +92,21 @@ export function clockLabel(at: number, timezone: string): string {
 export function dateTimeLabel(at: number, timezone: string): string {
   const p = localParts(at, timezone);
   return `${pad(p.d)}/${pad(p.m)}/${p.y} ${clockLabel(at, timezone)}`;
+}
+
+/** "até 00:05 de 02/01": leva o dia, porque a validade pode passar da meia-noite. */
+function untilLabel(at: number, timezone: string): string {
+  const p = localParts(at, timezone);
+  return `até ${clockLabel(at, timezone)} de ${pad(p.d)}/${pad(p.m)}`;
+}
+
+/** Minutos que faltam, para cima (nunca "0 minutos" numa proposta aberta). */
+const minutesLeft = (expiresAt: number, now: number) => Math.max(1, Math.ceil((expiresAt - now) / 60_000));
+
+/** "15 minutos (até 00:05 de 02/01)": o que o modelo recebe na criação da proposta. */
+export function validityLabel(expiresAt: number, now: number, timezone: string): string {
+  const minutes = minutesLeft(expiresAt, now);
+  return `${minutes} ${minutes === 1 ? "minuto" : "minutos"} (${untilLabel(expiresAt, timezone)})`;
 }
 
 /** O `pendingActionId` de um resultado de ferramenta gravado, se ele for a criação de uma proposta. */
@@ -112,13 +131,15 @@ export function proposalResult(
   historyTool: string | undefined,
   now: number,
   timezone: string
-): { status: string; proposta: string; situacao: string } {
+): { status: string; proposta: string; situacao: string; resultado?: string } {
   const proposta = proposalLabel(state?.tool ?? historyTool);
   if (!state) return { status: "nao_existe_mais", proposta, situacao: "a proposta não existe mais; não há cartão para confirmar" };
   if (state.status === "executed") {
     const when = state.executedAt === undefined ? "" : ` em ${dateTimeLabel(state.executedAt, timezone)}`;
     const note = APPLIED_NOTES.get(state.tool);
-    return { status: "aplicada", proposta, situacao: `aplicada${when}${note ? `; ${note}` : ""}` };
+    // `resultado` pode citar nomes de terceiros: só sai dentro do envelope não-confiável (`toChatHistory`).
+    const resultado = state.resultMessage ? oneLine(state.resultMessage, RESULT_MAX) : "";
+    return { status: "aplicada", proposta, situacao: `aplicada${when}${note ? `; ${note}` : ""}`, ...(resultado ? { resultado } : {}) };
   }
   // Sem "pela pessoa": marcar o contato como "não é cliente" também cancela propostas.
   if (state.status === "canceled") {
@@ -132,6 +153,6 @@ export function proposalResult(
   return {
     status: "aguardando_confirmacao",
     proposta,
-    situacao: `aguardando a confirmação da pessoa no cartão; vale até ${clockLabel(state.expiresAt, timezone)}`,
+    situacao: `aguardando a confirmação da pessoa no cartão; vale por mais ${minutesLeft(state.expiresAt, now)} min (${untilLabel(state.expiresAt, timezone)})`,
   };
 }
