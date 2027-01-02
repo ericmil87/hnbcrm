@@ -86,9 +86,9 @@ describe("remarcar SEM citar sala: sala atual fechada/cheia no dia novo", () => 
 
     const r = await write("rescheduleAppointment", { ref, startLocal: `${TUE}T14:00` });
     expect(r.status).toBe("confirmacao_necessaria");
-    expect(r.preview).toContain("(Sala 2)");
+    expect(r.preview).toContain("\nCom Sala 2.\n");
     expect(r.preview).toMatch(/Troca de lugar: Sala 1 não serve nesse horário \(fechado nesse dia\); ficaria em Sala 2\./);
-    expect(r.preview).not.toMatch(/ATENÇÃO/);
+    expect(r.preview).not.toMatch(/Atenção/);
     expect(r.avisos).toBeUndefined();
     const pending = (await pendingOf(r.pendingActionId))!;
     expect(pending.args).toMatchObject({ resourceIds: [room2], force: [] });
@@ -145,9 +145,12 @@ describe("remarcar SEM citar sala: sala atual fechada/cheia no dia novo", () => 
     const ref = await refOfDay(MON);
     const r = await write("rescheduleAppointment", { ref, startLocal: `${TUE}T14:00`, resourceName: "Sala 1" });
     expect(r.status).toBe("confirmacao_necessaria");
-    expect(r.preview).toMatch(/^ATENÇÃO, REGRA DA AGENDA: Sala 1 está fechado nesse dia\. Confirmar marca em Sala 1 MESMO ASSIM/);
-    expect(r.atencao).toMatch(/^ATENÇÃO, REGRA DA AGENDA/);
-    expect(r.avisos).toEqual(["Sala 1 está fechado nesse dia."]);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: regra da agenda: Sala 1 não atende nesse dia\. Confirmar marca em Sala 1 MESMO ASSIM/);
+    // O aviso está só na linha de atenção, não repetido em "Avisos:".
+    expect(r.preview.match(/Sala 1 não atende nesse dia/g)).toHaveLength(1);
+    expect(r.preview).not.toContain("Avisos:");
+    expect(r.atencao).toMatch(/^Atenção: regra da agenda: /);
+    expect(r.avisos).toEqual(["Sala 1 não atende nesse dia."]);
     expect((await pendingOf(r.pendingActionId))!.args).toMatchObject({ resourceIds: [room], force: [`RESOURCE_CLOSED:${room}`] });
     await confirm(r.pendingActionId);
     const moved = (await apptList()).find((a) => a.startTime === at(TUE, 14))!;
@@ -168,8 +171,8 @@ describe("remarcar SEM citar sala: sala atual fechada/cheia no dia novo", () => 
     const { room2 } = await joao();
     const ref = await refOfDay(MON);
     const r = await write("rescheduleAppointment", { ref, startLocal: `${TUE}T14:00`, resourceName: "Sala 2" });
-    expect(r.preview).toContain("(Sala 2)");
-    expect(r.preview).not.toMatch(/ATENÇÃO|Troca de lugar/);
+    expect(r.preview).toContain("\nCom Sala 2.\n");
+    expect(r.preview).not.toMatch(/Atenção|Troca de lugar/);
     expect((await pendingOf(r.pendingActionId))!.args).toMatchObject({ resourceIds: [room2] });
     await confirm(r.pendingActionId);
     expect(nameOfResources((await apptList()).find((a) => a.startTime === at(TUE, 14))!)).toEqual(["Sala 2"]);
@@ -238,7 +241,7 @@ describe("profissional nunca é trocado sozinho", () => {
     await closeDay(ana, WED);
     const ref = await refOfDay(MON);
     const r = await write("rescheduleAppointment", { ref, startLocal: `${WED}T14:00`, resourceName: "Ana" });
-    expect(r.preview).toMatch(/^ATENÇÃO, REGRA DA AGENDA: Ana está fechado nesse dia/);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: regra da agenda: Ana não atende nesse dia/);
     const ids = ((await pendingOf(r.pendingActionId))!.args as any).resourceIds as string[];
     expect([...ids].sort()).toEqual([room, ana].sort());
     await confirm(r.pendingActionId);
@@ -258,7 +261,7 @@ describe("marcar (bookAppointment): sala fechada citada × não citada", () => {
     expect(ok.status).toBe("confirmacao_necessaria");
     expect(ok.preview).toContain("com Sala 2");
     expect(ok.preview).toMatch(/Ajuste de lugar: Sala 1 não serve nesse horário \(fechado nesse dia\); usei Sala 2\./);
-    expect(ok.preview).not.toMatch(/ATENÇÃO/);
+    expect(ok.preview).not.toMatch(/Atenção/);
     expect((await pendingOf(ok.pendingActionId))!.args).toMatchObject({ resourceIds: [room2], force: [] });
 
     await closeDay(room2, TUE);
@@ -277,7 +280,7 @@ describe("marcar (bookAppointment): sala fechada citada × não citada", () => {
     const maria = await mkContact("Maria");
     await closeDay(room, TUE);
     const r = await write("bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${TUE}T14:00`, resourceName: "Sala 1" });
-    expect(r.preview).toMatch(/^ATENÇÃO, REGRA DA AGENDA: Sala 1 está fechado nesse dia\./);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: regra da agenda: Sala 1 não atende nesse dia\./);
     expect(r.preview).toContain("Marcar Maria");
     await confirm(r.pendingActionId);
     const [a] = await apptList();
@@ -303,7 +306,7 @@ describe("resolver conflito: recurso fechado só com citação", () => {
     const { ref, s1 } = await conflicted();
     const r = await write("resolveAgendaConflict", { ref, action: "reassign", resourceName: "Sala 1" });
     expect(r.status).toBe("confirmacao_necessaria");
-    expect(r.preview).toMatch(/^ATENÇÃO, REGRA DA AGENDA: Sala 1 está fechado nesse dia/);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: regra da agenda: Sala 1 não atende nesse dia/);
     expect((await pendingOf(r.pendingActionId))!.args).toMatchObject({ action: { type: "resource", resourceIds: [s1], force: [`RESOURCE_CLOSED:${s1}`] } });
   });
 
@@ -324,7 +327,7 @@ describe("fechar sala com gente dentro: impacto dito e aceite explícito", () =>
     const { room, svc } = await joao();
     await bookDirect(svc, at(MON, 14), [room], { contactId: await mkContact("Joana") });
     const r = await write("closeResourceDay", { resourceName: "Sala 1", date: MON });
-    expect(r.preview).toMatch(/Afeta 2 agendamento\(s\): 2 mudam de sala, 0 ficam sem lugar/);
+    expect(r.preview).toMatch(/Afeta 2 agendamentos: 2 mudam de sala, 0 ficam sem lugar/);
     expect((await pendingOf(r.pendingActionId))!.args).toMatchObject({ expectedAffected: 2 });
     // alguém marca mais um na Sala 1 depois da prévia: o impacto mudou, a confirmação recusa
     await bookDirect(svc, at(MON, 16), [room], { contactId: await mkContact("Nova") });
@@ -347,7 +350,7 @@ describe("o `force` guardado é por PAR código:recurso (E2, revisão 1)", () =>
     await closeDay(room, TUE);
     const ref = await refOfDay(MON);
     const r = await write("rescheduleAppointment", { ref, startLocal: `${TUE}T14:00`, resourceName: "Sala 1" });
-    expect(r.preview).toMatch(/^ATENÇÃO/);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: /);
     expect(((await pendingOf(r.pendingActionId))!.args as any).force).toEqual([`RESOURCE_CLOSED:${room}`]);
     await closeDay(ana, TUE); // aviso NOVO, do mesmo código, em outro recurso
     await expect(confirm(r.pendingActionId)).rejects.toThrow(/a agenda mudou desde a prévia/);
@@ -359,7 +362,7 @@ describe("o `force` guardado é por PAR código:recurso (E2, revisão 1)", () =>
     const { room, ana } = await roomAndPerson();
     await closeDay(room, TUE);
     const r = await write("bookAppointment", { contactId: await mkContact("Maria"), serviceName: "Sessão", startLocal: `${TUE}T14:00`, resourceName: "Sala 1" });
-    expect(r.preview).toMatch(/^ATENÇÃO/);
+    expect(r.preview).toMatch(/^(?!Atenção).+\n(?:.+\n)*Atenção: /);
     await closeDay(ana, TUE);
     await expect(confirm(r.pendingActionId)).rejects.toThrow(/a agenda mudou desde a prévia/);
     expect(await apptList()).toHaveLength(0);

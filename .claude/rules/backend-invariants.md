@@ -67,7 +67,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 ## Ops functions (`convex/ops*.ts`)
 - `internal*` only; args include `dryRun` (default **true**) and `cursor`/`pageSize`; real run reschedules by cursor (~150–200 writes). Prod via `npx convex run --prod` after a dry run.
 - Never log full phones/e-mails/secrets (`maskDigitRuns`). Backfills idempotent and additive; legacy fields stay `v.optional` until data is migrated.
-- Scheduled jobs carry an anti-zombie token (`tickToken`, `schedulerFnId`), canceled through one function before the pointer is cleared (`cancelArmedFollowUp`); watchdog crons rescue lost jobs. After a backup restore: `internalRearmScheduledMessages`, `internalRearmGroupPosts`, `internalRedispatchStuckOutbound`.
+- Scheduled jobs carry an anti-zombie token (`tickToken`, `schedulerFnId`), canceled through one function before the pointer is cleared (`cancelArmedFollowUp`); watchdog crons rescue lost jobs. After a backup restore: `internalRearmScheduledMessages`, `internalRearmGroupPosts`, `internalRedispatchStuckOutbound`, `copilot:internalExpireStalePendingActions` (closes only proposals already past `expiresAt`: run it again 30 minutes later).
 
 ## Module structure
 - `convex/lib/*.ts`: pure helpers take no `ctx`; shared cores (`*Core`, `*Ops`, ports) take `ctx` and run in the caller's transaction; `Date.now()` only in actions/mutations. No import cycles between `attendant.ts`, `handoffs.ts`, `groupPosts.ts`/`groupPostWorker.ts`: shared code in `lib/*Ops.ts`.

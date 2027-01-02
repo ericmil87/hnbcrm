@@ -779,7 +779,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "getAttendantConfig",
     description:
-      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento longos vêm cortados em 6 000 caracteres.",
+      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim. O campo warning avisa quando o texto está cortado ou é longo demais para reescrever inteiro.",
     parameters: schema({ attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" } }, []),
     permission: { category: "settings", level: "view" },
     audience: "copilot",
@@ -848,12 +848,12 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId"],
+    resultFields: ["status", "leadId", "message"],
   },
   {
     name: "moveLead",
     description:
-      "Move um lead para outro estágio. Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
+      "Move um lead para outro estágio (mais de 5 leads: moveLeadsBatch). Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
     parameters: schema(
       {
         leadId: { type: "string" },
@@ -865,7 +865,24 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId", "stageName"],
+    resultFields: ["status", "leadId", "stageName", "message"],
+  },
+  {
+    name: "moveLeadsBatch",
+    description:
+      "PROPÕE mover vários leads (até 50) para um estágio, num cartão único com a lista. NÃO move agora: gera uma confirmação que o usuário precisa aprovar. Passe os ids que você viu em listLeads (use limit 50). Se count for maior que totalShown em listLeads, diga à pessoa quantos ficaram fora deste cartão. Para um estágio de PERDA, reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
+    parameters: schema(
+      {
+        leadIds: { type: "array", items: { type: "string" }, description: "Todos os leads a mover, numa chamada só" },
+        stageName: { type: "string" },
+        reason: { type: "string", description: "Motivo curto do ganho/perda, o mesmo para todos (obrigatório em estágio de perda)" },
+      },
+      ["leadIds", "stageName"]
+    ),
+    permission: { category: "leads", level: "edit_own" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: ["status", "pendingActionId", "preview", "message"],
   },
   {
     name: "assignLead",
@@ -877,7 +894,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_all" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId", "memberName"],
+    resultFields: ["status", "leadId", "memberName", "message"],
   },
   {
     name: "createContact",
@@ -912,7 +929,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "taskId"],
+    resultFields: ["status", "taskId", "instruction", "avisosDeData", "message"],
   },
   {
     name: "createBoard",
@@ -973,7 +990,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "quickReplyId"],
+    resultFields: ["status", "quickReplyId", "instruction", "avisosDeData", "message"],
   },
   {
     name: "deleteLead",
@@ -988,7 +1005,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "createCampaignDraft",
     description:
-      "Cria um RASCUNHO de campanha de WhatsApp (disparo em massa) com mensagem e público. NUNCA lança: o lançamento exige aceites (consentimento LGPD, risco do bridge e, no público group_members, o aceite de mandar privado para quem não iniciou conversa) feitos por um humano na tela de Campanhas. Prefira 2+ variantes de texto e {{nome}} para personalizar.",
+      "Cria um RASCUNHO de campanha de WhatsApp (disparo em massa) com mensagem e público. NUNCA lança: o lançamento exige aceites (consentimento LGPD, risco do bridge e, no público group_members, o aceite de mandar privado para quem não iniciou conversa) feitos por um humano na tela de Campanhas. É o caminho para falar com mais de 3 clientes ou mais de um grupo: manual com os telefones dos leads que você listou, segment por filtro, groups para publicar em vários grupos. Prefira 2+ variantes de texto e {{nome}} para personalizar.",
     parameters: schema(
       {
         name: { type: "string" },
@@ -1010,7 +1027,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
             priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
             onlyOpenWindow: { type: "boolean" },
             excludeCampaignedWithinDays: { type: "number" },
-            phones: { type: "array", items: { type: "string" }, description: "Manual: números (até 500)" },
+            phones: { type: "array", items: { type: "string" }, description: "manual: telefones com DDD, ex. o contactPhone de cada lead de listLeads (até 500)" },
             groupNames: {
               type: "array",
               items: { type: "string" },
@@ -1137,17 +1154,17 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "activateGroupPost",
     description:
-      "PROPÕE ativar uma publicação programada. Não ativa agora: gera uma confirmação que o usuário precisa aprovar (a partir da ativação o CRM escreve sozinho no grupo).",
+      "PROPÕE ativar uma publicação programada. Não ativa agora: gera uma confirmação que o usuário precisa aprovar (a partir da ativação o CRM escreve sozinho no grupo). Uma ativação ou publicação em grupo por pedido.",
     parameters: schema({ groupPostId: { type: "string" } }, ["groupPostId"]),
     permission: { category: "campaigns", level: "full" },
     audience: "copilot",
     effect: "destructive",
-    resultFields: ["status", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "pendingActionId", "preview"],
   },
   {
     name: "sendGroupMessage",
     description:
-      "PROPÕE publicar uma mensagem num grupo agora. Não envia: gera uma confirmação que o usuário precisa aprovar.",
+      "PROPÕE publicar uma mensagem num grupo agora. Não envia: gera uma confirmação que o usuário precisa aprovar. Uma publicação por pedido; para vários grupos, createCampaignDraft com público groups.",
     parameters: schema(
       { groupChatId: { type: "string" }, text: { type: "string" } },
       ["groupChatId", "text"]
@@ -1155,7 +1172,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "destructive",
-    resultFields: ["status", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "pendingActionId", "preview"],
   },
   {
     name: "createLeadFromGroupMember",
@@ -1177,7 +1194,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "instructAttendant",
     description:
-      "Devolve a conversa ao Atendente de IA com uma instrução clara (ex.: 'ofereça 10% até sexta e pergunte boleto ou Pix'). Prefira isto a responder você mesmo ao cliente. Com o Atendente em autopilot pede confirmação (a resposta sai direto).",
+      "Devolve a conversa ao Atendente de IA com uma instrução clara (ex.: 'ofereça 10% até sexta e pergunte boleto ou Pix'). Prefira isto a responder você mesmo ao cliente. Com o Atendente em autopilot pede confirmação (a resposta sai direto). Até 3 clientes diferentes por pedido, somando sendCustomerReply e regenerateAiReply; acima disso, createCampaignDraft.",
     parameters: schema(
       {
         instruction: { type: "string", description: "O que a IA deve fazer/dizer (até 2000 caracteres)" },
@@ -1192,7 +1209,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "leadId", "pendingActionId", "preview"],
   },
   {
     name: "regenerateAiReply",
@@ -1212,7 +1229,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message"],
+    resultFields: ["status", "message", "leadId"],
   },
   {
     name: "acceptHandoff",
@@ -1262,10 +1279,15 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "sendCustomerReply",
     description:
-      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário.",
+      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; acima disso, createCampaignDraft.",
     parameters: schema(
       {
         text: { type: "string", description: "Texto exato a enviar ao cliente" },
+        optOutAck: {
+          type: "boolean",
+          description:
+            "Só para contato que pediu para não receber mensagens: true apenas depois que o usuário, avisado disso, respondeu que quer enviar mesmo assim. Nunca por conta própria.",
+        },
         leadId: {
           type: "string",
           description:
@@ -1285,7 +1307,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantPersona",
     description:
-      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera uma confirmação com Antes/Depois que o usuário precisa aprovar.",
+      "PROPÕE mudar o jeito de atender do Atendente IA (nome, persona, idioma; saudação e boas-vindas ficam dentro da persona). Não aplica agora: gera um cartão de confirmação que o usuário precisa conferir e aprovar. A persona nova precisa ter até 5000 caracteres para caber na sua resposta; para mudar só uma parte de uma persona maior que isso, indique a tela Configurações → IA.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },
@@ -1303,7 +1325,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "updateAttendantKnowledge",
     description:
-      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual; 'replace' substitui tudo. Gera confirmação com Antes/Depois.",
+      "PROPÕE mudar o que o Atendente IA sabe (conhecimento: preços, perguntas frequentes, políticas). 'append' acrescenta ao texto atual (prefira; mande só o trecho novo); 'replace' substitui tudo, e o texto novo precisa ter até 5000 caracteres para caber na sua resposta. Para mudar só uma parte de um texto maior que isso, 'append' ou a tela Configurações → IA. Gera um cartão de confirmação que o usuário confere antes de aprovar.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },
@@ -1414,6 +1436,29 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     effect: "write",
     resultFields: ["status", "message", "error", "channels", "pendingActionId", "preview", "warnings", "instruction", "url"],
   },
+  {
+    name: "withdrawProposal",
+    description:
+      "RETIRA proposta sua que ainda aguarda confirmação nesta conversa (o cartão deixa de valer). Só cancela, nunca executa. Use quando o usuário desistir ou quando uma proposta nova corrigir a anterior: a nova não substitui a antiga.",
+    parameters: schema(
+      {
+        tool: { type: "string", description: "Nome da ferramenta que gerou a proposta, ex.: updateAttendantKnowledge" },
+        which: {
+          type: "string",
+          enum: ["latest", "previous", "all"],
+          description: "latest = só a mais recente; previous = a anterior à mais recente, quando você já propôs a correção (só em propostas de configuração do Atendente, com uma única anterior do mesmo Atendente e tipo; nas outras, use contains com all); all = todas as que casam com contains, ou todas da ferramenta se contains for omitido",
+        },
+        contains: { type: "string", description: "Opcional: frase curta que só o cartão errado tem. Com várias abertas, use com which all" },
+      },
+      ["tool", "which"]
+    ),
+    // "none" = qualquer membro ativo, como o botão Cancelar: quem perdeu a permissão da ação ainda pode desistir dela.
+    // O alcance vem da posse (org, membro e conversa), conferida em `withdrawOwnProposals`.
+    permission: { category: "leads", level: "none" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: ["status", "message", "error", "retiradas", "abertas_naquele_momento"],
+  },
   ...SCHED_COPILOT_WRITE_TOOLS,
 ];
 
@@ -1467,6 +1512,11 @@ const LOSS_KEY_TEXTS: Record<string, { from: string; to: string; reason: string 
     from: "o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
     to: "informe o motivo: reason, lossReasonKey ou, melhor, os dois (pergunte ao usuário se ele não disse).",
     reason: "Motivo curto do ganho/perda (em estágio de perda, obrigatório se não houver lossReasonKey)",
+  },
+  moveLeadsBatch: {
+    from: "reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
+    to: "informe o motivo, que vale para todos: reason, lossReasonKey ou, melhor, os dois (pergunte se o usuário não disse).",
+    reason: "Motivo curto do ganho/perda, o mesmo para todos (em estágio de perda, obrigatório se não houver lossReasonKey)",
   },
 };
 

@@ -23,6 +23,7 @@ import {
   moveThisLeadProposalError,
   readModelLossReason,
 } from "./lib/leadStageMove";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = new Date("2026-10-03T15:00:00Z").getTime();
@@ -448,6 +449,63 @@ describe("lote (bulkMoveLeads)", () => {
       expect(await eventsOf("lead.stage_changed", ids.leadId)).toHaveLength(1);
     }
   });
+
+  /** Lead A = da gerente, B = de colega, C = da gerente e arquivado. */
+  async function seedOwners() {
+    const s = await seed();
+    const managerUserId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const userId = await ctx.db.insert("users", {});
+      const managerId = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId, name: "Marta", role: "manager", type: "human", status: "active",
+        permissions: { ...DEFAULT_PERMISSIONS.manager, leads: "edit_own" },
+        createdAt: now, updatedAt: now,
+      });
+      await ctx.db.patch(s.a.leadId, { assignedTo: managerId });
+      await ctx.db.patch(s.b.leadId, { assignedTo: s.humanId });
+      await ctx.db.patch(s.c.leadId, { assignedTo: managerId, archivedAt: now });
+      return userId;
+    });
+    return { s, managerUserId };
+  }
+  const stageOf = async (leadId: Id<"leads">) => (await t.run((ctx) => ctx.db.get(leadId)))!.stageId;
+
+  test('"só os próprios": move só o dele; o de colega e o arquivado são pulados e contados', async () => {
+    const { s, managerUserId } = await seedOwners();
+    const asManager = t.withIdentity({ subject: `${managerUserId}|s1` });
+    // A regra do movimento individual é a referência: recusa o de colega.
+    await expect(
+      asManager.mutation(api.leads.moveLeadToStage, { leadId: s.b.leadId, stageId: s.proposalStageId })
+    ).rejects.toThrow(/próprios registros/);
+
+    const res = await asManager.mutation(api.leads.bulkMoveLeads, {
+      organizationId: s.organizationId,
+      leadIds: [s.a.leadId, s.b.leadId, s.c.leadId],
+      stageId: s.proposalStageId,
+    });
+    expect(await stageOf(s.a.leadId)).toBe(s.proposalStageId);
+    expect(await stageOf(s.b.leadId)).toBe(s.openStageId);
+    expect(await stageOf(s.c.leadId)).toBe(s.openStageId);
+    expect(res).toEqual({
+      moved: 1,
+      skipped: 2,
+      skippedByReason: { notAllowed: 1, archived: 1, sameStage: 0, otherBoard: 0, notFound: 0 },
+    });
+    expect((await moveTrail(s.b.leadId)).audits).toHaveLength(0);
+    expect((await moveTrail(s.c.leadId)).audits).toHaveLength(0);
+  });
+
+  test("administrador move os de qualquer colega, menos o arquivado", async () => {
+    const { s } = await seedOwners();
+    const res = await asHuman(s).mutation(api.leads.bulkMoveLeads, {
+      organizationId: s.organizationId,
+      leadIds: [s.a.leadId, s.b.leadId, s.c.leadId],
+      stageId: s.proposalStageId,
+    });
+    expect(res).toMatchObject({ moved: 2, skipped: 1, skippedByReason: { archived: 1, notAllowed: 0 } });
+    expect(await stageOf(s.b.leadId)).toBe(s.proposalStageId);
+    expect(await stageOf(s.c.leadId)).toBe(s.openStageId);
+  });
 });
 
 describe("REST/MCP (POST /api/v1/leads/move-stage)", () => {
@@ -616,7 +674,7 @@ describe("fechamento em lote e catálogo do MCP", () => {
         organizationId: s.organizationId, leadIds: [s.a.leadId], stageId: s.lostStageId, closedReason: " achou caro ", lossReasonKey,
       });
     await expect(bulk("caro")).rejects.toThrow(/Motivo de perda desconhecido/);
-    expect(await bulk("price")).toEqual({ moved: 1 });
+    expect(await bulk("price")).toMatchObject({ moved: 1, skipped: 0 });
     expect((await moveTrail(s.a.leadId)).lead).toMatchObject({ closedType: "lost", closedReason: "achou caro", lossReasonKey: "price" });
   });
 
