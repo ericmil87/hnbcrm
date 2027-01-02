@@ -13,6 +13,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Agenda a um toque.** No celular, quem não vê todos os itens principais, como o perfil "Só agenda", ganha Agenda, Contatos e Tarefas nos lugares vagos da barra de baixo, conforme o que pode acessar.
 - **Outros ajustes.** "Ligar a um contato" não aparece mais com o título "Marcar horário", e a tela Equipe avisa quando a pessoa não tem permissão para vê-la.
 
+### Equipe
+
+- **Quem não tem permissão de ver a equipe recebe só o básico dos colegas.** Nome, foto, papel e situação continuam aparecendo para escolher responsável, mencionar e filtrar. E-mail e permissões ficam para quem pode ver a equipe; cada pessoa segue vendo o próprio cadastro. Para administradores e gerentes nada muda na página Equipe.
+
 ## [0.107.0] - 2027-01-02
 
 ### Conversa do Copiloto mais calma

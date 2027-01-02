@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, isActiveMemberOf, assertAssignableMember } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
+import { colleagueCard, colleagueCards } from "./lib/memberView";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { createNotification, filterMembersOfOrg, orgTimeZone } from "./lib/notify";
 import { scheduleSafetyNetEmail } from "./lib/notificationChannels";
@@ -365,7 +366,7 @@ async function enrichTasks(ctx: QueryCtx, tasks: Doc<"tasks">[]) {
   }
 
   const [memberMap, leadMap, contactMap, labelMap] = await Promise.all([
-    batchGet(ctx.db, memberIds),
+    batchGet(ctx.db, memberIds).then(colleagueCards),
     batchGet(ctx.db, tasks.map((t) => t.leadId)),
     batchGet(ctx.db, tasks.map((t) => t.contactId)),
     batchGet(ctx.db, labelIds),
@@ -889,12 +890,12 @@ export const getTask = query({
 
     return {
       ...task,
-      assignee,
+      assignee: assignee ? colleagueCard(assignee) : null,
       lead: relations.lead,
       contact: relations.contact,
-      creator,
+      creator: creator ? colleagueCard(creator) : null,
       commentsCount,
-      assignees: assignees.filter(Boolean),
+      assignees: assignees.filter((m): m is Doc<"teamMembers"> => m != null).map(colleagueCard),
       labels: labels
         .filter((l): l is Doc<"taskLabels"> => l != null)
         .map((l) => ({ _id: l._id, name: l.name, color: l.color })),
@@ -998,7 +999,7 @@ export const getTasksByLead = query({
       .order("desc")
       .take(200);
 
-    const assigneeMap = await batchGet(ctx.db, tasks.map(t => t.assignedTo));
+    const assigneeMap = colleagueCards(await batchGet(ctx.db, tasks.map(t => t.assignedTo)));
 
     return tasks.map(task => ({
       ...task,
@@ -1028,7 +1029,7 @@ export const getTasksByContact = query({
     // Contato compartilhado: a tarefa do lead de um colega sai (a lista concorda com `getTask`).
     if (!scope.all) tasks = await filterVisibleTasks(ctx, scope, tasks);
 
-    const assigneeMap = await batchGet(ctx.db, tasks.map(t => t.assignedTo));
+    const assigneeMap = colleagueCards(await batchGet(ctx.db, tasks.map(t => t.assignedTo)));
 
     return tasks.map(task => ({
       ...task,

@@ -365,7 +365,8 @@ export function TeamPage() {
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {filteredMembers.map((member) => {
             const status = memberStatus(member);
-            const desde = new Date(member.createdAt).toLocaleDateString("pt-BR");
+            // Sem `team:view` o servidor não manda a data: a linha some em vez de mostrar data inválida.
+            const desde = member.createdAt === undefined ? null : new Date(member.createdAt).toLocaleDateString("pt-BR");
             return (
             <Card
               key={member._id}
@@ -407,9 +408,11 @@ export function TeamPage() {
                 </Badge>
               </div>
 
-              <div className="text-xs text-text-muted mt-3">
-                <Trans>Desde {desde}</Trans>
-              </div>
+              {desde && (
+                <div className="text-xs text-text-muted mt-3">
+                  <Trans>Desde {desde}</Trans>
+                </div>
+              )}
             </Card>
             );
           })}
