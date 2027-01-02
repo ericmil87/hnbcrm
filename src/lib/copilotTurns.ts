@@ -12,6 +12,8 @@ export interface TurnMessage {
   status?: "streaming" | "done" | "error";
   createdAt: number;
   turnId?: string;
+  /** The image itself is not kept; only the fact that there was one. */
+  attachment?: { kind: "image" };
 }
 
 export interface AssistantGroup<M extends TurnMessage = TurnMessage> {
@@ -93,6 +95,8 @@ export interface StreamState {
   tools: LiveTool[];
   /** A tool ran since the last delta: the next text opens a new paragraph. */
   afterTool: boolean;
+  /** The server is reading the attached image. */
+  readingImage?: boolean;
 }
 
 export const EMPTY_STREAM: StreamState = { text: "", tools: [], afterTool: false };
@@ -103,8 +107,19 @@ const finished = (tools: LiveTool[]) =>
 /** One SSE event applied to the live turn. Unknown events change nothing. */
 export function applyStreamEvent(
   state: StreamState,
-  event: { type: string; text?: string; name?: string }
+  event: { type: string; text?: string; name?: string; stage?: string }
 ): StreamState {
+  if (event.type === "attachment") {
+    return event.stage === "reading_image" ? { ...state, readingImage: true } : state;
+  }
+  // The thread is announced once the image was read: from here on the model is thinking.
+  if (event.type === "thread") return state.readingImage ? { ...state, readingImage: false } : state;
+  const next = applyTurnEvent(state, event);
+  // Anything that happens to the turn means the reading is over. Explicit `false`: callers merge.
+  return state.readingImage && next !== state ? { ...next, readingImage: false } : next;
+}
+
+function applyTurnEvent(state: StreamState, event: { type: string; text?: string; name?: string }): StreamState {
   switch (event.type) {
     case "delta": {
       const delta = event.text ?? "";
@@ -193,6 +208,8 @@ export interface LiveTurn extends StreamState {
   /** One per message sent from this panel; keeps the React keys of that exchange. */
   seq: number;
   userText: string;
+  /** An image went with it. */
+  image?: boolean;
 }
 
 export interface TurnView {
@@ -204,6 +221,8 @@ export interface TurnView {
   /** Tool running now. */
   current: string | null;
   thinking: boolean;
+  /** Reading the attached image. */
+  reading?: boolean;
   /** Being written here, over SSE. */
   streaming: boolean;
   /** Being written, but this panel has no stream for it (reload, other tab). */
@@ -213,19 +232,24 @@ export interface TurnView {
 }
 
 export type TimelineItem =
-  | { kind: "user"; key: string; text: string }
+  | { kind: "user"; key: string; text: string; image?: boolean }
   | TurnView
   | { kind: "outcome"; key: string; outcome: ProposalOutcome };
 
-/** The persisted row of the message just sent: same text and not there when it was sent. */
+/**
+ * The persisted row of the message just sent: same text and not there when it was sent. With an
+ * image, any new row with one (the caption may be empty or stored differently).
+ */
 export function findLiveUserId(
   messages: readonly TurnMessage[],
   userText: string,
-  known: ReadonlySet<string>
+  known: ReadonlySet<string>,
+  image = false
 ): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m.role === "user" && !known.has(m._id) && m.content.trim() === userText) return m._id;
+    if (m.role !== "user" || known.has(m._id)) continue;
+    if (image ? m.attachment?.kind === "image" : m.content.trim() === userText) return m._id;
   }
   return undefined;
 }
@@ -285,6 +309,7 @@ export function buildTimeline({
         done: tools.filter((name) => name !== current),
         current,
         thinking: streaming && current === null && (!text || live.afterTool),
+        reading: streaming && live.readingImage === true,
         streaming,
         responding: false,
         error: failure,
@@ -306,6 +331,7 @@ export function buildTimeline({
           kind: "user",
           key: seq === undefined ? `user:${userId}` : `user-live:${seq}`,
           text: group.message.content,
+          image: group.message.attachment !== undefined,
         },
       });
       if (live && i === liveAt) {
@@ -341,7 +367,7 @@ export function buildTimeline({
   if (live && liveAt === -1) {
     items.push({
       at: Number.POSITIVE_INFINITY,
-      item: { kind: "user", key: `user-live:${live.seq}`, text: live.userText },
+      item: { kind: "user", key: `user-live:${live.seq}`, text: live.userText, image: live.image === true },
     });
     liveTurn(live.seq, []);
   }

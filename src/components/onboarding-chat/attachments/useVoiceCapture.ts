@@ -45,9 +45,9 @@ function typeCheck(): ((type: string) => boolean) | null {
  * (`voiceRecordingFormat`: escolha do tipo pedido, formato REAL pelos bytes —
  * Safari grava mp4/AAC —, mensagens de erro), sem upload: devolve o `take`
  * (blob + formato + URL de prévia) e quem chama sobe. Para sozinho em
- * `VOICE_MAX_SECONDS`. Libera microfone e URL ao desmontar.
+ * `maxSeconds` (padrão `VOICE_MAX_SECONDS`). Libera microfone e URL ao desmontar.
  */
-export function useVoiceCapture(): UseVoiceCaptureResult {
+export function useVoiceCapture({ maxSeconds = VOICE_MAX_SECONDS }: { maxSeconds?: number } = {}): UseVoiceCaptureResult {
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [take, setTake] = useState<VoiceTake | null>(null);
@@ -55,6 +55,8 @@ export function useVoiceCapture(): UseVoiceCaptureResult {
 
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
+  // Descartar com o pedido de permissão aberto invalida o pedido: o microfone não abre depois.
+  const attemptRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -100,6 +102,8 @@ export function useVoiceCapture(): UseVoiceCaptureResult {
 
   const reset = useCallback(
     (message: string | null) => {
+      attemptRef.current += 1;
+      busyRef.current = false;
       release();
       setTake(null);
       setElapsed(0);
@@ -132,16 +136,22 @@ export function useVoiceCapture(): UseVoiceCaptureResult {
     }
     busyRef.current = true;
     setPhase("starting");
+    const attempt = ++attemptRef.current;
     void (async () => {
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (err) {
+        if (attempt !== attemptRef.current) return;
         busyRef.current = false;
         if (mountedRef.current) {
           setPhase("idle");
           setError(voiceStartErrorMessage(err));
         }
+        return;
+      }
+      if (attempt !== attemptRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
         return;
       }
       busyRef.current = false;
@@ -206,13 +216,13 @@ export function useVoiceCapture(): UseVoiceCaptureResult {
         timerRef.current = window.setInterval(() => {
           elapsedRef.current += 1;
           setElapsed(elapsedRef.current);
-          if (elapsedRef.current >= VOICE_MAX_SECONDS) stop();
+          if (elapsedRef.current >= maxSeconds) stop();
         }, 1000);
       } catch (err) {
         reset(voiceStartErrorMessage(err));
       }
     })();
-  }, [reset, stop]);
+  }, [reset, stop, maxSeconds]);
 
   const discard = useCallback(() => reset(null), [reset]);
 

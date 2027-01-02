@@ -101,7 +101,7 @@ const VISION_MAX_TOKENS = 1500;
 
 // Formatos que os modelos da cadeia comprovadamente leem. Fail-closed: mimetype
 // fora daqui não vira chamada paga que o provider recusaria de qualquer jeito.
-const SUPPORTED_MIME = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+export const SUPPORTED_MIME = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
 
 // Armadilha de PROVEDOR, não de modelo (medida): pela rota OpenCode Go o
 // kimi-k2.7-code 400a com qualquer temperature != 1 ("only temperature 1 is

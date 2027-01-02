@@ -379,6 +379,17 @@ describe("turno do Copiloto pelo Telegram (D9/D10)", () => {
   });
 });
 
+describe("voz: alucinação de silêncio", () => {
+  test("não vira 'Entendi' nem turno: a resposta é a de falha da voz", async () => {
+    await seed();
+    whisperText = "Legendas pela comunidade Amara.org";
+    await voice();
+    await settle();
+    expect(sends().map((c) => c.body.text)).toEqual(["⚠️ Não consegui transcrever o áudio. Tente de novo ou escreva."]);
+    expect(await t.run((ctx) => ctx.db.query("copilotMessages").collect())).toHaveLength(0);
+  });
+});
+
 describe("voz respondendo prompt aberto (Copiloto desligado)", () => {
   test("Copiloto off + atendente on + prompt de instruir aberto + voz → transcrita e aplicada", async () => {
     const s = await seed({ copilotEnabled: false });

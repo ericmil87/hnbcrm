@@ -14,7 +14,8 @@ const CLOSE_TAG = "</crm_data>";
  * de fechamento) antes de delimitar. O conteúdo continua legível pro modelo.
  */
 function neutralizeDelimiters(raw: string): string {
-  return raw.replace(/<\/?crm_data[^>]*>/gi, "[crm_data-tag-removida]");
+  // The ">" is optional: an unfinished tag would be completed by whatever follows it.
+  return raw.replace(/<\/?crm_data(?:[^>]*>)?/gi, "[crm_data-tag-removida]");
 }
 
 /**

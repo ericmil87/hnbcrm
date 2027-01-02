@@ -25,6 +25,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requireAuth, isMembershipRevoked, isActiveMemberOf } from "./lib/auth";
 import { assertAgentCan, orgAiActive } from "./lib/agentSecurity";
+import { captionOfImageMessage, copilotGateError } from "./lib/copilotAttachments";
 import { isSchedCopilotReadTool, isSchedCopilotWriteTool } from "./lib/schedCopilotTools";
 import { runSchedCopilotReadTool, runSchedCopilotWriteTool, schedSessionInfo } from "./lib/schedCopilotOps";
 import {
@@ -231,6 +232,7 @@ export const getThreadMessages = query({
         _id: v.id("copilotMessages"),
         role: v.union(v.literal("user"), v.literal("assistant"), v.literal("tool")),
         content: v.string(),
+        attachment: v.optional(v.object({ kind: v.literal("image") })),
         toolCalls: v.optional(v.array(v.object({ name: v.string() }))),
         status: v.optional(v.union(v.literal("streaming"), v.literal("done"), v.literal("error"))),
         createdAt: v.number(),
@@ -251,7 +253,9 @@ export const getThreadMessages = query({
     return messages.filter((m) => m.role !== "tool").map((m) => ({
       _id: m._id,
       role: m.role,
-      content: m.content,
+      // The image description stays in the thread for the model only.
+      content: m.attachment ? captionOfImageMessage(m.content) : m.content,
+      attachment: m.attachment,
       toolCalls: m.toolCalls?.map((tc) => ({ name: tc.name })),
       status: m.status,
       createdAt: m.createdAt,
@@ -293,14 +297,9 @@ export const internalResolveSession = internalQuery({
     const member = await requireAuth(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    if (!orgAiActive(org)) {
-      throw new Error("IA não está ativada nesta organização");
-    }
+    const refusal = copilotGateError(org);
+    if (refusal) throw new Error(refusal);
     const aiConfig = org.settings.aiConfig!;
-    // P3: toggle específico do copiloto sob o mestre (undefined = ligado).
-    if (aiConfig.copilotEnabled === false) {
-      throw new Error("O Copiloto está desativado nesta organização");
-    }
     return {
       member: { _id: member._id, name: member.name, role: member.role },
       org: {
@@ -433,6 +432,7 @@ export const internalAppendMessage = internalMutation({
     toolCallId: v.optional(v.string()),
     status: v.optional(v.union(v.literal("streaming"), v.literal("done"), v.literal("error"))),
     agentRunId: v.optional(v.id("agentRuns")),
+    attachment: v.optional(v.object({ kind: v.literal("image") })),
   },
   returns: v.id("copilotMessages"),
   handler: async (ctx, args) => {
@@ -446,6 +446,7 @@ export const internalAppendMessage = internalMutation({
       toolCallId: args.toolCallId,
       status: args.status,
       agentRunId: args.agentRunId,
+      attachment: args.attachment,
       createdAt: now,
     });
     await ctx.db.patch(args.threadId, { updatedAt: now });

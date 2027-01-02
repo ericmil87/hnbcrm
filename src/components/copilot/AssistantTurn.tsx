@@ -65,7 +65,7 @@ function Activity({ turn }: { turn: TurnView }) {
   const [expanded, setExpanded] = useState(false);
   const done = [...new Set(turn.done.map((name) => toolLabel(name).done))];
   const current = turn.current === null ? null : toolLabel(turn.current).doing;
-  const busy = current ?? (turn.thinking ? t`Pensando` : null);
+  const busy = turn.reading ? t`Lendo a imagem` : (current ?? (turn.thinking ? t`Pensando` : null));
   if (done.length === 0 && busy === null) return null;
 
   const long = done.length > MAX_INLINE;

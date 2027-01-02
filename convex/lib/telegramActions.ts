@@ -995,7 +995,7 @@ async function onAssume(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
 
 export const PROMPT_EXPIRED_COPY = "⌛ Este pedido expirou. Toque no botão do cartão de novo.";
 const EXPIRED = PROMPT_EXPIRED_COPY;
-export const TEXT_ONLY_COPY = "Por enquanto só texto por aqui; áudio e foto chegam na próxima versão.";
+export const TEXT_ONLY_COPY = "Para este pedido, mande um texto ou um áudio.";
 
 function fmtCount(n: number): string {
   return n.toLocaleString("pt-BR");
