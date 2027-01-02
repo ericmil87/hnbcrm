@@ -8109,7 +8109,6 @@ export const simulateAttendant = action({
     let simAskedBefore = simGroupAsked;
     let simAskedNow = false;
     let simGroupRefusals = 0;
-    let simPeriodRefused = false;
     const simHistory = args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content }));
     let simClaimedOnce = false;
     let simAgendaLeakedOnce = false;
@@ -8397,9 +8396,8 @@ export const simulateAttendant = action({
                       serviceId: resolved.offer.serviceId as Id<"schedServices">,
                     });
                     const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, party, coupleUnit });
-                    const ambiguous = tooSmall || simPeriodRefused ? null : ambiguousPeriod(resolved.offer, currentOffers(simOffers, simulatedNow), periodOnlyAnswer(simHistory), simulatedNow, simTz);
+                    const ambiguous = tooSmall ? null : ambiguousPeriod(resolved.offer, currentOffers(simOffers, simulatedNow), periodOnlyAnswer(simHistory), simulatedNow, simTz);
                     if (ambiguous) {
-                      simPeriodRefused = true;
                       simResult = projectToolResult(toolSpecByName(name)!, ambiguous);
                       actions.push("Não reservou: o cliente só disse o período e mais de um horário cabe nele");
                     } else if (tooSmall) {

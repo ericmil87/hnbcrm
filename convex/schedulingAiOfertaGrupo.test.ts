@@ -415,9 +415,10 @@ describe("simulador", () => {
     expect(String(toolResults(m.calls()[1]).at(-1)?.resultado)).toContain("para 2 pessoas");
     stubModel([find("Consulta", "2026-06-15", { time: "14:00", period: "tarde" }), offering]);
     const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
-    const b = stubModel([bookFirst, reply("Qual desses da tarde você prefere?")]);
-    await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Tarde"]], a.schedState, AI_NOW + 60_000);
-    expect(toolResults(b.calls()[1]).at(-1)).toMatchObject({ error: "escolha_de_horario" });
+    const b = stubModel([bookFirst, bookFirst, reply("Qual desses da tarde você prefere?")]);
+    const out = await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Tarde"]], a.schedState, AI_NOW + 60_000);
+    expect(toolResults(b.calls().at(-1)!).map((r) => r.error)).toEqual(["escolha_de_horario", "escolha_de_horario"]);
+    expect(out.actions.some((x) => x.startsWith("Simulou a reserva"))).toBe(false);
   });
   test("busca de grupo sem tamanho é recusada também no simulador, e a marca vai para a próxima fala", async () => {
     const s = await seedAiAgenda(t);
@@ -521,6 +522,26 @@ describe("tamanho dito com certeza e busca sem `people`: o servidor busca com el
     await turn(s, s.ana, SAID);
     expect(lastResult(m)).toMatchObject({ status: "ok" });
     expect(String(lastResult(m)?.resultado)).not.toContain("para 2 pessoas");
+  });
+  test("sozinho com DOIS serviços ('encaixar os dois'): UMA reserva", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Consulta", "2026-06-15"), offering]);
+    await turn(s, s.ana, "Queria uma consulta segunda. Dá pra encaixar os dois, consulta e retorno?");
+    expect(lastResult(m)).toMatchObject({ status: "ok" });
+    stubModel([bookFirst, afterBooking]);
+    await turn(s, s.ana, "o primeiro");
+    expect(await appointments()).toHaveLength(1);
+  });
+  test("sozinho perguntando o preço de dois pacotes: a IA pergunta, o cliente diz que é só ele, UMA reserva", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), ASK]);
+    await turn(s, s.ana, "Quanto fica pra 2 pacotes? Quero marcar segunda");
+    expect(lastResult(m)).toMatchObject({ error: "pedido_de_grupo" });
+    stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    await turn(s, s.ana, "não, só eu");
+    stubModel([bookFirst, afterBooking]);
+    await turn(s, s.ana, "o primeiro");
+    expect(await appointments()).toHaveLength(1);
   });
   test("um depois do outro: continua recusada", async () => {
     const s = await seedAiAgenda(t);

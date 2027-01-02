@@ -494,3 +494,52 @@ describe("periodOnlyAnswer: o cliente só disse o turno", () => {
   test("já perguntado: repetir o turno não recusa de novo", () =>
     expect(periodOnlyAnswer([OFFER, { de: "cliente", texto: "Tarde" }, OFFER, { de: "cliente", texto: "tarde mesmo" }])).toBeUndefined());
 });
+
+/** O servidor só preenche o tamanho sozinho quando a fala NOMEIA gente: uma reserva maior que o pedido sai calada. */
+describe("quem vai sozinho nunca ganha tamanho preenchido pelo servidor", () => {
+  const filled = (...texts: string[]) => {
+    const h = texts.map((texto) => ({ de: "cliente", texto }));
+    return statedPartySize(h, partySignalOf(h));
+  };
+  test.each([
+    "Queria um horário terça. Consegue encaixar os dois, limpeza e peeling?",
+    "unha e sobrancelha amanhã. Dá pra encaixar os dois?",
+    "atendem os dois juntos?",
+    "dá pra encaixar as duas juntas? esfoliação e reflexologia",
+    "Vocês recebem os dois, dinheiro e boleto?",
+    "atendem os três, convênio A, B e C?",
+    "dá pra me atender nos dois?",
+  ])("dois serviços, pagamentos ou convênios não são gente: %s", (text) => {
+    expect(mentionsGroup(text)).toBe(text.includes("nos dois"));
+    expect(filled(text)).toBeUndefined();
+  });
+  test.each([
+    "Quero marcar duas sessões, uma por semana",
+    "Queria horário pra 2 serviços no sábado",
+    "Quero marcar pra dois dias seguidos",
+    "Quero marcar pra 2 dias na semana que vem",
+    "vamos em 2 etapas, quero marcar a primeira",
+    "Quanto fica pra 2 pacotes? Quero marcar uma consulta",
+    "Qual o valor pra 2 pessoas? Por enquanto quero marcar a minha",
+    "Queria dar de presente pra minha mãe e pra minha tia, tem horário?",
+    "Quero marcar um horário, é presente, somos 2 irmãs dando",
+    "pode marcar pra 2",
+    "Tenho 2 filhos, quero marcar uma consulta",
+    "Quero marcar. São 2 crianças.",
+    "eu e meu marido temos convênio, quero marcar uma consulta",
+    "eu e meu marido queremos saber o preço da consulta",
+    "Quero marcar consulta, eu e minha irmã somos alérgicas",
+    "Quero recibo pra mim e pro meu marido, e marcar uma consulta",
+    "Quero marcar dois horários, minha filha vai comigo num deles",
+    "Eu e minha mãe fomos aí ontem. Quero marcar pra 2",
+    "Quero marcar, eu e minha mãe e minha tia",
+  ])("%s", (text) => expect(filled(text)).toBeUndefined());
+  test.each<[string, number]>([
+    ["Eu e minha noiva queremos ir segunda", 2],
+    ["Queria marcar segunda, eu e a Lívia", 2],
+    ["Somos 3, tem horário segunda?", 3],
+    ["Tem horário segunda pra 2 pessoas?", 2],
+    ["vou com minha esposa, dá pra atender nós dois?", 2],
+    ["Queria marcar pra nós duas", 2],
+  ])("nomeou gente: %s", (text, size) => expect(filled(text)).toBe(size));
+});

@@ -9,6 +9,9 @@ import { asksToHold, type ClaimCatalog, type ClaimState, knownTime, resourceKey 
 import type { SchedCurrentOffer, SchedDecided, SchedUpcoming } from "./schedAttendantTools";
 import { extractAiTimes } from "./schedTimeText";
 
+/** "10:22" → 622 (o prazo do sinal vem por extenso no contexto). */
+const minutesOfLabel = (label: string) => Number(label.slice(0, 2)) * 60 + Number(label.slice(3, 5));
+
 /** Hora do dia (minutos) de cada horário que o CONHECIMENTO cita (turmas, funcionamento). Faixas ("das 8 às 18h") não entram. */
 export function knowledgeTimesOf(knowledge: string | null | undefined): number[] {
   if (!knowledge) return [];
@@ -105,6 +108,7 @@ export function buildClaimState(input: {
       ...knownTime(u.startTime, tz),
       ...(u.resourceNames && u.resourceNames.length > 0 ? { resources: u.resourceNames.map(resourceKey) } : {}),
       status: u.status === "pending_approval" ? ("pending" as const) : ("scheduled" as const),
+      ...(u.deposit ? { holdDue: minutesOfLabel(u.deposit.due) } : {}),
     })),
     booked: input.turn.booked.map((b) => ({ ...withNames(b.startTime), status: b.status })),
     offered: [...input.offers.map((o) => o.startTime), ...input.turn.offered].map(withNames),
