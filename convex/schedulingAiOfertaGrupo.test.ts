@@ -414,7 +414,7 @@ describe("simulador", () => {
       const m = stubModel([find("Massagem casal", "2026-06-15"), find("Massagem casal", "2026-06-15", { people }), offering]);
       await sim(s, [["customer", "Eu e meu marido queremos ir segunda"]]);
       const [refused, accepted] = toolResults(m.calls().at(-1)!);
-      expect(String(refused.proximo_passo)).toMatch(/people = 2.*people = 1/);
+      expect(String(refused.proximo_passo)).toMatch(/"people":2.*people = 1/);
       expect(accepted).toMatchObject({ status: "ok" });
       expect(String(accepted.resultado).includes("para 2 pessoas")).toBe(people === 2);
     }
@@ -514,25 +514,57 @@ describe("tamanho dito e busca sem `people`: o servidor nunca preenche; a IA dec
     ["Eu e minha mãe queremos ver um horário pra ela na segunda", "só pra ela"],
     ["Somos 2 sócios, quero marcar uma consulta pra mim segunda", "só eu"],
     ["Quero marcar com a Carla segunda. Eu e ela", "uma"],
+    ...["só um", "só um mesmo", "é só um, o Davi", "1 só", "só o Davi", "o Davi, meu filho", "já disse, só o Davi", "a criança", "só a criança", "só o menino", "uma criança", "já falei, é pro meu filho", "uma só, meu filho", "só ele, a gente só acompanha", "nosso filho"].map(
+      (answer): [string, string] => ["Eu e meu marido queremos marcar pro nosso filho, segunda", answer]
+    ),
   ])("%s: com people 1, UMA pergunta e UM agendamento", async (said, answer) => {
     const s = await seedAiAgenda(t);
     const m = stubModel([find("Massagem casal", "2026-06-15"), find("Massagem casal", "2026-06-15", { people: 1 }), offering]);
     await turn(s, s.ana, said);
     const [refused, accepted] = toolResults(m.calls().at(-1)!);
     expect(refused).toMatchObject({ error: "pedido_de_grupo" });
-    expect(String(refused.proximo_passo)).toMatch(/people = 2.*people = 1/);
+    expect(String(refused.proximo_passo)).toMatch(/"people":2.*people = 1/);
     expect(accepted).toMatchObject({ status: "ok" });
     expect(String(accepted.resultado)).not.toContain("para 2 pessoas");
     const ask = stubModel([bookFirst, COUNT_ASK]);
     await turn(s, s.ana, "pode ser o primeiro");
     expect(lastResult(ask)).toMatchObject({ error: "oferta_para_menos_pessoas" });
-    expect(String(lastResult(ask)?.proximo_passo)).toContain("Quantas pessoas vão ser atendidas");
+    // a pergunta vem ANTES de qualquer busca para 2 (seriam duas reservas para uma criança)
+    expect(String(lastResult(ask)?.proximo_passo)).toMatch(/Quantas pessoas vão ser atendidas.*MESMO código.*Só se ele disser 2 ou mais, chame findAvailableTimes/);
     expect(await appointments()).toHaveLength(0);
     stubModel([bookFirst, afterBooking]);
     await turn(s, s.ana, answer);
     expect(await appointments()).toHaveLength(1);
     expect(await handoffs()).toHaveLength(0);
   });
+  test.each(["Quem vai ser atendido?", "É só para o seu filho ou para mais alguém?"])("a IA pergunta com outras palavras (%s): um agendamento", async (question) => {
+    for (const answer of ["só ele", "nosso filho", "é pra ele"]) {
+      const s = await seedAiAgenda(t);
+      const before = (await appointments()).length;
+      stubModel([find("Massagem casal", "2026-06-15", { people: 1 }), find("Massagem casal", "2026-06-15", { people: 1 }), offering]);
+      await turn(s, s.ana, "Eu e meu marido queremos marcar pro nosso filho, segunda");
+      stubModel([bookFirst, reply(question)]);
+      await turn(s, s.ana, "pode ser o primeiro");
+      stubModel([bookFirst, afterBooking]);
+      await turn(s, s.ana, answer);
+      expect((await appointments()).length - before, answer).toBe(1);
+    }
+  });
+  test.each(["Eu e meu marido queremos ir segunda", "Somos 2, queremos ir segunda", "Queremos marcar segunda, eu e ela", "Tem horário segunda pra nós dois?"])(
+    "grupo de verdade com people 1: %s: resposta que não diz uma pessoa nunca fecha UMA reserva",
+    async (said) => {
+      const s = await seedAiAgenda(t);
+      const one = find("Massagem casal", "2026-06-15", { people: 1 });
+      stubModel([one, one, offering]);
+      await turn(s, s.ana, said);
+      for (const answer of ["pode ser o primeiro", "ok", "às 10h", "nós dois"]) {
+        const m = stubModel([bookFirst, reply("Quantas pessoas vão ser atendidas nesse horário?")]);
+        await turn(s, s.ana, answer);
+        expect(lastResult(m), answer).toMatchObject({ error: "oferta_para_menos_pessoas" });
+      }
+      expect(await appointments()).toHaveLength(0);
+    }
+  );
   test("busca já com people 1: recusada uma vez com a mesma orientação, depois aceita", async () => {
     const s = await seedAiAgenda(t);
     const one = find("Consulta", "2026-06-15", { people: 1 });

@@ -95,7 +95,7 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
         people: {
           type: "integer",
           description:
-            'Quantas pessoas vão juntas no mesmo horário (1 a 4). Se o cliente citou outra pessoa junto ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha"), passe 2 ou mais; na dúvida, pergunte ao cliente quantas são ANTES de consultar. Omita só quando é para uma pessoa.',
+            'Quantas pessoas vão juntas no mesmo horário (1 a 4). Se o cliente citou outra pessoa junto ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha"), passe 2 ou mais; na dúvida, pergunte ao cliente quantas são ANTES de consultar. Informe SEMPRE: 1 quando só uma pessoa vai ser atendida.',
         },
         time: {
           type: "string",
@@ -107,7 +107,9 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
             "Opcional: nome do profissional ou da sala que o CLIENTE pediu, como ele escreveu. O sistema só confirma quando acha um único recurso com esse nome; senão devolve horários sem filtro e avisa.",
         },
       },
-      ["service", "dateRef"]
+      // `people` obrigatório para o modelo sempre declarar o tamanho: opcional, ele omitia e repetia a mesma busca depois da recusa. O
+      // executor segue aceitando a falta (modelo que ignora o esquema).
+      ["service", "dateRef", "people"]
     ),
     permission: { category: "agenda", level: "view_own" },
     audience: "attendant",
@@ -478,11 +480,18 @@ export function offerTooSmall(input: { people: number; said: number | undefined;
   }
   if (size <= people && !(people === 1 && party === true)) return null;
   const count = people === 1 ? "1 pessoa" : `${people} pessoas`;
+  // Código de 1: a IA pode ter escolhido 1 de propósito ("eu e meu marido, pro nosso filho"). Mandar buscar para 2 faria duas reservas; pergunta antes.
+  if (people === 1 && size <= MAX_PEOPLE) {
+    return toolError(
+      "oferta_para_menos_pessoas",
+      `Nada foi registrado: este código é para 1 pessoa e a conversa cita ${size > 1 ? size : "mais de uma"}. Responda ao cliente fazendo SÓ esta pergunta, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?" ${alone} Só se ele disser 2 ou mais, chame findAvailableTimes com people = o número e a mesma data e hora (time); se ele acabou de responder isso, não pergunte de novo.`
+    );
+  }
   return toolError(
     "oferta_para_menos_pessoas",
     size > MAX_PEOPLE
       ? `Nada foi registrado: este código foi consultado para ${count} e são ${size}. Mais de ${MAX_PEOPLE} é com a equipe: chame requestHandoff.`
-      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?" ${people === 1 ? alone : ""}`.trim()
+      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?"`
   );
 }
 

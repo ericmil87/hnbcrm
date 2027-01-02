@@ -502,3 +502,54 @@ describe("marcou para OUTRA pessoa: a resposta à pergunta de quantas encerra o 
   test.each(["eu e ele", "duas", "nós dois", "só ele e eu"])("continua grupo: %s", (text) => expect(after(COUNT, text)).toBe(2));
   test("'mais alguém vai com você?' → 'só ele': ele vai junto", () => expect(after("Mais alguém vai ser atendido com você?", "só ele")).not.toBe(false));
 });
+
+/** O cliente cita duas pessoas e marca para UMA: toda resposta que nomeia uma só encerra a pergunta; o que não responde não desfaz o grupo. */
+describe("resposta que nomeia UMA pessoa", () => {
+  const SAID = ["Eu e meu marido queremos marcar pro nosso filho amanhã", "Somos 2 sócios, quero marcar uma consulta pra mim", "Eu e minha mãe queremos ver um horário pra ela"];
+  const after = (said: string, question: string, texto: string, asked = true) =>
+    partySignalOf([{ de: "cliente", texto: said }, { de: "ia", texto: question }, { de: "cliente", texto }], { asked });
+  const COUNT = "Quantas pessoas vão ser atendidas nesse horário?";
+  const QUEM = "Quem vai ser atendido?";
+  const SO_ELE = "É só para o seu filho ou para mais alguém?";
+  const ANSWERS = [
+    "só um", "só um mesmo", "é só um, o Davi", "1 só", "só o Davi", "o Davi, meu filho", "já disse, só o Davi", "a criança", "só a criança", "só o menino",
+    "uma criança", "já falei, é pro meu filho", "uma só, meu filho", "só ele, a gente só acompanha", "só ele", "nosso filho", "é pra ela", "só o davi",
+    "Davi", "quero só pro meu filho", "é o Davi mesmo, pode ser às 10h", "é pro Davi", "só pro davi", "é para o meu filho Davi", "meu filho de 8 anos", "uma criança, o Davi, de 7 anos", "uma pessoa só", "só meu filho, eu só levo",
+  ];
+  for (const question of [COUNT, QUEM, SO_ELE]) {
+    test.each(ANSWERS)(`${question} %s`, (texto) => {
+      for (const said of SAID) expect(after(said, question, texto), said).toBe(false);
+      expect(after(SAID[0], question, texto, false)).toBe(false); // vale também sem a marca
+    });
+  }
+  test("pergunta sem 'mais alguém': 'sim' é só ele, 'não' é mais gente", () => {
+    expect(after(SAID[0], "É só para o seu filho?", "sim")).toBe(false);
+    expect(after(SAID[0], "É só para o seu filho?", "não")).toBe(true);
+  });
+  test("a marca da pergunta, com outras palavras: 'só ele' vale", () => {
+    for (const texto of ["só ele", "só um", "só nosso filho"]) expect(after(SAID[0], "E nesse caso, como fica?", texto), texto).toBe(false);
+  });
+
+  const REAL = "Eu e meu marido queremos ir";
+  test.each([
+    "nós dois", "eu e ele", "somos 2", "duas", "eu e a criança", "o Davi e a mãe dele", "o Davi, a Lívia", "a Lívia, meu filho", "meu filho, minha filha", "um adulto e uma criança", "um adulto, uma criança",
+    "as crianças", "os meninos", "um casal", "a família toda", "só eu e a criança", "só o Davi e a Lívia", "o Davi. A Lívia também", "só nós", "pro Davi e pra Lívia", "meu filho Davi e o pai", "o Davi e eu", "ele mais eu", "ele com a mãe", "ele e a irmã", "eu, meu filho", "ele também", "meu filho também vai", "a gente", "todo mundo",
+    "ok", "oi, boa tarde", "às 10h", "pode ser às 10h", "10h", "à uma", "uma hora", "só o primeiro", "só o das 10h", "só a massagem", "Pode", "Amanhã", "Beleza", "qualquer um", "não sei", "obrigada",
+  ])("não vira uma pessoa: %s", (texto) => {
+    for (const question of [COUNT, QUEM]) expect(after(REAL, question, texto), question).not.toBe(false);
+  });
+  test.each<[string, string]>([
+    ["Pode ser às 10h?", "não"],
+    ["Prefere às 13h ou às 14h?", "uma"],
+    ["Prefere às 13h ou às 14h?", "só um"],
+    ["Prefere com a Lívia ou com o Davi?", "só o Davi"],
+    ["Prefere com a Lívia ou com o Davi?", "só ela"],
+    ["Vocês dois vão juntos? No nome de quem fica?", "Davi Prado"],
+    ["Quem vai ser a responsável pelo pagamento?", "meu marido"],
+    ["Mais alguém vai com você?", "só ele"],
+    ["Mais alguém vai com você?", "só um"],
+  ])("pergunta de outra coisa: %s / %s", (question, texto) => expect(after(REAL, question, texto, false)).not.toBe(false));
+  test.each(["só um", "só ela", "só o Davi", "uma"])("com a marca, escolha de hora ou profissional não desfaz o grupo: %s", (texto) => {
+    for (const question of ["Prefere às 13h ou às 14h?", "Prefere com a Lívia ou com o Davi?", "Qual horário fica melhor?"]) expect(after(REAL, question, texto), question).toBe(2);
+  });
+});
