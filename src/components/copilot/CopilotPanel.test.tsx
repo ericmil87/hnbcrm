@@ -45,6 +45,7 @@ vi.mock("convex/react", () => {
     },
     useMutation: (ref: Parameters<typeof getFunctionName>[0]) =>
       getFunctionName(ref) === "copilot:confirmPendingAction" ? confirm : cancel,
+    useAction: () => vi.fn(),
   };
 });
 vi.mock("@/hooks/useCopilotStream", () => ({

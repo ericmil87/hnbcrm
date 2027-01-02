@@ -14,6 +14,8 @@ import {
   writeCopilotThread,
 } from "@/lib/copilotThreadStorage";
 import { applyStreamEvent, EMPTY_STREAM, type LiveTurn } from "@/lib/copilotTurns";
+import { isAttachmentErrorCode } from "@/lib/copilotAttachments";
+import { tServer } from "@/i18n/serverText";
 
 const SITE_URL = ((import.meta.env.VITE_CONVEX_URL as string) ?? "").replace(
   ".convex.cloud",
@@ -25,8 +27,22 @@ type CopilotSSEEvent =
   | { type: "delta"; text: string }
   | { type: "tool"; name: string }
   | { type: "tool_done"; name: string; ok: boolean }
+  | { type: "attachment"; stage: "reading_image" }
   | { type: "done" }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string; code?: string };
+
+export interface CopilotStreamAttachment {
+  storageId: Id<"_storage">;
+  kind: "image";
+}
+
+/**
+ * `ok: false` only when a message with an attachment was not taken: the caller gives it back to the
+ * person. `silent` = the reason was already shown.
+ */
+export type CopilotSendResult =
+  | { ok: true }
+  | { ok: false; silent?: boolean; code?: string; message?: string };
 
 interface UseCopilotStreamResult {
   /** Last message sent from here and its streamed answer; stays after the stream ends. */
@@ -34,7 +50,8 @@ interface UseCopilotStreamResult {
   isStreaming: boolean;
   error: string | null;
   threadId: Id<"copilotThreads"> | null;
-  sendMessage: (text: string) => Promise<void>;
+  /** With an attachment, `text` may be empty. */
+  sendMessage: (text: string, attachment?: CopilotStreamAttachment) => Promise<CopilotSendResult>;
   /** Limpa a thread atual (guardada em localStorage por usuário e organização). */
   startNewThread: () => void;
   /** Descarta a thread atual em silêncio (ex.: o servidor disse que não é desta conta). */
@@ -113,22 +130,33 @@ export function useCopilotStream(
   }, [discardThread]);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, attachment?: CopilotStreamAttachment): Promise<CopilotSendResult> => {
       const trimmed = text.trim();
-      if (!trimmed || isStreaming) return;
+      const notTaken: CopilotSendResult = { ok: false, silent: true };
+      if ((!trimmed && !attachment) || isStreaming) return notTaken;
       if (!token) {
         toast.error(t`Sessão expirada — faça login novamente`);
-        return;
+        return notTaken;
       }
       // Sem o usuário carregado não dá para guardar nem ler a thread: não envia ainda.
       if (!storageKeyRef.current) {
         toast.error(t`Aguarde um instante e tente de novo.`);
-        return;
+        return notTaken;
       }
 
-      setLive({ ...EMPTY_STREAM, seq: ++seqRef.current, userText: trimmed, organizationId });
+      setLive({ ...EMPTY_STREAM, seq: ++seqRef.current, userText: trimmed, image: attachment !== undefined, organizationId });
       setError(null);
       setIsStreaming(true);
+
+      // A message with an attachment that the server refused leaves no trace in the conversation:
+      // it goes back to the composer, with the reason there.
+      let accepted = false;
+      let failureCode: string | undefined;
+      let refused: CopilotSendResult | null = null;
+      const refuse = (code: string | undefined, message: string | undefined) => {
+        refused = { ok: false, code, message: message && tServer(message) };
+        setLive(null);
+      };
 
       try {
         let res: Response | null = null;
@@ -143,6 +171,7 @@ export function useCopilotStream(
               organizationId,
               threadId: threadIdRef.current ?? undefined,
               message: trimmed,
+              ...(attachment ? { attachment } : {}),
               ...(purpose ? { purpose } : {}),
             }),
           });
@@ -162,10 +191,12 @@ export function useCopilotStream(
             discardThread();
             continue;
           }
+          failureCode = code;
           throw new Error(message);
         }
         if (!res || !res.ok || !res.body) throw new Error(t`Não foi possível conectar com o copiloto.`);
 
+        accepted = true;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
@@ -197,6 +228,10 @@ export function useCopilotStream(
               continue;
             }
             if (event.type === "error") {
+              if (attachment && isAttachmentErrorCode(event.code)) {
+                refuse(event.code, event.message);
+                continue;
+              }
               setError(event.message);
               toast.error(event.message);
             }
@@ -207,11 +242,17 @@ export function useCopilotStream(
       } catch (e) {
         const message =
           e instanceof Error ? e.message : t`Erro inesperado ao falar com o copiloto`;
-        setError(message);
-        toast.error(message);
+        if (attachment && !accepted) {
+          // A network failure carries the browser's English text: only the server's own is shown.
+          refuse(failureCode, e instanceof TypeError ? undefined : message);
+        } else {
+          setError(message);
+          toast.error(message);
+        }
       } finally {
         setIsStreaming(false);
       }
+      return refused ?? { ok: true };
     },
     [isStreaming, organizationId, token, purpose, discardThread]
   );

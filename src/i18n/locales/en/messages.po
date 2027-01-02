@@ -4628,6 +4628,10 @@ msgstr "The Store extension will be turned on."
 msgid "A fatura da troca foi criada. Pague pela página do Asaas; o plano muda assim que o pagamento for confirmado."
 msgstr "The invoice for the change was created. Pay on the Asaas page; the plan changes as soon as payment is confirmed."
 
+#: src/lib/copilotAttachments.ts
+msgid "A gravação ficou grande demais. Grave um trecho mais curto."
+msgstr "The recording is too large. Record a shorter one."
+
 #: src/lib/voiceRecordingFormat.ts
 msgid "A gravação ficou vazia. Grave de novo, falando por pelo menos um segundo."
 msgstr "The recording is empty. Record again, speaking for at least one second."
@@ -4997,6 +5001,11 @@ msgstr "The AI follows up on the right date and doesn't send if the lead has alr
 msgid "A IA volta a responder quando for mencionada na sala"
 msgstr "The AI will reply again when it's mentioned in the group"
 
+#: src/lib/copilotAttachments.ts
+#: src/lib/copilotAttachments.ts
+msgid "A imagem passa de 5 MB. Escolha uma menor ou recorte antes de anexar."
+msgstr "The image is over 5 MB. Pick a smaller one or crop it before attaching."
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "A importação falhou: {erroJob}"
 msgstr "Import failed: {erroJob}"
@@ -5041,6 +5050,10 @@ msgstr "The AI's reading failed."
 #: src/lib/agendaHumanConfirm.ts
 msgid "A leitura da IA não foi confiável."
 msgstr "The AI's reading wasn't reliable."
+
+#: src/lib/copilotAttachments.ts
+msgid "A leitura de imagens está desligada. Ligue em Configurações → IA, ou remova a imagem e envie só o texto."
+msgstr "Image reading is off. Turn it on in Settings → AI, or remove the image and send just the text."
 
 #: src/components/admin/AdminCatalogCard.tsx
 msgid "A liberação atual sai. Para devolver depois, use Liberar."
@@ -5393,6 +5406,10 @@ msgstr "Automatic message translation is an optional feature, off by default, th
 msgid "A tradução automática de mensagens também é opcional, vem desligada e só um administrador pode ativá-la. Quando ativada, o texto das mensagens a traduzir é processado primeiro pelo mecanismo de tradução hospedado na infraestrutura da própria organização e, se ele não estiver disponível, pelo provedor de modelo de linguagem configurado por ela, apenas para gerar a versão no outro idioma. A tradução é armazenada junto da mensagem. A escolha do provedor e a conformidade dessa transmissão, inclusive a eventual transferência internacional de dados, são de responsabilidade da organização controladora."
 msgstr "Automatic translation of messages is also optional, comes turned off, and only an administrator can turn it on. When on, the text of the messages to translate is processed first by the translation engine hosted on the organization's own infrastructure and, if it is unavailable, by the language model provider the organization configured, only to generate the version in the other language. The translation is stored with the message. Choosing the provider and ensuring this transmission is compliant, including any international data transfer, is the responsibility of the controlling organization."
 
+#: src/lib/copilotAttachments.ts
+msgid "A transcrição está indisponível agora. Tente de novo em instantes ou digite."
+msgstr "Transcription is unavailable right now. Try again shortly or type."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "A trilha de cada resposta: o que ela leu, o que decidiu e por quê."
 msgstr "The trail of every reply: what it read, what it decided, and why."
@@ -5572,6 +5589,7 @@ msgstr "Open ticket"
 
 #: src/components/catalog/CatalogPage.tsx
 #: src/components/central/CentralPage.tsx
+#: src/components/copilot/ComposerExtras.tsx
 #: src/components/groups/posts/StepContent.tsx
 #: src/components/reports/ReportsEntry.tsx
 msgid "Abrir configurações"
@@ -7071,6 +7089,10 @@ msgstr "Attach file (website, PDF or image)"
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Anexar arquivo e começar (site, PDF ou imagem)"
 msgstr "Attach a file and get started (website, PDF or image)"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Anexar imagem"
+msgstr "Attach image"
 
 #: src/components/groups/posts/AttachmentField.tsx
 msgid "anexo"
@@ -10433,6 +10455,7 @@ msgstr "Cancel editing"
 msgid "Cancelar este horário?"
 msgstr "Cancel this appointment?"
 
+#: src/components/copilot/ComposerExtras.tsx
 #: src/components/inbox/VoiceRecorder.tsx
 msgid "Cancelar gravação"
 msgstr "Cancel recording"
@@ -12216,6 +12239,10 @@ msgstr "Complete the sale?"
 #: src/lib/metaConnect.ts
 msgid "Concluir conexão"
 msgstr "Finish connecting"
+
+#: src/components/copilot/ComposerExtras.tsx
+msgid "Concluir gravação"
+msgstr "Finish recording"
 
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Concluir o desfazer"
@@ -15531,6 +15558,8 @@ msgstr "Discard and leave"
 msgid "Descartar este pedido?"
 msgstr "Discard this order?"
 
+#: src/components/copilot/ComposerExtras.tsx
+#: src/components/copilot/ComposerExtras.tsx
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Descartar gravação"
 msgstr "Discard recording"
@@ -17988,6 +18017,11 @@ msgstr "Sending"
 msgid "Enviando {position} de {total}…"
 msgstr "Uploading {position} of {total}…"
 
+#: src/components/copilot/ComposerExtras.tsx
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Enviando a imagem…"
+msgstr "Uploading the image…"
+
 #: src/components/catalog/item/ItemForm.tsx
 msgid "Enviando arquivos…"
 msgstr "Uploading files…"
@@ -19022,6 +19056,11 @@ msgstr "This period has passed."
 #: src/lib/agendaNewContact.ts
 msgid "Esse telefone não parece válido. Use DDD e número, ex.: (11) 99999-1234."
 msgstr "That phone number doesn't look valid. Use area code and number, e.g. (11) 99999-1234."
+
+#: src/lib/copilotAttachments.ts
+#: src/lib/copilotAttachments.ts
+msgid "Esse tipo de arquivo não é aceito. Escolha uma imagem JPG, PNG ou WebP."
+msgstr "This file type is not accepted. Pick a JPG, PNG or WebP image."
 
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Esta ação é irreversível. Qualquer integração usando esta chave parará de funcionar imediatamente."
@@ -21242,6 +21281,7 @@ msgstr "Close the error list"
 msgid "Fechar agenda"
 msgstr "Close calendar"
 
+#: src/components/copilot/ComposerExtras.tsx
 #: src/components/inbox/TranslationBanner.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Fechar aviso"
@@ -22649,6 +22689,10 @@ msgstr "Free on WhatsApp via QR code. Sending to a nonexistent number is a sign 
 msgid "Gravação de áudio indisponível neste aparelho. Abra o app pelo Safari ou por um navegador atualizado."
 msgstr "Audio recording isn't available on this device. Open the app in Safari or an up-to-date browser."
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Gravando"
+msgstr "Recording"
+
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Gravando…"
 msgstr "Saving…"
@@ -22660,6 +22704,10 @@ msgstr "Recording… {elapsedLabel}"
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Gravando… {tempo}"
 msgstr "Recording… {tempo}"
+
+#: src/components/copilot/ComposerExtras.tsx
+msgid "Gravando… {time}"
+msgstr "Recording… {time}"
 
 #: src/lib/copilotProposal.ts
 msgid "Gravar"
@@ -22673,6 +22721,7 @@ msgstr "Save {acceptedCount} profiles"
 msgid "Gravar 1 perfil"
 msgstr "Save 1 profile"
 
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/landing/kit/Composer.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 #: src/components/landing/sections/S1HeroCopy.ts
@@ -24034,6 +24083,7 @@ msgid "Ilimitados"
 msgstr "Unlimited"
 
 #: src/components/campaigns/WhatsAppPreview.tsx
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 #: src/lib/groupMedia.ts
 msgid "Imagem"
@@ -24042,6 +24092,10 @@ msgstr "Image"
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "imagem (lida pela IA)"
 msgstr "image (read by the AI)"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Imagem anexada"
+msgstr "Image attached"
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Imagem anexada (flyer da agenda). Vai junto, com o texto como legenda."
@@ -25465,6 +25519,10 @@ msgstr "Legacy: event name"
 msgid "Legado: sha256= + HMAC-SHA256 hex do corpo cru, sem carimbo de tempo. Continua sendo enviado; prefira o v1, que protege contra repetição"
 msgstr "Legacy: sha256= + HMAC-SHA256 hex of the raw body, with no timestamp. Still sent; prefer v1, which protects against replay"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Legenda (opcional)"
+msgstr "Caption (optional)"
+
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Leia a versão {version} e confirme o aceite. Você pode continuar usando o HNBCRM enquanto isso."
 msgstr "Read version {version} and confirm your acceptance. You can keep using HNBCRM in the meantime."
@@ -25589,6 +25647,14 @@ msgstr "Reading the conversation"
 #: src/components/inbox/GroupSummaryModal.tsx
 msgid "Lendo a conversa…"
 msgstr "Reading the conversation…"
+
+#: src/components/copilot/AssistantTurn.tsx
+msgid "Lendo a imagem"
+msgstr "Reading the image"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Lendo a imagem…"
+msgstr "Reading the image…"
 
 #: src/components/inbox/ImageDescription.tsx
 msgid "Lendo imagem…"
@@ -29906,6 +29972,7 @@ msgid "Não foi possível enviar a foto."
 msgstr "Couldn't upload the photo."
 
 #: src/components/ui/AvatarUpload.tsx
+#: src/lib/copilotAttachments.ts
 msgid "Não foi possível enviar a imagem."
 msgstr "Couldn't upload the image."
 
@@ -30214,6 +30281,10 @@ msgstr "Couldn't read the image"
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Não foi possível ler a imagem."
 msgstr "Couldn't read the image."
+
+#: src/lib/copilotAttachments.ts
+msgid "Não foi possível ler a imagem. Tente de novo ou descreva em texto."
+msgstr "Could not read the image. Try again or describe it in text."
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível ler esse convite"
@@ -30875,6 +30946,10 @@ msgstr "Couldn't transcribe"
 msgid "Não foi possível transcrever o áudio."
 msgstr "Couldn't transcribe the audio."
 
+#: src/lib/copilotAttachments.ts
+msgid "Não foi possível transcrever o áudio. Tente de novo ou digite."
+msgstr "Could not transcribe the audio. Try again or type."
+
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Não foi possível transferir a conversa."
 msgstr "Couldn't transfer the conversation."
@@ -31013,6 +31088,10 @@ msgstr "Don't move automatically"
 #: src/components/settings/vocabulary/VocabularyView.tsx
 msgid "Não muda"
 msgstr "Does not change"
+
+#: src/lib/copilotAttachments.ts
+msgid "Não ouvimos nenhuma fala. Grave de novo, mais perto do microfone, ou digite."
+msgstr "We didn't hear any speech. Record again, closer to the microphone, or type."
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Não pode usar cartão? Pagar por Pix ou boleto"
@@ -33746,6 +33825,10 @@ msgstr "The address you opened doesn't exist or was moved."
 msgid "O endereço que você abriu não existe."
 msgstr "The address you opened doesn't exist."
 
+#: src/lib/copilotAttachments.ts
+msgid "O envio da imagem se perdeu no caminho. Tente de novo."
+msgstr "The image was lost on the way. Try again."
+
 #: src/pages/PrivacyPage.tsx
 msgid "O envio de mensagens individuais a membros de grupos depende de declaração expressa, pela organização, de que possui base legal e consentimento para o contato; a plataforma aplica limites de envio e a lista de supressão (pedidos de não contato). As demais condições e riscos estão nos nossos <0>Termos de Uso</0>."
 msgstr "Sending individual messages to group members requires the organization to expressly declare that it has a legal basis and consent for the contact. The platform applies sending limits and a suppression list (do-not-contact requests). The other conditions and risks are in our <0>Terms of Use</0>."
@@ -33821,6 +33904,10 @@ msgstr "the follow-up was already resolved"
 #: src/lib/followUp.ts
 msgid "o follow-up não está mais agendado"
 msgstr "the follow-up is no longer scheduled"
+
+#: src/lib/copilotAttachments.ts
+msgid "O formato deste áudio não é aceito. Tente por outro navegador ou digite."
+msgstr "This audio format is not accepted. Try another browser or type."
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "O formulário do site cria o lead no Funil, e as boas-vindas saem no WhatsApp."
@@ -41392,6 +41479,10 @@ msgstr "Remove no-contact filter"
 msgid "Remover horário '{n}'"
 msgstr "Remove time slot '{n}'"
 
+#: src/components/copilot/ComposerExtras.tsx
+msgid "Remover imagem"
+msgstr "Remove image"
+
 #: src/components/CreateTaskModal.tsx
 msgid "Remover item"
 msgstr "Remove item"
@@ -45032,6 +45123,10 @@ msgstr "Request handoffs to human salespeople"
 msgid "Solicitar Repasse"
 msgstr "Request handoff"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Solte a imagem aqui"
+msgstr "Drop the image here"
+
 #: src/components/funnel/StageColumn.tsx
 msgid "Solte aqui"
 msgstr "Drop here"
@@ -46015,6 +46110,7 @@ msgid "Tentar comprometer a segurança, a integridade ou a disponibilidade da pl
 msgstr "Attempting to compromise the security, integrity, or availability of the platform;"
 
 #: src/components/cards/CardFrame.tsx
+#: src/components/copilot/ComposerExtras.tsx
 #: src/components/customize/PageCustomizer.tsx
 #: src/components/dashboard/v2/cards/MyWaitingCard.tsx
 #: src/components/dashboard/v2/parts.tsx
@@ -47266,6 +47362,8 @@ msgstr "Automatically transcribes audio received from contacts and sent by the t
 msgid "Transcreve os áudios recebidos dos contatos e os enviados pela equipe. A transcrição fica no histórico e o Atendente IA a lê."
 msgstr "Transcribes audio received from contacts and sent by the team. The transcript is saved in the history and the AI assistant reads it."
 
+#: src/components/copilot/ComposerExtras.tsx
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Transcrevendo…"
 msgstr "Transcribing…"
@@ -47305,6 +47403,10 @@ msgstr "audio transcription"
 #: src/components/landing/featuresCatalog.ts
 msgid "Transcrição de áudio"
 msgstr "Audio transcription"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Transcrição pronta. Revise e envie."
+msgstr "Transcript ready. Review and send."
 
 #: src/components/central/ServiceTab.tsx
 msgid "Transferências"
@@ -47893,6 +47995,10 @@ msgstr "An AI speaking on behalf of your business is serious. So it starts by su
 #: src/components/landing/featuresCatalog.ts
 msgid "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
 msgstr "An AI that talks to your customers your way and knows when to bring in a person."
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Uma imagem por mensagem: anexamos só a primeira."
+msgstr "One image per message: only the first one was attached."
 
 #: src/components/settings/CentralSection.tsx
 msgid "Uma linha por dia e campanha, no formato <0>{CSV_FORMATO}</0>. A unidade pode ficar vazia; o valor aceita “1.234,56”."
@@ -49619,6 +49725,14 @@ msgstr "You took over this conversation"
 #: src/lib/billingBanner.ts
 msgid "Você chegou a 100% da franquia do mês"
 msgstr "You've reached 100% of this month's allowance"
+
+#: src/lib/copilotAttachments.ts
+msgid "Você chegou ao limite de anexos por agora. Espere um pouco ou envie só o texto."
+msgstr "You've reached the attachment limit for now. Wait a bit or send just the text."
+
+#: src/lib/copilotAttachments.ts
+msgid "Você chegou ao limite de uso por agora. Espere um pouco e tente de novo, ou digite."
+msgstr "You've reached the usage limit for now. Wait a bit and try again, or type."
 
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Você começou a configurar {name} e parou em {etapa}. O que você quer fazer?"

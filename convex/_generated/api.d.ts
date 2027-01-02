@@ -70,6 +70,7 @@ import type * as contacts from "../contacts.js";
 import type * as conversationRouting from "../conversationRouting.js";
 import type * as conversations from "../conversations.js";
 import type * as copilot from "../copilot.js";
+import type * as copilotAttachments from "../copilotAttachments.js";
 import type * as copilotHttp from "../copilotHttp.js";
 import type * as copilotProposalOutcomes from "../copilotProposalOutcomes.js";
 import type * as crons from "../crons.js";
@@ -795,6 +796,7 @@ declare const fullApi: ApiFromModules<{
   conversationRouting: typeof conversationRouting;
   conversations: typeof conversations;
   copilot: typeof copilot;
+  copilotAttachments: typeof copilotAttachments;
   copilotHttp: typeof copilotHttp;
   copilotProposalOutcomes: typeof copilotProposalOutcomes;
   crons: typeof crons;
