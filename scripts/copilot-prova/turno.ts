@@ -192,9 +192,12 @@ async function conversar(t: T, mensagens: MensagemDaDona[], quando: number[], av
     platformOrder: "openrouter-only",
     ...(telegram ? { products: { telegramCopilot: { model: alvo.modelo } } } : { models: { copilot: alvo.modelo } }),
   };
-  const { routes, canonicalModel } = await resolveCopilotRoutes(ctx, organizationId, providerConfig, telegram ? "telegramCopilot" : "copilot");
+  const resolvido = await resolveCopilotRoutes(ctx, organizationId, providerConfig, telegram ? "telegramCopilot" : "copilot");
+  const { canonicalModel } = resolvido;
   // Uma rota só: um modelo reserva respondendo no lugar estragaria a medição sem ninguém ver.
-  if (routes.length !== 1 || routes[0].providerId !== "openrouter" || routes[0].canonicalModel !== alvo.modelo) {
+  // Modelo com reserva declarada (MODEL_FALLBACKS) chega com duas rotas: fica só a do próprio modelo.
+  const routes = resolvido.routes.filter((r) => r.canonicalModel === alvo.modelo);
+  if (routes.length !== 1 || routes[0].providerId !== "openrouter") {
     throw new Error(`Rota inesperada para ${alvo.rotulo}`);
   }
 

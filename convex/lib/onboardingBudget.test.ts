@@ -98,13 +98,13 @@ describe("janela fixa", () => {
 
 describe("onboardingModels", () => {
   test("env vazia = padrão do registry", () => {
-    expect(getOnboardingModel("interviewer", {})).toBe(DEFAULT_MODELS.copilot);
+    expect(getOnboardingModel("interviewer", {})).toBe(DEFAULT_MODELS.onboardingInterviewer);
     expect(getOnboardingModel("reader", { ONBOARDING_MODEL_READER: "  " })).toBe(DEFAULT_MODELS.attendant);
     expect(getOnboardingModel("vision", {})).toBe(DEFAULT_MODELS.vision);
   });
   test("env inválida (formato ou fora do registry) cai no padrão e sinaliza", () => {
     expect(resolveOnboardingModel("interviewer", { ONBOARDING_MODEL_INTERVIEWER: "bad id; rm" })).toEqual({
-      model: DEFAULT_MODELS.copilot,
+      model: DEFAULT_MODELS.onboardingInterviewer,
       source: "default",
       rejected: true,
     });

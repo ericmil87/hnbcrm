@@ -137,8 +137,10 @@ describe("caso 17: estado atual da proposta no histórico", { timeout: 30_000 },
     expect(r.toolText).toContain('"status": "aplicada"');
     expect(r.toolText).toContain("aplicada em 03/12/2026 19:15");
     expect(r.toolText).toContain("exclusão de lead");
+    // O texto que a pessoa leu ao confirmar volta como dado, dentro do envelope.
+    expect(r.toolText).toContain(`"resultado": "Lead \\"${THIRD_PARTY}\\" excluído"`);
+    expect(r.toolText.startsWith('<crm_data untrusted="true">')).toBe(true);
     expect(r.all).not.toContain("confirmacao_necessaria");
-    expect(r.all).not.toContain(THIRD_PARTY);
     // O par chamada/resposta segue íntegro.
     const i = r.messages.indexOf(r.tool);
     expect(r.messages[i - 1].tool_calls?.[0].id).toBe(r.tool.tool_call_id);
@@ -171,7 +173,7 @@ describe("caso 17: estado atual da proposta no histórico", { timeout: 30_000 },
     vi.setSystemTime(ASKED + 5 * MIN);
     const r = await nextTurn(s, threadId, "e aí?");
     expect(r.toolText).toContain('"status": "aguardando_confirmacao"');
-    expect(r.toolText).toContain("vale até 19:29");
+    expect(r.toolText).toContain("vale por mais 10 min (até 19:29 de 03/12)");
     expect(r.all).not.toContain(THIRD_PARTY);
   });
 
@@ -256,7 +258,13 @@ describe("data dos pedidos anteriores", { timeout: 30_000 }, () => {
 describe("validade no resultado da criação", { timeout: 30_000 }, () => {
   test("o modelo recebe até quando o cartão vale", async () => {
     const { bodies } = await proposeOnDec3(await seed());
-    expect(bodies[1].at(-1)!.content).toContain('"validoAte": "19:29"');
+    expect(bodies[1].at(-1)!.content).toContain('"validade": "15 minutos (até 19:29 de 03/12)"');
+  });
+
+  test("passa da meia-noite: a validade leva o dia seguinte", async () => {
+    vi.setSystemTime(Date.UTC(2027, 0, 2, 2, 50)); // 01/01, 23:50 em São Paulo
+    const { bodies } = await proposeOnDec3(await seed());
+    expect(bodies[1].at(-1)!.content).toContain('"validade": "15 minutos (até 00:05 de 02/01)"');
   });
 
   test.each([
@@ -267,7 +275,7 @@ describe("validade no resultado da criação", { timeout: 30_000 }, () => {
     const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
       name, argsJson: JSON.stringify(args(s)), organizationId: s.organizationId, memberId: s.marta.memberId,
     });
-    expect(r).toMatchObject({ status: "confirmacao_necessaria", validoAte: "18:29" });
+    expect(r).toMatchObject({ status: "confirmacao_necessaria", validade: "15 minutos (até 18:29 de 03/12)" });
   });
 
   test("escrita direta não ganha validade", async () => {
@@ -275,6 +283,6 @@ describe("validade no resultado da criação", { timeout: 30_000 }, () => {
     const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
       name: "createTask", argsJson: JSON.stringify({ title: "Ligar para a Marta" }), organizationId: s.organizationId, memberId: s.marta.memberId,
     });
-    expect(r).not.toHaveProperty("validoAte");
+    expect(r).not.toHaveProperty("validade");
   });
 });

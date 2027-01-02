@@ -2,7 +2,8 @@
  * Resolve as rotas LLM de uma org para o runtime (copiloto/atendente/simulador).
  *
  * - platform (default): cadeia OpenCode Go → OpenRouter (inativo sem a key), mais a
- *   rede de modelo `MODEL_FALLBACKS` (o padrão só-OpenRouter cai no deepseek-v4-flash).
+ *   rede de modelo (o padrão só-OpenRouter cai no deepseek-v4-flash em
+ *   `MODEL_FALLBACKS`; nos produtos de Copiloto, no Kimi, `COPILOT_MODEL_FALLBACKS`).
  * - byo: a key da org (orgSecrets, cifrada) — decrypt SÓ aqui, em contexto de
  *   action; SEM fallback para as keys da plataforma (a org paga a própria conta).
  * - strictZdr filtra rotas não-ZDR nos dois modos (o "aviso vira bloqueio").
@@ -12,10 +13,12 @@ import { Id } from "../_generated/dataModel";
 import { decryptSecret } from "./secretCrypto";
 import { resolvePlatformChain, resolveByoRoute, ResolvedRoute } from "./llm";
 import {
+  BYO_NON_OPENROUTER_COPILOT_MODEL,
   BYO_NON_OPENROUTER_MODEL,
+  COPILOT_MODEL_FALLBACKS,
+  COPILOT_RESERVE_MODEL,
   DEFAULT_MODELS,
   MODEL_FALLBACKS,
-  isRetiredModel,
   resolveRetiredModel,
 } from "./llm/registry";
 
@@ -89,6 +92,10 @@ export function applyPlatformOrder(
   }
 }
 
+function isCopilotProduct(product: AiProduct | undefined): boolean {
+  return product === "copilot" || product === "telegramCopilot";
+}
+
 type RunQueryCtx = {
   runQuery: (
     ref: typeof internal.orgSecrets.internalGetOrgSecretEncrypted,
@@ -133,7 +140,9 @@ export function effectivePlatformOrder(
  * Modelo canônico de um produto que escolhe o próprio modelo (D16). Copiloto
  * no Telegram: o fixado no produto; senão `DEFAULT_MODELS.telegramCopilot`
  * (`deepseek-flash-latest`, só OpenRouter) no modo plataforma; no BYO a chave
- * da org não fala esse alias, então vale o modelo do Copiloto da org.
+ * da org não fala esse alias, então vale o modelo do Copiloto da org. A reserva
+ * do Telegram é sempre OUTRO modelo: o do Copiloto, ou `COPILOT_RESERVE_MODEL`
+ * quando o do Copiloto é o mesmo.
  */
 export function productModel(
   providerConfig: OrgProviderConfig | null | undefined,
@@ -141,19 +150,21 @@ export function productModel(
 ): { model: string; fallback: string } {
   const copilot = providerConfig?.models?.copilot ?? DEFAULT_MODELS.copilot;
   const pinned = providerConfig?.products?.[product]?.model?.trim();
-  if (pinned) return { model: pinned, fallback: copilot };
+  const reserveFor = (model: string) =>
+    resolveRetiredModel(model) === resolveRetiredModel(copilot) ? COPILOT_RESERVE_MODEL : copilot;
+  if (pinned) return { model: pinned, fallback: product === "translation" ? copilot : reserveFor(pinned) };
   if (providerConfig?.mode === "byo") return { model: copilot, fallback: copilot };
   // Tradução: o fallback é o modelo barato de classificação (funciona sem
   // OpenRouter), não o do Copiloto (caro para traduzir uma frase).
   if (product === "translation") return { model: DEFAULT_MODELS.translation, fallback: DEFAULT_MODELS.classify };
-  return { model: DEFAULT_MODELS.telegramCopilot, fallback: copilot };
+  return { model: DEFAULT_MODELS.telegramCopilot, fallback: reserveFor(DEFAULT_MODELS.telegramCopilot) };
 }
 
 /**
  * Rotas do produto com fallback de modelo: se o modelo do produto não tem rota
- * neste deployment (ex.: `deepseek-flash-latest` sem OPENROUTER_API_KEY), cai
- * no `fallback` (o modelo do Copiloto), que funciona sem OpenRouter. Sem rota
- * nenhuma, lança com a mensagem PT-BR de sempre.
+ * PRÓPRIA neste deployment (ex.: `deepseek-flash-latest` sem OPENROUTER_API_KEY),
+ * cai no `fallback`. Sem rota nenhuma, lança com a mensagem PT-BR de sempre. No
+ * Telegram a cadeia ainda traz a reserva do Copiloto para falha em execução.
  */
 export async function resolveProductRoutes(
   ctx: RunQueryCtx,
@@ -162,14 +173,14 @@ export async function resolveProductRoutes(
   product: ModelPinnedProduct
 ): Promise<{ routes: ResolvedRoute[]; canonicalModel: string }> {
   const { model, fallback } = productModel(providerConfig, product);
-  // Copiloto no Telegram mantém o fallback próprio (modelo do Copiloto): só a
-  // tradução herda a rede de modelo (`MODEL_FALLBACKS`), que substitui o antigo
-  // fallback `classify` (agora é o mesmo alias).
-  // Telegram fixado num id APOSENTADO (vira o alias) também ganha a rede.
-  const routes = await resolveOrgRoutes(ctx, organizationId, providerConfig, model, product, {
-    modelFallback: product !== "telegramCopilot" || isRetiredModel(model),
-  });
-  if (routes.length > 0 || fallback === model) return { routes, canonicalModel: model };
+  const routes = await resolveOrgRoutes(ctx, organizationId, providerConfig, model, product);
+  // A tradução aceita a rede de modelo como rota dela; o Telegram não: só com a
+  // reserva na mão, vale o `fallback` (o modelo escolhido pela org).
+  const usable =
+    product === "translation"
+      ? routes.length > 0
+      : routes.some((r) => r.canonicalModel === resolveRetiredModel(model));
+  if (usable || fallback === model) return { routes, canonicalModel: model };
   const fallbackRoutes = await resolveOrgRoutes(ctx, organizationId, providerConfig, fallback, product);
   return { routes: fallbackRoutes, canonicalModel: fallback };
 }
@@ -181,20 +192,19 @@ export async function resolveProductRoutes(
  * primeiro e o OpenCode Go por último, em todo modo de ordem: o Go pode estar
  * recusando tudo (400 x-opencode-session) e é o elo mais fraco.
  */
-export function platformChainWithModelFallback(canonicalModel: string, withFallback = true): ResolvedRoute[] {
+export function platformChainWithModelFallback(canonicalModel: string, product?: AiProduct): ResolvedRoute[] {
   const keys = {
     opencodeGoKey: process.env.OPENCODE_GO_API,
     openrouterKey: process.env.OPENROUTER_API_KEY,
   };
   const chain = resolvePlatformChain(canonicalModel, keys);
-  if (withFallback) {
-    for (const fb of MODEL_FALLBACKS[canonicalModel] ?? []) {
-      const links = resolvePlatformChain(fb, keys);
-      chain.push(
-        ...links.filter((r) => r.providerId === "openrouter"),
-        ...links.filter((r) => r.providerId !== "openrouter")
-      );
-    }
+  const fallbacks = isCopilotProduct(product) ? COPILOT_MODEL_FALLBACKS : MODEL_FALLBACKS;
+  for (const fb of fallbacks[canonicalModel] ?? []) {
+    const links = resolvePlatformChain(fb, keys);
+    chain.push(
+      ...links.filter((r) => r.providerId === "openrouter"),
+      ...links.filter((r) => r.providerId !== "openrouter")
+    );
   }
   return chain;
 }
@@ -204,8 +214,7 @@ export async function resolveOrgRoutes(
   organizationId: Id<"organizations">,
   providerConfig: OrgProviderConfig | null | undefined,
   requestedModel: string,
-  product?: AiProduct,
-  opts?: { modelFallback?: boolean }
+  product?: AiProduct
 ): Promise<ResolvedRoute[]> {
   let routes: ResolvedRoute[];
   // Id aposentado gravado na org (ou fixado por env) roda como o alias.
@@ -228,11 +237,15 @@ export async function resolveOrgRoutes(
         // Chave que não é do OpenRouter não fala o alias: usa o equivalente.
         providerConfig.byo.provider === "openrouter"
           ? canonicalModel
-          : (BYO_NON_OPENROUTER_MODEL[canonicalModel] ?? canonicalModel)
+          : // Copiloto SEM modelo gravado (padrão do código): segue no modelo que era o padrão
+            // antes da troca. Com o alias GRAVADO pela conta, vale o equivalente de sempre.
+            ((isCopilotProduct(product) && providerConfig.models?.copilot === undefined
+              ? BYO_NON_OPENROUTER_COPILOT_MODEL
+              : BYO_NON_OPENROUTER_MODEL)[canonicalModel] ?? canonicalModel)
       ),
     ];
   } else {
-    const chain = platformChainWithModelFallback(canonicalModel, opts?.modelFallback !== false);
+    const chain = platformChainWithModelFallback(canonicalModel, product);
     routes = applyPlatformOrder(chain, effectivePlatformOrder(providerConfig, product));
   }
 

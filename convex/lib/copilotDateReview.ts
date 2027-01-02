@@ -29,6 +29,7 @@ const REVIEWING_TOOLS = [
   "updateAttendantKnowledge",
   "createQuickReply",
   "createTask",
+  "updateTask",
   "createGroupPostDraft",
   "createCampaignDraft",
 ] as const;

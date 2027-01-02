@@ -12,7 +12,12 @@
 // ── Canonical default models per role ──────────────────────────────────────
 
 export const DEFAULT_MODELS = {
-  copilot: "kimi-k2.7-code",
+  // 02/01/2027: `deepseek-flash-latest` no lugar do `kimi-k2.7-code` (A/B de
+  // 7 casos difíceis × 5: 21/35 contra 13/35, 1/6 do custo, ~3 s mais lento).
+  // Só OpenRouter: a reserva é `COPILOT_MODEL_FALLBACKS`.
+  copilot: "deepseek-flash-latest",
+  // Entrevista do onboarding: fora do A/B acima, segue no modelo anterior.
+  onboardingInterviewer: "kimi-k2.7-code",
   // 22/11/2026: `deepseek-flash-latest` (só OpenRouter) no lugar do
   // `deepseek-v4-flash`, que em simulação com modelo real mandou raciocínio
   // interno ao cliente em 3 de 245 mensagens (o novo: 0 de 918). Rede de
@@ -24,7 +29,8 @@ export const DEFAULT_MODELS = {
   // (495 tokens de imagem, 5,6x menos que os demais) na medição de 2026-08-27.
   vision: "deepseek-v4-flash-vision-exp",
   // Copiloto no Telegram (D16): alias do OpenRouter para o DeepSeek Flash mais
-  // novo. Só OpenRouter: sem rota, `resolveProductRoutes` cai no `copilot`.
+  // novo. Só OpenRouter: sem rota, `resolveProductRoutes` cai no modelo do
+  // Copiloto (ou em `COPILOT_RESERVE_MODEL`, se este for o mesmo alias).
   telegramCopilot: "deepseek-flash-latest",
   // Tradução automática (F1): mesmo alias barato (~US$0,0001/mensagem); sem
   // OpenRouter, `resolveProductRoutes` cai no `classify`.
@@ -145,11 +151,23 @@ export const MODEL_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   "deepseek-flash-latest": ["deepseek-v4-flash"],
 };
 
+// Reserva dos produtos de Copiloto (painel e Telegram), no lugar de
+// `MODEL_FALLBACKS`: o `deepseek-v4-flash` vazou raciocínio para o cliente, e o
+// Kimi é o modelo que o Copiloto já usava com ferramentas.
+export const COPILOT_RESERVE_MODEL = "kimi-k2.7-code";
+export const COPILOT_MODEL_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
+  "deepseek-flash-latest": [COPILOT_RESERVE_MODEL],
+};
+
 // BYO com chave que NÃO é do OpenRouter: o alias `deepseek-flash-latest` não
 // existe lá (o id seguiria cru e viraria 4xx). Usa o modelo equivalente que o
 // provedor conhece, o mesmo que a org usava antes da troca do padrão.
 export const BYO_NON_OPENROUTER_MODEL: Readonly<Record<string, string>> = {
   "deepseek-flash-latest": "deepseek-v4-flash",
+};
+/** O mesmo, para os produtos de Copiloto: o modelo que eles usavam antes. */
+export const BYO_NON_OPENROUTER_COPILOT_MODEL: Readonly<Record<string, string>> = {
+  "deepseek-flash-latest": COPILOT_RESERVE_MODEL,
 };
 
 // Ids confirmed present on OpenCode Go's /v1/models (identical to canonical).

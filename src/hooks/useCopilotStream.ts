@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { defineCopy } from "@/i18n/defineCopy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { toast } from "sonner";
@@ -14,35 +13,7 @@ import {
   removeLegacyCopilotThreads,
   writeCopilotThread,
 } from "@/lib/copilotThreadStorage";
-
-/** Rótulos PT-BR amigáveis para os chips "consultando…" durante o streaming. */
-const TOOL_LABELS: Record<string, string> = defineCopy(() => ({
-  getPipelineOverview: t`consultando o funil`,
-  listLeads: t`listando leads`,
-  getLeadDetail: t`abrindo lead`,
-  searchContacts: t`buscando contatos`,
-  getDashboardStats: t`calculando métricas`,
-  getTeamReport: t`consultando os números da equipe`,
-  listTeamMembers: t`consultando a equipe`,
-  listBoardsAndStages: t`consultando pipelines`,
-  listQuickReplies: t`consultando respostas rápidas`,
-  listTasks: t`listando tarefas`,
-  getAttendantConfig: t`lendo o atendente`,
-  getAttendantSetupGuide: t`consultando o guia do atendente`,
-  updateAttendantPersona: t`propondo ajuste no atendente`,
-  updateAttendantKnowledge: t`propondo ajuste no conhecimento do atendente`,
-  setAttendantMode: t`propondo o modo do atendente`,
-  setAttendantHours: t`propondo o horário do atendente`,
-  setHandoffRules: t`propondo regras de repasse`,
-  setFollowUpSettings: t`propondo ajuste de follow-up`,
-  setAiFeatures: t`propondo ajuste de áudio e imagens`,
-  withdrawProposal: t`retirando proposta`,
-  moveLeadsBatch: t`propondo mover vários leads`,
-}));
-
-export function toolLabel(name: string): string {
-  return TOOL_LABELS[name] ?? name;
-}
+import { applyStreamEvent, EMPTY_STREAM, type LiveTurn } from "@/lib/copilotTurns";
 
 const SITE_URL = ((import.meta.env.VITE_CONVEX_URL as string) ?? "").replace(
   ".convex.cloud",
@@ -53,14 +24,13 @@ type CopilotSSEEvent =
   | { type: "thread"; threadId: string }
   | { type: "delta"; text: string }
   | { type: "tool"; name: string }
+  | { type: "tool_done"; name: string; ok: boolean }
   | { type: "done" }
   | { type: "error"; message: string };
 
 interface UseCopilotStreamResult {
-  /** Texto do turno em streaming (acumulado a partir dos eventos "delta"). */
-  streamingText: string;
-  /** Nomes das tools acionadas no turno em streaming. */
-  activeTools: string[];
+  /** Last message sent from here and its streamed answer; stays after the stream ends. */
+  live: LiveTurn | null;
   isStreaming: boolean;
   error: string | null;
   threadId: Id<"copilotThreads"> | null;
@@ -101,8 +71,8 @@ export function useCopilotStream(
   const [threadId, setThreadId] = useState<Id<"copilotThreads"> | null>(
     (initialThreadRef.current as Id<"copilotThreads"> | null) ?? null
   );
-  const [streamingText, setStreamingText] = useState("");
-  const [activeTools, setActiveTools] = useState<string[]>([]);
+  const [live, setLive] = useState<(LiveTurn & { organizationId: Id<"organizations"> }) | null>(null);
+  const seqRef = useRef(0);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -138,8 +108,7 @@ export function useCopilotStream(
 
   const startNewThread = useCallback(() => {
     discardThread();
-    setStreamingText("");
-    setActiveTools([]);
+    setLive(null);
     setError(null);
   }, [discardThread]);
 
@@ -157,8 +126,7 @@ export function useCopilotStream(
         return;
       }
 
-      setStreamingText("");
-      setActiveTools([]);
+      setLive({ ...EMPTY_STREAM, seq: ++seqRef.current, userText: trimmed, organizationId });
       setError(null);
       setIsStreaming(true);
 
@@ -223,26 +191,17 @@ export function useCopilotStream(
               continue;
             }
 
-            switch (event.type) {
-              case "thread":
-                setThreadId(event.threadId as Id<"copilotThreads">);
-                if (storageKeyRef.current) writeCopilotThread(storageKeyRef.current, event.threadId);
-                break;
-              case "delta":
-                setStreamingText((prev) => prev + event.text);
-                break;
-              case "tool":
-                setActiveTools((prev) =>
-                  prev.includes(event.name) ? prev : [...prev, event.name]
-                );
-                break;
-              case "error":
-                setError(event.message);
-                toast.error(event.message);
-                break;
-              case "done":
-                break;
+            if (event.type === "thread") {
+              setThreadId(event.threadId as Id<"copilotThreads">);
+              if (storageKeyRef.current) writeCopilotThread(storageKeyRef.current, event.threadId);
+              continue;
             }
+            if (event.type === "error") {
+              setError(event.message);
+              toast.error(event.message);
+            }
+            const streamed = event;
+            setLive((current) => (current ? { ...current, ...applyStreamEvent(current, streamed) } : current));
           }
         }
       } catch (e) {
@@ -258,8 +217,7 @@ export function useCopilotStream(
   );
 
   return {
-    streamingText,
-    activeTools,
+    live: live?.organizationId === organizationId ? live : null,
     isStreaming,
     error,
     threadId,
