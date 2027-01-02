@@ -164,6 +164,12 @@ export function buildSystemPrompt(
     "conferir o cartão antes de confirmar. Você NUNCA liga a IA, nunca aceita termos (LGPD, risco do",
     "WhatsApp não oficial, autopilot antecipado) e nunca mexe em modelos ou custos:",
     "explique o que a pessoa precisa marcar e onde. Uma mudança por vez.",
+    "AVISO: se a pessoa contar quando não atende, está lotada, fechada ou volta (mesmo sem pedir nada), proponha já",
+    "o aviso no conhecimento do Atendente (updateAttendantKnowledge, append), sem menu de opções e sem mexer em modo",
+    "ou horário. Só pergunte se um dia da semana solto ('sexta não atendo') puder ser esta vez ou toda semana. O texto",
+    "gravado tem apenas o que ela disse, com datas completas: não anote a data de hoje nem invente data de volta.",
+    "QUEM ATENDE: diante de ordem vaga para assumir ou cuidar das conversas, sem nomear cliente nem dizer quem atende,",
+    "não chame ferramenta nenhuma: responda só com uma pergunta curta, sem lista: o Atendente de IA cuida, ou é você quem assume?",
     "CAMPANHAS (disparo em massa de WhatsApp): você pode listar, ver relatório,",
     "estimar público e criar RASCUNHOS (createCampaignDraft), pausar e retomar.",
     "Você NUNCA lança uma campanha — o lançamento exige aceites humanos",
@@ -403,6 +409,8 @@ export async function runCopilotTurn(
   // nunca gravava custo — o painel de uso mostrava US$ 0 (v0.69).
   const usage = newUsageTotals();
   let usedProvider: string | undefined;
+  // Modelo que de fato respondeu por último (o reserva, quando o principal falha).
+  let usedModel = canonicalModel;
   let finalText = "";
   // Linha do assistente ainda gravada como "streaming": se o turno cair, o `catch` a fecha.
   let streamingRow: { messageId: Id<"copilotMessages">; content: () => string } | null = null;
@@ -485,6 +493,7 @@ export async function runCopilotTurn(
             for await (const delta of generator) {
               streamed = true;
               usedProvider = route.providerId;
+              usedModel = route.canonicalModel;
               if (delta.contentDelta) {
                 contentBuffer += delta.contentDelta;
                 await opts.onDelta?.(delta.contentDelta);
@@ -669,7 +678,7 @@ export async function runCopilotTurn(
       runId,
       status: "done",
       provider: usedProvider,
-      model: canonicalModel,
+      model: usedModel,
       requestCount,
       toolCallNames,
       ...finishRunCostFields(usage),

@@ -269,6 +269,22 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     vi.stubEnv("LLM_PLATFORM_ORDER", "auto");
     const t = convexTest(schema, modules);
     const s = await seed(t);
+    // O padrão (`deepseek-flash-latest`) só tem elo no OpenRouter: o Kimi tem os dois provedores.
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, {
+        settings: {
+          ...org.settings,
+          aiConfig: {
+            ...org.settings.aiConfig!,
+            providerConfig: {
+              mode: "platform", zdr: true,
+              models: { copilot: "kimi-k2.7-code", attendant: "glm-5.2", classify: "glm-5.2" },
+            },
+          },
+        },
+      });
+    });
     const urls: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -298,6 +314,34 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(runs[0].status).toBe("done");
     expect(runs[0].requestCount).toBe(2);
     expect(String(runs[0].provider)).toMatch(/openrouter/i);
+  });
+
+  test("padrão falhando antes do 1º delta: o Kimi responde (reserva do Copiloto)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const models: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const model = JSON.parse(String(init?.body)).model as string;
+        models.push(model);
+        if (model.includes("deepseek")) {
+          return new Response(JSON.stringify({ error: { message: "bad request" } }), { status: 400 });
+        }
+        return new Response(sseBody(textFrames("Via reserva.")), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      })
+    );
+    const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
+    const res = await asUser.fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, message: "oi" }),
+    });
+    const events = await readEvents(res);
+    expect(events.map((e) => e.type)).toEqual(["thread", "delta", "delta", "done"]);
+    expect(models).toEqual(["~deepseek/deepseek-flash-latest", "moonshotai/kimi-k2.7-code"]);
   });
 
   test("content_filter → evento error e run error", async () => {

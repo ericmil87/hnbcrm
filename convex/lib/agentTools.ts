@@ -475,6 +475,12 @@ export const GROUP_AGENT_TOOLS: AgentToolSpec[] = [
   },
 ];
 
+/** `leadId` das ferramentas de atendimento. Vale nas duas superfícies: o bloco de foco só existe no Telegram, e citar o canal aqui fazia o modelo falar dele no painel web. */
+const CONVERSATION_LEAD_ID = {
+  type: "string",
+  description: "ID do lead da conversa (de um resultado que você viu). Omita só se houver um bloco CONVERSA EM FOCO.",
+};
+
 // ── Tools de LEITURA do copiloto: age como o usuário (RBAC dele, enforçado
 // server-side). Sem nenhuma rota que retorne credencial — configs só mascaradas. ──
 export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
@@ -750,11 +756,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
       "Lê as últimas 20 mensagens de uma conversa (quem falou, quando, texto curto; mídia como [imagem: …]/[áudio: …]/[📎 …]), o modo do Atendente de IA, o rascunho pendente e o repasse em aberto.",
     parameters: schema(
       {
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       []
     ),
@@ -1206,11 +1208,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     parameters: schema(
       {
         instruction: { type: "string", description: "O que a IA deve fazer/dizer (até 2000 caracteres)" },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["instruction"]
     ),
@@ -1226,11 +1224,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     parameters: schema(
       {
         reason: { type: "string", description: "Motivo/instrução para a nova versão" },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["reason"]
     ),
@@ -1241,14 +1235,11 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "acceptHandoff",
-    description: "Aceita o repasse pendente da conversa: o usuário assume e a IA pausa.",
+    description:
+      "Aceita o repasse pendente de UMA conversa: a pessoa logada passa a atender e a IA pausa nela. Chame só se ela disser que ELA vai atender, ou pedir para aceitar o repasse, e indicar de quem; ordem vaga ('assuma', 'cuide das conversas') não basta, pergunte antes quem atende. Nos modos automático e sugestão, siga a instrução do modo.",
     parameters: schema(
       {
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       []
     ),
@@ -1323,11 +1314,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
           description:
             "Só para contato que pediu para não receber mensagens: true apenas depois que o usuário, avisado disso, respondeu que quer enviar mesmo assim. Nunca por conta própria.",
         },
-        leadId: {
-          type: "string",
-          description:
-            "ID do lead da conversa (de um resultado que você viu). Omita para usar a conversa em foco no Telegram.",
-        },
+        leadId: CONVERSATION_LEAD_ID,
       },
       ["text"]
     ),
