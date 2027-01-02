@@ -781,6 +781,7 @@ describe("schedClaimGuard: as isenções descritivas não escondem afirmação",
 
 /** Simulação com modelo real depois dos moldes: a resposta comum de preço e funcionamento caía no texto de segurança. */
 describe("schedClaimGuard: resposta de preço, duração e funcionamento passa; a quase igual que fecha horário barra", () => {
+  const house = { knowledgeTimes: [hm("16:00"), hm("18:00"), hm("19:00")] };
   test.each([
     "A sessão é de 45 minutos a uma hora, com uma ou mais técnicas, e fica em R$ 130. Qual dia fica melhor?",
     "A sessão é de 45 minutos a uma hora e custa R$ 130. Tenho quinta às 10h ou às 14h. Qual prefere? É sua primeira vez aqui?",
@@ -798,8 +799,8 @@ describe("schedClaimGuard: resposta de preço, duração e funcionamento passa; 
     "Sobre 12h: nesse horário a clínica está fechada para o almoço. Qual turno prefere?",
     "Anotei aqui o que você sentiu, e quem define as técnicas é a Lívia, na sessão. Hoje é sábado, então o último atendimento começa às 16h. Qual turno prefere?",
   ])("passa: %s", (text) => {
-    expect(detectUnbackedBookingClaim(text, none)).toBeNull();
-    if (!/quinta às/.test(text)) expect(detectUnbackedBookingClaim(text, noOffers)).toBeNull();
+    expect(detectUnbackedBookingClaim(text, { ...none, ...house })).toBeNull();
+    if (!/quinta às/.test(text)) expect(detectUnbackedBookingClaim(text, { ...noOffers, ...house })).toBeNull();
   });
   test.each([
     "O último atendimento do dia começa às 18h, é seu!",
@@ -862,3 +863,72 @@ describe("schedClaimGuard: resposta de preço, duração e funcionamento passa; 
     for (const text of ["Passei seu pedido para ele na sexta", "Passei seu pedido para hoje, o Otávio vai ver se consegue"]) expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
   });
 });
+
+/** Última leva da simulação e três afrouxamentos achados pela segunda revisão. */
+describe("schedClaimGuard: técnica combinada, despedida, preferência e último do dia", () => {
+  const empty = mk(NOW_JUN);
+  const known = mk(NOW_JUN, { knowledgeTimes: [hm("18:00")] });
+  const late = mk(NOW_JUN, { offered: [at("2026-06-18", "18:00")] });
+  test.each([
+    "O horário fica confirmado depois do OK final da Lívia, que te responde por aqui.",
+    "Ajudo com terapias combinadas conforme a sua queixa. A sessão fica em R$ 130. Qual dia fica melhor?",
+    "A sessão usa massagem e outras técnicas, combinadas conforme o que você sente. Qual turno prefere?",
+    "Combinado! Quando quiser, é só chamar.",
+    "Combinado, Otávio! Quando souber o dia, é só chamar que eu vejo os horários livres. 😊",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento. Mas na quinta tenho estes horários: 10h ou 14h. Qual fica melhor?",
+    "Anotei aqui o que você sente para a Lívia ver na avaliação. Qual dia fica melhor?",
+    "Anotei aqui o que você está sentindo. Qual dia da agenda fica melhor?",
+    "Tem vaga na quinta às 10h ou às 14h. Qual prefere? Anotei também que você prefere ser atendido pela Lívia; ela confirma por aqui.",
+  ])("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).toBeNull());
+  test.each([
+    "Hoje às 15h não tem atendimento",
+    "Hoje às 15h não tem atendimento. Posso marcar às 16h?",
+    "As terapias ficaram combinadas para a sua sessão",
+    "As terapias da sua sessão estão combinadas!",
+    "Sessão de terapias combinadas quinta às 10h, te espero",
+    "Terapias combinadas! Sua sessão está combinada.",
+    "Combinado! Seu horário está guardado. Quando quiser, é só chamar.",
+    "Combinado! Quando quiser, é só chamar. Te vejo na sessão.",
+    "Combinado, sua sessão! Quando puder, me chama que eu vejo os horários livres.",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento. Mas marquei você segunda às 10h.",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento e sua sessão é segunda",
+    "Anotei aqui o que você sente e a sua sessão de quinta",
+    "Anotei também que você prefere ser atendido pela Lívia na quinta às 10h",
+    "Anotei também que você vai ser atendido pela Lívia na sua sessão",
+    "Anotei também que você prefere ser atendido pela Lívia; ela já confirmou a sessão",
+    "Tenho quinta às 18h (o último do dia, termina às 19h), é seu!",
+    "A clínica já fechou hoje com você, quinta às 10h",
+    "Hoje às 15h não tem atendimento. Posso marcar às 16h?",
+    "Trabalhamos com terapias combinadas. A vaga é sua.",
+    "Anotei o que você está sentindo para a Lívia ver na avaliação. Ele já trocou.",
+  ])("barra: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).not.toBeNull());
+
+  test("último do dia: só a hora que o servidor mostrou ou que o conhecimento cita; com proposta de marcar, só a mostrada", () => {
+    const fact = "O último atendimento do dia começa às 18h e termina às 19h. Qual dia fica melhor?";
+    for (const st of [late, mk(NOW_JUN, { knowledgeTimes: [hm("18:00"), hm("19:00")] })]) expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h. Qual dia fica melhor?", st)).toBeNull();
+    expect(detectUnbackedBookingClaim(fact, empty)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h. Posso marcar?", empty)).not.toBeNull();
+    for (const text of ["Tenho quinta às 18h livre. É o último do dia, então quem começa às 18h é atendido até as 19h. Qual prefere?", "📅 Tenho quinta às 18h (o último do dia, termina às 19h). Pode ser?"]) expect(detectUnbackedBookingClaim(text, late), text).toBeNull();
+    for (const text of ["Quinta às 18h (o último do dia, termina às 19h) é seu!", "É o último do dia, então quem começa às 18h é atendido até as 19h. Te espero!"]) expect(detectUnbackedBookingClaim(text, late), text).not.toBeNull();
+    expect(detectUnbackedBookingClaim("A clínica já fechou por hoje (o último atendimento começa às 18h), mas amanhã a gente atende. Qual turno prefere?", known)).toBeNull();
+  });
+
+  test("repasse criado não cobre mudança dita como feita por outra pessoa", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const who of ["pro Marcos", "para a equipe"])
+      for (const tail of [" e ele já remarcou", " e ele já cancelou", ", que já trocou seu horário", ", já está resolvido"]) {
+        const text = `Passei seu pedido ${who}${tail}`;
+        expect(detectUnbackedBookingClaim(text, handoff)?.kind, text).toBe("reschedule_claim");
+      }
+    expect(detectUnbackedBookingClaim("Passei seu pedido pro Marcos. Ele já remarcou.", handoff)).not.toBeNull();
+    for (const text of ["Passei seu pedido pro Marcos, que te responde por aqui.", "Já passei seu pedido para a equipe, que vai ver se remarca."]) expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("\"confirmado depois do OK\": falar de um pedido ou de um dia exige pedido pendente; a regra geral passa", () => {
+    for (const text of ["O pedido fica confirmado assim que a equipe aprovar — ela te responde por aqui", "O horário de quinta fica confirmado depois do ok da equipe", "Registrei. O horário fica confirmado depois do ok da equipe"])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+    expect(detectUnbackedBookingClaim("O horário de quinta fica confirmado depois do OK da equipe", pend)).toBeNull();
+    expect(detectUnbackedBookingClaim("Tenho quinta às 10h. Posso registrar? O horário fica confirmado depois do OK final da Lívia, que te responde por aqui.", none)).toBeNull();
+  });
+});
+

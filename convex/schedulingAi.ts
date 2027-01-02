@@ -8,6 +8,7 @@ import {
   schedContextCore,
   schedContextValidator,
   professionalNoteValidator,
+  unavailableReasonValidator,
   schedToolOutcomeValidator,
   toolTextValidator,
 } from "./lib/schedAiOps";
@@ -152,12 +153,14 @@ export const internalSimulateFind = internalQuery({
         period: v.optional(v.string()),
         /** O turno pedido não tinha vaga: as ofertas são do mesmo dia, em outro turno (e `period` vem ausente). */
         periodMissed: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"), v.literal("qualquer"))),
+        missedReason: v.optional(unavailableReasonValidator),
+        noticeCut: v.optional(v.boolean()),
         people: v.number(),
         startTimes: v.array(v.number()),
         /** Alinhado a `startTimes`, só para grupo em serviço que pode dividir. */
         placements: v.optional(v.array(v.union(v.literal("together"), v.literal("split")))),
         total: v.number(),
-        wanted: v.optional(v.object({ timeMin: v.number(), available: v.boolean() })),
+        wanted: v.optional(v.object({ timeMin: v.number(), available: v.boolean(), reason: v.optional(unavailableReasonValidator) })),
         professional: v.optional(professionalNoteValidator),
         named: v.optional(v.string()),
       })
@@ -181,6 +184,8 @@ export const internalSimulateFind = internalQuery({
         // `searched.args`: a busca pode ter trocado o turno pedido pelo dia inteiro
         ...(searched.args.period ? { period: searched.args.period } : {}),
         ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
+        ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
+        ...(searched.noticeCut ? { noticeCut: true } : {}),
         people: parsed.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
         ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),

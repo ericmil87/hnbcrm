@@ -41,6 +41,7 @@ import {
   changeAbilityOf,
   type FindArgs,
   findSlotsResult,
+  reasonForProfessional,
   formatDayLabel,
   formatOfferLine,
   formatSlotText,
@@ -78,7 +79,7 @@ import { DEPOSIT_RECEIPT_LOOKBACK_MS, MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_OR
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
 import type { PartySignal } from "./schedIntent";
 import { resolveDateRef } from "./schedRelativeDates";
-import { type SearchSlotsResult, searchSlots } from "./schedSearch";
+import { type SearchSlotsResult, searchSlots, UNAVAILABLE_REASONS, type UnavailableReason } from "./schedSearch";
 import { type ResolvedDeposit, resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
 import { assertValidTimezone, dayBounds, localDateOf, minutesOfDay } from "./schedTime";
 import type { Slot } from "./schedViews";
@@ -721,7 +722,10 @@ export type FindSearchOutcome =
       /** Horários livres distintos na janela pedida. */
       total: number;
       /** Hora pedida: `available` = o primeiro de `slots` é o horário pedido. */
-      wanted?: { timeMin: number; available: boolean };
+      wanted?: { timeMin: number; available: boolean; reason?: UnavailableReason };
+      /** Por que o turno pedido não tinha vaga (com `periodMissed`) e se havia vaga em cima da hora (`searchSlots` com `explain`). */
+      missedReason?: UnavailableReason;
+      noticeCut?: boolean;
       /** O que o servidor fez com o profissional/sala pedido (só com `args.professional`). */
       professional?: ProfessionalNote;
       /** O turno pedido não tinha vaga: os `slots` são do mesmo dia, em outro turno. */
@@ -769,6 +773,7 @@ export async function runFindSearch(
     audience: "ai" as const,
     now,
     limit: 3,
+    explain: true,
     ...(args.people > 1 ? { partySize: args.people } : {}),
     ...(args.timeMin !== undefined ? { wantTimeMin: args.timeMin } : {}),
   };
@@ -838,10 +843,14 @@ export async function runFindSearch(
         hasMore: sameDay.totalFree > sameDay.slots.length,
         total: sameDay.totalFree,
         periodMissed: askedPeriod,
+        ...(found.emptyReason ? { missedReason: found.emptyReason } : {}),
+        ...(sameDay.noticeCut ? { noticeCut: true } : {}),
       };
     }
     wholeDaySeen = sameDay.reason !== "unverifiable";
   }
+  // Com o profissional pedido honrado, o motivo não pode contar se ELE está ocupado ou de folga.
+  const why = (r: UnavailableReason | undefined) => (named ? reasonForProfessional(r) : r);
   if (found.slots.length === 0 && !wantedHit) {
     const next = found.firstPossible ? formatDayLabel(found.firstPossible.startTime, now, access.tz) : undefined;
     return {
@@ -851,7 +860,8 @@ export async function runFindSearch(
         period: args.period,
         people: args.people,
         nextDateLabel: next,
-        ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin } } : {}),
+        ...(args.timeMin !== undefined ? { wanted: { timeMin: args.timeMin, reason: why(found.wanted?.reason) } } : {}),
+        reason: why(found.emptyReason),
         ...(professional ? { professional } : {}),
         ...(wholeDaySeen ? { wholeDaySeen } : {}),
       }),
@@ -859,10 +869,11 @@ export async function runFindSearch(
   }
   // Hora pedida e livre: vem como PRIMEIRA oferta; senão as mais próximas dela (e a resposta diz que o pedido está indisponível).
   let slots = found.slots;
-  let wanted: { timeMin: number; available: boolean } | undefined;
+  let wanted: { timeMin: number; available: boolean; reason?: UnavailableReason } | undefined;
   if (found.wanted) {
     const hit = found.wanted.slot;
-    wanted = { timeMin: found.wanted.timeMin, available: hit !== undefined };
+    const reason = why(found.wanted.reason);
+    wanted = { timeMin: found.wanted.timeMin, available: hit !== undefined, ...(reason ? { reason } : {}) };
     slots = hit ? [hit, ...found.slots.filter((x) => x.startTime !== hit.startTime)].slice(0, 3) : found.wanted.nearest.length > 0 ? found.wanted.nearest : found.slots;
   }
   return {
@@ -876,6 +887,7 @@ export async function runFindSearch(
     hasMore: found.totalFree > slots.length,
     total: found.totalFree,
     ...(wanted ? { wanted } : {}),
+    ...(found.noticeCut ? { noticeCut: true } : {}),
     ...(professional ? { professional } : {}),
     ...(named ? { named } : {}),
   };
@@ -995,6 +1007,8 @@ export async function findAvailableTimesCore(
       people: parsed.args.people,
       lines,
       ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
+      ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
+      ...(searched.noticeCut ? { noticeCut: true } : {}),
       hasMore: searched.hasMore,
       total: searched.total,
       placement: issued.issued.some((o) => o.placement !== undefined),
@@ -1319,6 +1333,8 @@ async function slotTaken(
 // ---------------------------------------------------------------------------
 // Validators de retorno das internas (o convex-test não valida `returns`: ver os testes)
 // ---------------------------------------------------------------------------
+
+export const unavailableReasonValidator = v.union(...UNAVAILABLE_REASONS.map((r) => v.literal(r)));
 
 export const professionalNoteValidator = v.union(
   v.object({ kind: v.literal("filtered"), name: v.string() }),

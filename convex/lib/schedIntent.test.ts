@@ -322,3 +322,31 @@ describe("partySignalOf: o que vale agora sobre quantas pessoas vão", () => {
     expect(partySignalOf(talk("pra nós duas", q, "tanto faz"), { asked: true })).toBe(2);
   });
 });
+
+/** Segunda leva de simulações com nota: pedidos para duas pessoas que o detector não via (frases inventadas). */
+describe("outras pessoas: juntos sem verbo, número de atendimentos e terceiros", () => {
+  const sig = (texto: string) => partySignalOf([{ de: "cliente", texto }]);
+  test.each<[string, ReturnType<typeof partySignalOf>]>([
+    ["15h, eu e marido juntos", 2],
+    ["Sexta 9h, eu e minha prima, juntas", 2],
+    ["Posso ir com minha irmã? Seriam dois atendimentos", 2],
+    ["Queria três horários pra ir com minha mãe e minha tia", 3],
+    ["Preciso de duas avaliações, pra minha sogra e pro meu pai", 2],
+    ["Quero marcar pra minha mãe e meu sobrinho", 2],
+    ["Quero marcar pra mim, pra minha mãe e pra minha tia", 3],
+  ])("grupo: %s", (text, size) => {
+    expect(mentionsGroup(text)).toBe(true);
+    expect(sig(text)).toBe(size);
+  });
+  test("número de atendimentos para UMA pessoa é dúvida (podem ser dois da mesma)", () => expect(groupEvidence("Quero duas consultas pra minha mãe")).toBe("duvida"));
+  test.each([
+    "Quero marcar às 15h, minha esposa me indicou",
+    "já fui com minha esposa, quero marcar de novo",
+    "Eu e minha prima juntas há anos nesse bairro",
+    "Quero dois horários de opção pra escolher",
+    "Queria um vale-presente pra minha mãe e pra minha tia",
+    "Quero marcar pra minha filha, ela é nova aí",
+    "Quero marcar pra minha mãe e minha irmã me indicou vocês",
+    "Dois atendimentos foram ótimos, minha irmã me indicou, quero marcar",
+  ])("não é grupo: %s", (text) => expect(mentionsGroup(text)).toBe(false));
+});

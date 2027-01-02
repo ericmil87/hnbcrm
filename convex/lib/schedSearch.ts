@@ -19,7 +19,7 @@ import { periodWindow } from "./schedRelativeDates";
 import { applySmartMode, pickOffers, type ScoredCandidate, scoreCandidate, type SmartMode, type SmartWeights } from "./schedScore";
 import { assertSearchWindow, blockCovered, loadWindow, type WindowData } from "./schedRead";
 import { type Slot, toSlot } from "./schedViews";
-import { addLocalDays, diffLocalDays, type LocalDate, minutesOfDay } from "./schedTime";
+import { addLocalDays, atLocalMinutes, diffLocalDays, type LocalDate, minutesOfDay } from "./schedTime";
 
 type ReadCtx = { db: QueryCtx["db"] };
 const MINUTE_MS = 60_000;
@@ -64,9 +64,19 @@ export type SearchSlotsArgs = {
    * horário: a oferta continua saindo de `slots`, e a escrita só aceita código de oferta.
    */
   wantTimeMin?: number;
+  /** Diz por que a hora/janela pedida não tem oferta (`wanted.reason`, `emptyReason`, `noticeCut`). Só as tools da IA ligam. */
+  explain?: boolean;
   /** Prévia da tela de regras: sobrepõe a configuração salva. */
   override?: { mode?: SmartMode; weights?: SmartWeights; minOffer?: number };
 };
+
+/**
+ * Por que não dá para marcar, sem nome, cliente nem motivo interno:
+ *  - `antecedencia`: há vaga, mas em cima da hora; `longe`: há vaga, além do limite de dias; `grade`: há vaga, mas não se começa nesse minuto;
+ *  - `grupo`: cabe menos gente do que o pedido; `cheio`: está tudo ocupado; `passou`: já ficou para trás; `fechado`: não há atendimento.
+ */
+export const UNAVAILABLE_REASONS = ["antecedencia", "longe", "grade", "grupo", "cheio", "passou", "fechado"] as const;
+export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
 
 export type SearchSlotsResult = {
   slots: FoundSlot[];
@@ -87,7 +97,11 @@ export type SearchSlotsResult = {
   /** Quantos horários distintos livres há na janela pedida (depois do modo inteligente), além dos `slots` devolvidos. */
   totalFree: number;
   /** Só com `wantTimeMin`: o horário pedido, se livre na janela (o mais cedo), e os mais próximos dele (até o limite). */
-  wanted?: { timeMin: number; slot: FoundSlot | undefined; nearest: FoundSlot[] };
+  wanted?: { timeMin: number; slot: FoundSlot | undefined; nearest: FoundSlot[]; reason?: UnavailableReason };
+  /** Só com `explain` e sem nenhuma oferta na janela (e sem hora pedida). Ausente = não deu para saber. */
+  emptyReason?: UnavailableReason;
+  /** Só com `explain`: havia vaga entre agora e a antecedência mínima, na janela pedida. */
+  noticeCut?: boolean;
 };
 
 const EMPTY = (earliest: number, mode: SmartMode, reason: SearchSlotsResult["reason"]): SearchSlotsResult => ({
@@ -220,6 +234,67 @@ function scoreDays(
   return { days: out, dropped, skippedDays };
 }
 
+type ExplainInput = Pick<Parameters<typeof scoreDays>[3], "service" | "variantKey" | "earliest" | "latest" | "period" | "resourceIds" | "ignoreAppointmentId" | "partySize" | "partyKey">;
+
+/**
+ * Motivo da falta de vaga: repete a MESMA geração de candidatos afrouxando uma regra por vez (antecedência, limite de dias, tamanho do grupo,
+ * ocupação). Nenhuma conta de capacidade nova. `undefined` = a leitura não cobriu tudo, então não se afirma nada.
+ */
+function explainer(data: WindowData, resources: WindowData["resources"], dates: LocalDate[], now: number, input: ExplainInput) {
+  const party = input.partySize ?? 1;
+  const win = input.period && input.period !== "qualquer" ? periodWindow(input.period) : null;
+  const days = new Map<string, Map<string, ResourceDay>>();
+  const dayOf = (date: LocalDate, empty: boolean) => {
+    const key = `${date}|${empty}`;
+    const cached = days.get(key);
+    if (cached) return cached;
+    const day = computeDayAvailability({
+      date,
+      tz: data.tz,
+      resources,
+      exceptions: data.exceptions,
+      allocations: empty ? [] : data.allocations,
+      internalEvents: data.internalEvents,
+      ignoreAppointmentId: input.ignoreAppointmentId,
+      partyKey: input.partyKey,
+    });
+    days.set(key, day);
+    return day;
+  };
+  /** Existe início livre em `[from, to]` para `size` pessoas? `empty` = com a agenda vazia; `timeMin` = só nessa hora. */
+  const any = (from: number, to: number, size: number, empty: boolean, timeMin?: number): boolean =>
+    from <= to &&
+    dates.some((date) =>
+      generateCandidates({
+        date,
+        tz: data.tz,
+        gridMinutes: data.settings.gridMinutes,
+        service: input.service,
+        variantKey: input.variantKey,
+        day: dayOf(date, empty),
+        earliest: from,
+        latest: to,
+        preferredResourceIds: input.resourceIds,
+        partySize: size,
+        maxPerStart: 1,
+        ...(timeMin !== undefined ? { onlyStart: atLocalMinutes(date, timeMin, data.tz) } : {}),
+      }).some((c) => {
+        const m = minutesOfDay(c.startTime, data.tz);
+        return timeMin !== undefined || !win || (m >= win.startMin && m < win.endMin);
+      })
+    );
+  const noticeCut = (timeMin?: number) => any(now, input.earliest - 1, party, false, timeMin);
+  const reason = (timeMin?: number): UnavailableReason | undefined => {
+    if (any(input.earliest, input.latest, party, false, timeMin)) return timeMin !== undefined ? "grade" : undefined;
+    if (noticeCut(timeMin)) return "antecedencia";
+    if (any(input.latest + 1, Infinity, party, false, timeMin)) return "longe";
+    if (party > 1 && any(now, Infinity, 1, false, timeMin)) return "grupo";
+    if (any(now, Infinity, 1, true, timeMin)) return "cheio";
+    return any(-Infinity, now - 1, 1, true, timeMin) ? "passou" : "fechado";
+  };
+  return { noticeCut, reason };
+}
+
 export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<SearchSlotsResult> {
   if (args.partySize !== undefined && !isValidPartySize(args.partySize)) {
     throw new ConvexError(`O número de pessoas deve ser de ${MIN_PARTY_SIZE} a ${MAX_PARTY_SIZE}.`);
@@ -338,6 +413,17 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     .slice(0, MAX_OFFERS)
     .map(asSlot);
 
+  let emptyReason: UnavailableReason | undefined;
+  let noticeCut = false;
+  // Leitura incompleta não explica nada (fail-closed): dizer "cheio" ou "fechado" sem ter visto tudo seria inventar.
+  if (args.explain && !unverifiable) {
+    const why = explainer(data, usable, datesBetween(args.fromLocalDate, to), args.now, { ...common, period: args.period });
+    // Com hora pedida em VÁRIOS dias o motivo pode mudar de um dia para o outro: só se afirma para um dia.
+    if (wanted && !wanted.slot && args.fromLocalDate === to) wanted.reason = why.reason(args.wantTimeMin);
+    else if (args.wantTimeMin === undefined && slots.length === 0) emptyReason = why.reason();
+    noticeCut = args.fromLocalDate === to && why.noticeCut();
+  }
+
   let truncated = data.truncated;
   let firstPossible: FoundSlot | undefined;
   if (slots.length === 0) {
@@ -370,6 +456,8 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
     // a hora pedida e livre conta mesmo quando o modo `restrict` a escondeu das ofertas padrão
     totalFree: distinct.length + (wanted?.slot && !distinct.some((c) => c.startTime === wanted!.slot!.startTime) ? 1 : 0),
     ...(wanted ? { wanted } : {}),
+    ...(emptyReason ? { emptyReason } : {}),
+    ...(noticeCut ? { noticeCut } : {}),
   };
 }
 

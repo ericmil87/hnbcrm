@@ -9,10 +9,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as schedulingAiModule from "./schedulingAi";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
-import { AI_NOW, type AiSeed, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
+import { AI_NOW, aiAt, type AiSeed, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_ENCRYPTION_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
@@ -373,4 +374,134 @@ test("dia sem vaga nenhuma: não manda consultar de novo sem o turno (o dia inte
   const r = toolResults(m.calls()[1]).at(-1);
   expect(r?.status).toBe("sem_horarios");
   expect(String(r?.resultado)).not.toMatch(/NÃO foi consultado|SEM period/);
+});
+
+describe("laço da recusa de grupo: tem fim e o cliente sempre recebe resposta", () => {
+  const BIA = "Queria uma massagem segunda, eu e a Rita trabalhamos juntas";
+  test("a mesma busca recusada duas vezes passa na terceira e a IA responde", async () => {
+    const s = await seedAiAgenda(t);
+    const two = find("Massagem casal", "2026-06-15", { people: 2 });
+    const m = stubModel([two, two, two, offering]);
+    await turn(s, s.ana, BIA);
+    const results = toolResults(m.calls().at(-1)!);
+    expect(results.map((r) => r.error ?? r.status)).toEqual(["pedido_de_grupo", "pedido_de_grupo", "ok"]);
+    expect(String(results[1].proximo_passo)).toContain("responda ao cliente agora");
+    expect(await outbound(s.ana)).toHaveLength(1);
+    expect(await handoffs()).toHaveLength(0);
+  });
+  test("modelo que só chama a busca, sem parar: texto seguro ao cliente e UM repasse, sem falhar o turno", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15", { people: 2 })]);
+    await turn(s, s.ana, BIA);
+    expect(await outbound(s.ana)).toHaveLength(1);
+    expect(await handoffs()).toHaveLength(1);
+    expect(m.calls().length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("por que não dá para marcar: o motivo vai à IA (produção e simulador)", () => {
+  /** Sexta 12/06, 09:00; antecedência de 1 h; funcionamento 08:00–18:00. */
+  async function seedNotice(noticeMin = 60) {
+    const s = await seedAiAgenda(t);
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("schedSettings").collect())[0]._id, { minNoticeMin: noticeMin }));
+    return s;
+  }
+  async function fill(s: AiSeed, service: "consulta" | "casal", hour: number, day: number, resourceIds: Id<"schedResources">[]) {
+    await t.run(async (ctx) => {
+      const { bookAppointmentCore } = await import("./lib/schedBookingOps");
+      const r = await bookAppointmentCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "human", member: (await ctx.db.get(s.adminId))!, via: "app" }, origin: "staff",
+        serviceId: s.services[service], startTime: aiAt(hour, 0, day), contactId: s.bia.contactId, resourceIds, now: Date.now(),
+      });
+      expect(r.ok).toBe(true);
+    });
+  }
+  /** A mesma busca pela produção e pelo simulador: o texto tem de ser o mesmo. */
+  async function both(s: AiSeed, args: Record<string, unknown>): Promise<{ status: string; text: string; next: string }> {
+    const argsJson = JSON.stringify({ service: "Consulta", ...args });
+    const out = await t.mutation(internal.schedulingAi.internalFindAvailableTimes, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, argsJson });
+    const raw = await t.query(internal.schedulingAi.internalSimulateFind, { organizationId: s.organizationId, agentMemberId: s.agentId, argsJson, now: Date.now() });
+    assertMatchesReturns(raw, schedulingAiModule.internalSimulateFind);
+    const m = stubModel([{ tools: [{ name: "findAvailableTimes", args: { service: "Consulta", ...args } }] }, reply("Vou ver com a equipe.")]);
+    await t.withIdentity({ subject: `${s.adminUserId}|s1` }).action(api.attendant.simulateAttendant, {
+      organizationId: s.organizationId, agentMemberId: s.agentId, simulatedNow: Date.now(), transcript: [{ role: "customer", content: "Tem horário?" }],
+    });
+    const plain = (x: unknown) => String(x).replace(/^h\d+ —/gm, "h —"); // o simulador numera do zero
+    expect(plain(toolResults(m.calls()[1]).at(-1)?.resultado)).toBe(plain(out.result.resultado));
+    expect(out.result.resultado).not.toMatch(/Helena|Rosa|Dupla|Bia/);
+    return { status: out.result.status, text: String(out.result.resultado), next: String(out.result.proximo_passo) };
+  }
+
+  test("em cima da hora: nunca 'ocupado', manda repassar o encaixe e oferece os próximos", async () => {
+    const r = await both(await seedNotice(), { dateRef: "hoje", time: "09:30" });
+    expect(r.text).toContain("MOTIVO: em cima da hora");
+    expect(r.text).toMatch(/NÃO está ocupado.*requestHandoff/);
+    expect(r.text).toMatch(/^h1 — .*às 10:00/m);
+  });
+  test("em cima da hora MAS ocupado: é cheio, não encaixe", async () => {
+    const s = await seedNotice(180);
+    await fill(s, "consulta", 10, 12, [s.p1!]);
+    expect((await both(s, { dateRef: "hoje", time: "10:00" })).text).toContain("MOTIVO: sem vaga");
+    expect((await both(s, { dateRef: "hoje", time: "11:00" })).text).toContain("MOTIVO: em cima da hora");
+  });
+  test("cheio, fechado, já passou e minuto fora da grade", async () => {
+    const s = await seedNotice();
+    await fill(s, "consulta", 10, 15, [s.p1!]);
+    for (const [args, reason] of [
+      [{ dateRef: "2026-06-15", time: "10:00" }, "MOTIVO: sem vaga"],
+      [{ dateRef: "2026-06-15", time: "20:00" }, "MOTIVO: não há atendimento"],
+      [{ dateRef: "2026-06-14", time: "10:00" }, "MOTIVO: não há atendimento"],
+      [{ dateRef: "hoje", time: "08:00" }, "já passou"],
+      [{ dateRef: "2026-06-15", time: "14:07" }, "MOTIVO: não se começa atendimento exatamente nesse minuto"],
+    ] as const) expect((await both(s, args)).text, JSON.stringify(args)).toContain(reason);
+  });
+  test("além do limite de dias", async () => {
+    const s = await seedNotice();
+    await t.run(async (ctx) => ctx.db.patch((await ctx.db.query("schedSettings").collect())[0]._id, { maxAdvanceDays: 3 }));
+    expect((await both(s, { dateRef: "2026-06-15", time: "14:00" })).text).toContain("além do limite de dias");
+  });
+  test("cabe uma pessoa, não cabe o grupo", async () => {
+    const s = await seedNotice();
+    await fill(s, "casal", 10, 15, [s.dupla!]);
+    const r = await both(s, { service: "Massagem casal", dateRef: "2026-06-15", time: "10:00", people: 2 });
+    expect(r.text).toContain("não cabe o grupo todo");
+    expect(r.text).toContain("salas separadas");
+  });
+  test("o dia de hoje sem hora pedida: o que sobrou está em cima da hora, não cheio", async () => {
+    const s = await seedNotice();
+    vi.setSystemTime(aiAt(16, 30, 12)); // só 17:00 ainda cabe, e a antecedência de 1 h corta
+    const r = await both(s, { dateRef: "hoje" });
+    expect(r.status).toBe("sem_horarios");
+    expect(r.text).toContain("MOTIVO: em cima da hora");
+    expect(r.next).toContain("requestHandoff");
+  });
+  test("turno: 'hoje de manhã' cortado pela antecedência oferece a tarde e diz por quê", async () => {
+    const r = await both(await seedNotice(240), { dateRef: "hoje", period: "manha" });
+    expect(r.text).toContain("mas há em OUTRO turno");
+    expect(r.text).toContain("MOTIVO: em cima da hora");
+  });
+  test("parte do dia cortada: as ofertas vêm com o aviso de que o começo não está cheio; amanhã em diante, sem aviso", async () => {
+    const s = await seedNotice();
+    const today = await both(s, { dateRef: "hoje" });
+    expect(today.text).toContain("não diga que o começo está cheio");
+    expect((await both(s, { dateRef: "2026-06-15" })).text).not.toMatch(/em cima da hora|MOTIVO/);
+  });
+  test("com o profissional pedido honrado, 'cheio' e 'fechado' não são contados", async () => {
+    const s = await seedNotice();
+    await fill(s, "consulta", 10, 15, [s.p1!]);
+    const find = async (time: string) =>
+      (await t.mutation(internal.schedulingAi.internalFindAvailableTimes, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, argsJson: JSON.stringify({ service: "Consulta", dateRef: "2026-06-15", time, professional: "Helena" }) })).result.resultado!;
+    for (const time of ["10:00", "20:00"]) {
+      expect(await find(time)).toContain("O motivo não foi informado");
+      expect(await find(time)).not.toContain("MOTIVO");
+    }
+  });
+  test("ponta a ponta: a resposta que o motivo pede (em cima da hora, encaixe com a equipe, repasse) passa nas travas e sai", async () => {
+    const s = await seedNotice();
+    const TEXT = "Esse horário está muito em cima da hora para marcar por aqui. A equipe vai ver se consegue um encaixe e te responde.";
+    stubModel([find("Consulta", "hoje", { time: "09:30" }), { tools: [{ name: "requestHandoff", args: { reason: "Encaixe em cima da hora", summary: "Pediu hoje cedo" } }, { name: "replyToCustomer", args: { text: TEXT } }] }]);
+    await turn(s, s.ana, "Tem hoje às 9h30?");
+    expect((await outbound(s.ana)).map((x) => x.content)).toEqual([TEXT]);
+    expect(await handoffs()).toHaveLength(1);
+  });
 });

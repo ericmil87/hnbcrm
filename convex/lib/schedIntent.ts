@@ -19,7 +19,7 @@ const ASKS_OTHER_SLOT =
 const PRESENCA = /\b(?:confirm\w*\s+(?:a\s+|minha\s+|nossa\s+)?presenca|presenca\s+confirmada|estarei\s+(?:ai|presente|la)|vou\s+(?:estar\s+)?(?:ai|la)\s+(?:sim|com certeza))\b/;
 
 /** Parentesco/companhia: sem isto, "eu e a Maria", "meu cabelo também" ou "para mim" não são grupo. */
-const KIN = "(?:filho|filha|marido|esposa|esposo|mulher|namorad[oa]|amig[oa]|mae|pai|irma[o]?|prima|primo|tia|tio|avo|neto|neta|sobrinh[oa]|colega|noiv[oa]|genro|nora|vizinh[oa])";
+const KIN = "(?:filho|filha|marido|esposa|esposo|mulher|namorad[oa]|amig[oa]|mae|pai|irma[o]?|prima|primo|tia|tio|avo|neto|neta|sobrinh[oa]|colega|noiv[oa]|genro|nora|vizinh[oa]|cunhad[oa]|sogr[oa]|enteado|enteada|padrasto|madrasta|companheir[oa]|parceir[oa])";
 const NUM = "(?:duas|dois|tres|quatro|2|3|4)";
 /** `GRUPO_COUNT` aceita grupos maiores que o teto da IA ("somos 5 pessoas"): a recusa manda repassar. */
 const NUM_ANY = "(?:duas|dois|tres|quatro|cinco|seis|[2-9])";
@@ -44,7 +44,7 @@ const GRUPO_KIN = new RegExp(
   `\\b(?:(?:eu|nos)\\s+e\\s+(?:(?:a|o)\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|gostariamos|precisamos|querem|(?:vamos|vem|vao)\\s+${BOOK_VERB})\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer(?!\\s+(?:ir|vir)\\b)|gostaria|precisa)\\b)`
 );
 /** "Meu marido vai comigo", "vou com minha mãe": vai junto, mas pode ser só companhia (indício, não certeza). */
-const KIN_COMES = new RegExp(`\\b(?:vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:quer|vai|vem)\\s+(?:ir|vir)\\s+(?:junto|comigo))|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:vai|vem|quer)\\b)`);
+const KIN_COMES = new RegExp(`\\b(?:(?:vou|ir|irei|iria)\\s+com\\s+(?:a\\s+|o\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:quer|vai|vem)\\s+(?:ir|vir)\\s+(?:junto|comigo))|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:vai|vem|quer)\\b)`);
 /** Palavras que NÃO são nome de acompanhante: título ("eu e o Dr. Paulo"), coisa ("eu e o plano"), possessivo, dia, advérbio. */
 const NOT_PERSON =
   "(?:dr|dra|doutor|doutora|professor|professora|prof|profa|plano|convenio|cartao|seguro|banco|sistema|site|app|aplicativo|horario|dia|resto|final|fim|minha|meu|minhas|meus|sua|seu|uma|um|voce|voces|vc|vcs|que|nao|isso|melhor|hoje|amanha|depois|semana|manha|tarde|noite|segunda|terca|quarta|quinta|sexta|sabado|domingo|agora|logo|cedo|mais|ja|so|marcar|agendar)";
@@ -145,6 +145,23 @@ const PRA_KIN_MIM = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:(?:min
 const PRA_N_PEOPLE =
   /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
 const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
+/** "Eu e esposa juntos", "eu e minha irmã, juntas": dispensa verbo de marcar. "Juntos há 5 anos" é outra conversa. */
+const ME_AND_KIN_TOGETHER = new RegExp(`\\beu\\s+e\\s+(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+)?${KIN}\\s*,?\\s*(?:juntas?|juntos?)\\b(?!\\s+(?:ha|faz|desde|a\\s+\\d)\\b)`);
+/** "Duas consultas", "dois atendimentos": quantos serviços (sessões de pacote ficam de fora: "2 sessões" costuma ser a mesma pessoa). */
+const COUNT_SERVICES = /\b(duas|dois|tres|quatro|[2-4])\s+(?:atendimentos|consultas|massagens|cortes|horarios|vagas|lugares|avaliacoes)\b/;
+const WITH_KIN = new RegExp(`\\b(?:com|e)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b`);
+const FOR_KIN = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b`);
+/** A lista de quem vai ser atendido: "pra minha esposa e pro meu cunhado", "pra mim, pra minha mãe e pra minha tia" (quem escreve pode não ir). */
+const BENEFICIARY = `(?:mim|(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN})`;
+const BENEFICIARIES = new RegExp(
+  `\\b(?:para|pra|pro)\\s+${BENEFICIARY}(?:\\s*(?:,|e)\\s*(?:(?:para|pra|pro)\\s+)${BENEFICIARY}|\\s*(?:,|e)\\s*(?:minha|meu)\\s+${KIN}(?!\\s+(?:tambem\\s+)?(?:me\\b|que\\b|ja\\b|disse|falou|indicou|recomendou|foi|eh|e\\b|vai|vem|quer|gosta|esta|ta\\b|mora|adora)))+`
+);
+const GIFT = /\b(?:presente|vale|cupom|brinde|lembrancinha)\b/;
+function beneficiaryCount(n: string): number {
+  const m = GIFT.test(n) ? null : BENEFICIARIES.exec(n);
+  return m ? (m[0].match(new RegExp(`\\bmim\\b|\\b(?:minha|meu)\\s+${KIN}\\b`, "g")) ?? []).length : 0;
+}
+
 /** A companhia só vai ver/assistir/acompanhar ("vou levar minha filha também pra ela ver"). */
 const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:me\s+)?(?:assistir|olhar|esperar|acompanhar)\b|\b(?:fica|ficar|ficam)\s+(?:so\s+)?(?:\w+\s+){0,2}?(?:esperando|aguardando|assistindo|olhando|na\s+recepcao|no\s+carro)\b|\b(?:ela|ele)\s+(?:me\s+)?(?:espera|aguarda)\b/;
 /** Quem só dá carona ("ela me leva de carro", "é ele quem dirige"). */
@@ -174,6 +191,8 @@ export function groupEvidence(text: string): GroupEvidence | null {
   const sentences = sentencesOf(raw).map((p) => ({ n: norm(p), asks: p.includes("?") }));
   if (GRUPO_COUNT.test(n) || COUNT_FOR.test(n) || PRA_N_PEOPLE.test(n) || sentences.some((p) => !p.asks && COUNT_ALONE.test(p.n))) return "certo";
   if (OTHER_TOO.test(n) && !unserved) return "certo";
+  const services = COUNT_SERVICES.test(n);
+  if (ME_AND_KIN_TOGETHER.test(n) || ((booking || services) && beneficiaryCount(n) >= 2) || (services && WITH_KIN.test(n) && !unserved)) return "certo";
   if (PRA_MIM_NAME.test(raw)) return "certo";
   if (booking) {
     if (PRA_KIN_MIM.test(n) || GRUPO_KIN.test(n)) return "certo";
@@ -182,6 +201,8 @@ export function groupEvidence(text: string): GroupEvidence | null {
   }
   // 2ª revisão do #259: "vou levar minha filha também" dita SOZINHA não tem verbo de marcar e conta; a que só vai ver/esperar/dar carona não
   if (!unserved && (BRING_KIN.test(n) || BRING_KIN_SLOT.test(n) || (booking && KIN_COMES.test(n)))) return "duvida";
+  // "duas consultas pra minha mãe": podem ser duas da mesma pessoa
+  if (services && FOR_KIN.test(n) && !unserved) return "duvida";
   if (sentences.some((p) => !p.asks && COUNT_LOOSE.test(p.n) && !HAS_KIDS.test(p.n))) return "duvida";
   return booking && CASAL.test(n) ? "casal" : null;
 }
@@ -459,8 +480,14 @@ const ANSWER_ONE = /^\W*(?:uma|um)(?:\s+(?:so|mesmo|pessoa))+\W*$/;
 
 const sizeIn = (text: string): number | true => {
   const n = groupCountAnswer(text);
+  const plain = norm(withEh(text));
+  const listed = beneficiaryCount(plain);
+  if (listed >= 2) return listed;
   if (typeof n === "number") return n;
-  const m = /\b(?:para|pra|somos|sao|em)\s+(?:nos\s+)?(duas|dois|tres|quatro|cinco|seis|[2-9])\b/.exec(norm(withEh(text)));
+  const services = COUNT_SERVICES.exec(plain);
+  if (services) return COUNT_WORD[services[1]] ?? Number(services[1]);
+  if (ME_AND_KIN_TOGETHER.test(plain)) return 2;
+  const m = /\b(?:para|pra|somos|sao|em)\s+(?:nos\s+)?(duas|dois|tres|quatro|cinco|seis|[2-9])\b/.exec(plain);
   return m ? (COUNT_WORD[m[1]] ?? Number(m[1])) : true;
 };
 

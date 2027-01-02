@@ -2411,7 +2411,7 @@ export function isGroupRefusal(
   // grupo (`mentionsGroup`) em alguma das últimas falas dele ou, depois da pergunta, a resposta de grupo. Sem sinal, recusa e manda PERGUNTAR
   // se é só para ele ou para mais alguém; a marca `groupAskedAt` faz a resposta do cliente à pergunta valer na próxima busca.
   // (Só tamanho VÁLIDO: fora de 2..MAX_PEOPLE o executor responde `pessoas_invalido`/repasse, como antes.)
-  if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked)) {
+  if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked) && !partySignalInTalk(history, groupAsked, [])) {
     return { answered: null, unconfirmed: true };
   }
   if (groupAsked || iaAsked) {
@@ -5517,6 +5517,9 @@ export const internalProcessQueueItem = internalAction({
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
       let schedSafeFallback = false;
+      /** Recusas de `pedido_de_grupo` nesta run e chamadas de agenda além do teto: o laço tem fim e o cliente sempre recebe resposta. */
+      let groupRefusals = 0;
+      let schedLimitHits = 0;
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
       // (sem as de remarcação); futuras, sem repetição, no máximo 3.
@@ -5554,7 +5557,7 @@ export const internalProcessQueueItem = internalAction({
         }
         return notified;
       };
-      const useSafeSchedText = async (kind: string) => {
+      const useSafeSchedText = async (kind: string, team?: { reason: string; summary: string }) => {
         schedSafeFallback = true;
         // Texto conforme a INTENÇÃO do cliente (remarcar, cancelar, presença, grupo, profissional, pedido pendente, verificar) e motivo
         // do repasse com o que ele queria (rótulo, sem o texto dele).
@@ -5584,8 +5587,8 @@ export const internalProcessQueueItem = internalAction({
           await ctx.runMutation(internal.handoffs.internalRequestHandoff, {
             leadId: context.leadId,
             conversationId: context.conversationId,
-            reason: safe.reason,
-            summary: safe.summary,
+            reason: team?.reason ?? safe.reason,
+            summary: team?.summary ?? safe.summary,
             suggestedActions: ["Conferir a agenda e responder o cliente sobre o horário"],
             teamMemberId: context.agentMemberId,
             origin: "ai_tool",
@@ -5594,6 +5597,16 @@ export const internalProcessQueueItem = internalAction({
           // repasse pendente já existe: a equipe já foi avisada
         }
         handoffRequestedThisRun = true;
+      };
+      /** A IA gastou as ferramentas na agenda e não respondeu: sai o texto seguro com repasse (antes o turno morria e o cliente ficava sem nada). */
+      const finishStuckSchedTurn = async (): Promise<boolean> => {
+        if (context.followUp || schedTurn.calls === 0 || replyText) return false;
+        await useSafeSchedText("agenda_sem_resposta", {
+          reason: "A IA não conseguiu concluir o horário do cliente",
+          summary: "A IA consultou a agenda várias vezes e não chegou a uma resposta. Enviei um aviso padrão ao cliente. A equipe precisa conferir o horário e responder.",
+        });
+        replyImageUrl = null;
+        return true;
       };
       // Agenda v2 (D3): juiz de afirmação, SEGUNDA camada depois do léxico. Só roda com o léxico já satisfeito, com a IA na agenda (1:1,
       // `tools.find`: vale também em follow-up que vai ao cliente), org e global ligados e gatilho (dia/hora/período ou verbo de compromisso).
@@ -5914,6 +5927,7 @@ export const internalProcessQueueItem = internalAction({
             });
             continue;
           }
+          if (await finishStuckSchedTurn()) break;
           throw new Error("Limite de tool calls por run excedido");
         }
 
@@ -6018,7 +6032,8 @@ export const internalProcessQueueItem = internalAction({
                     proximo_passo:
                       "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
                   };
-            } else if (name === FIND_TOOL && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone)))) {
+              // Duas recusas na mesma run: o modelo não vai perguntar. A busca passa (quem confere o tamanho é a RESERVA, `offerTooSmall`).
+            } else if (name === FIND_TOOL && groupRefusals < 2 && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone)))) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
               schedRoundExecuted = true;
@@ -6032,10 +6047,11 @@ export const internalProcessQueueItem = internalAction({
               result = {
                 status: "erro",
                 error: "pedido_de_grupo",
-                proximo_passo: groupRefusalNextStep(groupRefusal),
+                proximo_passo: groupRefusals++ === 0 ? groupRefusalNextStep(groupRefusal) : `${groupRefusalNextStep(groupRefusal)} Esta é a SEGUNDA recusa: responda ao cliente agora, com essa pergunta.`,
               };
             } else if (schedTurn.calls >= MAX_SCHED_CALLS_PER_TURN) {
               // Modelo em laço nas tools de agenda: repasse para humano.
+              schedLimitHits += 1;
               try {
                 await ctx.runMutation(internal.handoffs.internalRequestHandoff, {
                   leadId: context.leadId,
@@ -6301,6 +6317,7 @@ export const internalProcessQueueItem = internalAction({
           });
         }
 
+        if (replyText === null && schedLimitHits >= 2) await finishStuckSchedTurn(); // avisado do teto e insistiu
         if (replyText !== null) break; // resposta pronta — não gasta outra rodada
         if (botFlaggedThisRun) break; // robô do outro lado: nada mais a fazer
       }
@@ -6368,7 +6385,7 @@ export const internalProcessQueueItem = internalAction({
           });
           return null;
         }
-        throw new Error("Modelo não produziu resposta ao cliente");
+        if (!(await finishStuckSchedTurn()) || !replyText) throw new Error("Modelo não produziu resposta ao cliente");
       }
 
       // Ponto ÚNICO de saída do texto da IA: aqui convergem o `replyToCustomer`
@@ -8291,6 +8308,8 @@ export const simulateAttendant = action({
                       total: f.total,
                       placement: f.placements !== undefined,
                       ...(f.periodMissed ? { periodMissed: f.periodMissed } : {}),
+                      ...(f.missedReason ? { missedReason: f.missedReason } : {}),
+                      ...(f.noticeCut ? { noticeCut: true } : {}),
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
