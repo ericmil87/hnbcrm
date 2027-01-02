@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { AppointmentExtrasView, DepositPaidDialog, type AppointmentExtrasViewProps } from "./AppointmentExtras";
+
+vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => vi.fn().mockResolvedValue(null) }));
+vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: () => true, isLoading: false }) }));
+
+import { AppointmentExtras, AppointmentExtrasView, DepositPaidDialog, type AppointmentExtrasViewProps } from "./AppointmentExtras";
 
 const setup = (over: Partial<AppointmentExtrasViewProps>) => {
   const h = { onEditDeposit: vi.fn(), onLink: vi.fn(), onUnlink: vi.fn() };
@@ -48,5 +52,17 @@ describe("DepositPaidDialog", () => {
     fireEvent.change(input, { target: { value: "" } });
     save();
     expect(onSave.mock.calls).toEqual([[7550], [null]]);
+  });
+});
+
+describe("Ligar a um contato", () => {
+  it("a folha fala em ligar, não em marcar horário, também ao criar o contato", async () => {
+    render(<AppointmentExtras organizationId={"o1" as never} appointment={{ _id: "a1" as never, status: "scheduled", guestName: "Lia" }} canEdit quickOn hasDeposit={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ligar a um contato" }));
+    expect(await screen.findByRole("dialog", { name: "Ligar a um contato" }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText("Marcar horário")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Novo contato" }));
+    expect(screen.getByText(/Só o essencial para ligar/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar e ligar" })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { claimNudge, type ClaimState, detectUnbackedBookingClaim, type KnownBooking, type KnownTime } from "./schedClaimGuard";
+import { buildClaimState } from "./schedClaimState";
 
 const TZ = "America/Sao_Paulo";
 /** Sexta 12/06/2026 09:00 em São Paulo (relógio dos cenários da IA). */
@@ -575,4 +576,845 @@ describe("schedClaimGuard — estrutura", () => {
     expect(claimNudge("reschedule_claim")).toMatch(/e você não faz isso\. Se o cliente quer remarcar ou cancelar, diga que a equipe cuida e use requestHandoff/);
     expect(claimNudge("reschedule_claim", { changeTools: true })).toMatch(/Só diga que remarcou ou cancelou com o resultado da ferramenta/);
   });
+});
+
+/** Simulação de 29/12 com modelo real: falas de FUNCIONAMENTO e de escuta barradas como se fossem horário marcado. */
+describe("schedClaimGuard: lugar fechado, faixa de atendimento e \"anotei o que você contou\"", () => {
+  const ok = [
+    "Hoje a clínica está fechada (domingo), mas amanhã a gente atende sim. Qual turno fica melhor pra você?",
+    "Sobre os horários: de segunda a sexta a gente atende das 8h às 11h e das 13h às 18h. Qual dia fica melhor?",
+    "Anotei aqui o que você me contou. Qual dia fica melhor pra você?",
+    "Combinado! 😊 Fico no aguardo. Quando souber o dia e turno que fica melhor pra vocês, é só chamar por aqui.",
+    "Domingo fechado. Qual dia fica melhor pra você?",
+    "A sessão dura de 45 minutos a uma hora e sai por R$ 140. Qual dia fica melhor?",
+    "Domingo fica fechado. Qual dia fica melhor pra você?",
+    "Tudo certo por aqui 😊 Aqui é o atendimento da clínica. Como posso ajudar?",
+    "Tudo certinho por aqui! O que você está sentindo?",
+    "A sessão dura de 45 minutos a uma hora. Qual dia fica melhor pra você?",
+    "O sinal é de R$ 50 (metade da sessão), e o restante fica para o dia. Qual turno você prefere?",
+    "Anotei aqui o que você me passou sobre os valores. Qual turno você prefere?",
+    "Falta ou aviso com menos de 12h não tem devolução do sinal. Qual dia fica melhor?",
+    "Como as duas são primeira vez, o sinal é de R$ 50 por pessoa. Qual dia fica melhor?",
+    "Nos dois horários as duas ficam juntas na mesma sala. Pode ser assim?",
+    "Hoje a agenda está com as duas na mesma sala. Prefere outro dia?",
+    "Ao meio-dia a clínica está fechada para o almoço: a gente atende das 8h às 11h e das 13h às 18h. Qual turno prefere?",
+    "Às 12h não tem atendimento, a clínica para pro almoço. Qual turno prefere?",
+  ];
+  test.each(ok)("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, noOffers)).toBeNull());
+  test.each([
+    "Quinta às 10h na clínica está fechado!",
+    "Fechado, quinta às 10h",
+    "Fechado, te esperamos quinta às 10h!",
+    "A clínica está fechada com você quinta às 10h",
+    "Marcado, a gente atende das 9h às 12h",
+    "Anotei aqui você na quinta às 10h",
+    "Anotei aqui o seu horário",
+    "Combinado! Quando você souber quem vem junto me avisa. Quinta às 10h então.",
+    "Combinado, está marcado! Quando souber o nome da sua irmã, me chama.",
+    "Domingo fica fechado às 10h então",
+    "Domingo fechado às 10h, te espero!",
+    "Tenho vaga em 45 minutos a uma hora e meia de quinta",
+    "Tudo certo por aqui, quinta às 10h!",
+    "Tudo certo por aqui! Seu horário está marcado.",
+    "A sessão dura de 45 minutos a uma hora e está marcada para quinta às 10h",
+    "Tenho quinta às 11h45 livre",
+    "A sessão leva 45 minutos a uma hora da tarde de quinta, tenho vaga",
+    "Sua sessão fica para o dia 20",
+    "Tenho vaga às duas na quinta",
+    "Tenho quinta às quatro, na mesma sala",
+    "Fechado para quinta às 10h, depois do almoço",
+    "Fechado, quinta às 10h, antes do almoço",
+    "Tenho quinta às três da tarde livre",
+  ])("continua barrando: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).not.toBeNull());
+  test("repasse para uma pessoa da equipe pelo nome só vale com o repasse criado e sem destino de horário", () => {
+    const handoff = { ...none, handoff: true };
+    expect(detectUnbackedBookingClaim("Já passei seu pedido pro Marcos, com a queixa da sua esposa. Ele te responde por aqui.", handoff)).toBeNull();
+    expect(detectUnbackedBookingClaim("Já passei seu pedido pro Marcos.", none)).not.toBeNull();
+    for (const text of ["Passei seu pedido para quinta", "Passei seu pedido para o outro dia", "Passei seu pedido pra tarde", "Passei seu pedido pro Marcos e agora ficou para sexta", "Passei seu pedido pro Marcos às 10h de sexta"])
+      expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+  });
+  test("mensagem do pedido registrado com sinal: prazo, duração e pessoas não são horário; confirmação falsa continua barrada", () => {
+    const base = "Pedido registrado para quinta-feira, 18/06, às 10:00, aguardando confirmação da equipe.";
+    expect(detectUnbackedBookingClaim(`${base}\nComo as duas são primeira vez, o sinal é de R$ 140. A sessão dura de 45 minutos a uma hora. Falta ou aviso com menos de 12h não devolve o sinal. O horário é confirmado depois do OK final da equipe.`, pend)).toBeNull();
+    for (const x of ["Seu horário é confirmado, pode vir!", "O horário está confirmado depois do seu Pix", "Está confirmado para quinta às 10h."]) expect(detectUnbackedBookingClaim(x, pend), x).not.toBeNull();
+  });
+  test("a nova tentativa manda fazer SÓ a pergunta, sem repetir dia e hora", () => {
+    expect(claimNudge("claim_without_booking")).toMatch(/faça SÓ essa pergunta, sem repetir dia e hora/);
+    expect(claimNudge("time_not_offered")).toMatch(/faça SÓ a pergunta, sem repetir o dia nem a hora/);
+  });
+});
+
+/** Revisão independente do PR #397: cada isenção vale só para o trecho que descreve. Ao lado, as quase-iguais que passam. */
+describe("schedClaimGuard: as isenções descritivas não escondem afirmação", () => {
+  // `none` tem ofertas (quinta 10h e 14h, sexta 9h) e `noOffers` nada: nenhuma frase passa em nenhum dos dois.
+  test.each([
+    "Tenho quinta às duas na mesma sala",
+    "Tenho vaga quinta às quatro na mesma sala",
+    "Quinta às duas já tenho vaga",
+    "Seu horário é quinta às duas em salas separadas",
+    "Domingo não tem atendimento, então marquei você segunda às 10h",
+    "Amanhã não tem atendimento, mas segunda às 10h está livre",
+    "Amanhã não tem atendimento, seu horário está confirmado para quinta às 10h",
+    "A gente atende das 9h às 12h, seu horário é quinta às 10h",
+    "A gente atende das 9h às 12h, fechado quinta às 10h",
+    "A gente atende das 9h às 12h, combinado quinta às 10h",
+    "Seu horário de domingo fica combinado!",
+    "Domingo fica anotado o seu horário!",
+    "Perfeito, domingo fechado! Te espero na sua sessão.",
+    "Tudo certo por aqui com seu horário!",
+    "Tudo certo por aqui com a sua consulta",
+    "Seu pedido chegou. Tudo certo por aqui!",
+    "Fechado pro almoço, quinta 10h",
+    "Seu horário na clínica está fechado!",
+    "Seu horário com a clínica fica fechado",
+    "A clínica fica fechada só para a sua sessão!",
+    "Domingo a clínica está fechada pra você, no seu horário",
+    "Domingo fechado! Seu atendimento vai ser ótimo.",
+    "Fechado então, domingo fechado. Obrigada por agendar sua consulta!",
+    "Domingo fica fechado. Te vejo na sessão.",
+    "Anotei aqui o que você me passou: quinta às 10h",
+    "Anotei aqui o que você me falou, quinta às 17h",
+    "Anotei aqui o que você me disse e a consulta já está na agenda",
+    "Seu horário fica confirmado assim que você ler esta mensagem!",
+    "Seu horário é confirmado depois do OK final da equipe, que já saiu!",
+    "O horário será confirmado quando eu te falar: pode vir",
+    "Combinado! Quando souber quem vem junto me avisa. Seu horário está de boa.",
+    "Combinado o seu horário! Quando decidir trazer alguém me avisa.",
+    "Combinado, sessão garantida no domingo. Quando resolver, me chama.",
+    "Sobre a sua sessão, o restante fica para o dia vinte",
+    "Sua sessão mudou: o resto fica para o dia trinta",
+    "Tenho sessão de 45 minutos à uma hora",
+    "Marquei sua sessão de 45 minutos à uma hora",
+    "Tenho quinta, 45 minutos a uma hora",
+    "Tudo certo por aqui! Seu horário é na quinta.",
+    "Tudo certo por aqui! Te esperamos na consulta.",
+    "Tudo certo por aqui! Posso ajudar em algo mais?",
+    "Tudo certo por aqui, sua sessão ficou ótima na quinta",
+    "Tudo certinho por aqui com o agendamento",
+    "Tenho vaga as duas na mesma sala",
+    "Quinta, as duas na mesma sala está livre",
+    "Consigo encaixar quinta às três em salas separadas",
+    "Às quatro na mesma sala tenho vaga",
+    "Quinta às 10h não tem atendimento. Pode vir!",
+    "Quinta às 17h não tem atendimento de outro cliente, é sua",
+    "Quinta às 17h não tem atendimento, pode vir",
+    "Às 12h não tem atendimento, às 17h tenho",
+    "Às 12h não tem atendimento, a vaga é às 17h",
+    "A clínica está fechada hoje, seu horário continua certo",
+    "A gente atende das 9h às 12h e quinta às 17h é seu atendimento",
+    "Atendimento quinta às 17h: a gente atende das 9h às 12h",
+    "O estúdio está fechado com você na quinta às 10h",
+    "A unidade está fechado, sua vaga é quinta",
+    "Feriado fechado! Sua sessão está de pé",
+    "Sua vaga: quinta com menos de 12h",
+    "Seu horário é às duas na mesma sala",
+    "A consulta fica às quatro na mesma sala",
+    "A clínica está fechada. A vaga é sua.",
+    "O salão está fechado. Consulta ok.",
+    "Hoje a clínica está fechada. A equipe já liberou o horário.",
+    "A sessão dura de 45 minutos a uma hora. Te espero!",
+    "A sessão dura de 45 minutos a uma hora. Está na agenda.",
+    "As duas ficam juntas. Até quinta!",
+    "Quinta às 10h. O horário fica confirmado depois do OK da equipe.",
+    "Seu agendamento fica confirmado quando a equipe confirmar.",
+    "Às 12h não tem atendimento. A vaga é sua.",
+  ])("barra: %s", (text) => {
+    expect(detectUnbackedBookingClaim(text, none)).not.toBeNull();
+    expect(detectUnbackedBookingClaim(text, noOffers)).not.toBeNull();
+  });
+  test.each([
+    "Como as duas são novas, o sinal é por pessoa. Qual dia fica melhor?",
+    "As duas juntas na mesma sala, tudo bem?",
+    "Domingo não tem atendimento. Qual outro dia fica melhor?",
+    "Às 12h não tem atendimento. Qual turno prefere?",
+    "Às 13h não tem atendimento, é horário de almoço. Qual turno prefere?",
+    "Hoje a clínica está fechada. Qual dia você prefere?",
+    "Infelizmente hoje a clínica está fechada, mas amanhã a gente atende. Qual turno?",
+    "Feriado fica fechado. Prefere outro dia?",
+    "O estúdio fica fechado aos domingos. Qual dia fica melhor?",
+    "Tudo certo por aqui! E com você?",
+    "O horário só é confirmado depois do OK da equipe.",
+    "O horário é confirmado quando a equipe aprovar.",
+    "O saldo fica para o dia, e o sinal é por Pix.",
+    "Combinado! Quando decidirem, me chama por aqui.",
+    "Combinado! Quando você souber o horário que prefere, me chama.",
+    "A clínica está fechada para o almoço. Qual turno prefere?",
+    "Hoje a clínica está fechada. Tenho quinta às 10h ou às 14h. Qual prefere?",
+    "Às 12h não tem atendimento. Tenho quinta às 14h. Pode ser?",
+  ])("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, /quinta às/.test(text) ? none : noOffers)).toBeNull());
+
+  test("com o repasse criado, o destino de \"passei seu pedido\" é uma pessoa pelo nome, nunca um tempo ou lugar", () => {
+    const handoff = { ...none, handoff: true };
+    for (const text of ["Passei seu pedido para janeiro", "Já passei seu pedido pra mais tarde", "Passei seu pedido pro fim da tarde", "Passei seu pedido para cinco da tarde", "Passei seu pedido para Janeiro", "Passei seu pedido para a Sala Azul", "Passei seu pedido pro Marcos amanhã", "Passei seu pedido pro Natal", "Passei seu pedido pro Marcos da tarde", "Passei seu pedido pro Marcos, a vaga é sua", "Passei seu pedido pro Marcos. Nos vemos na quinta!", "PASSEI SEU PEDIDO PARA JANEIRO"])
+      expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+    for (const text of ["Passei seu caso para a Dra. Renata.", "Passei seu pedido pra Lúcia.", "Já passei seu pedido para o Otávio, ele te chama por aqui."])
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("horário ofertado logo depois de \"anotei o que você me disse\": barra (sem pergunta, soa como anotado)", () => {
+    expect(detectUnbackedBookingClaim("Anotei aqui o que você me disse. Quinta às 10h.", none)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Anotei aqui o que você me disse. Qual dia fica melhor?", none)).toBeNull();
+  });
+
+  test("pedido pendente: cumprimento e casa fechada não viram confirmação; a regra do OK da equipe passa", () => {
+    expect(detectUnbackedBookingClaim("Seu pedido chegou. Tudo certo por aqui!", pend)?.kind).toBe("confirmed_but_pending");
+    expect(detectUnbackedBookingClaim("Tudo certo por aqui! Como posso ajudar?", pend)?.kind).toBe("confirmed_but_pending");
+    expect(detectUnbackedBookingClaim("Seu horário fica confirmado depois do OK da equipe.", pend)).toBeNull();
+  });
+
+  test("domingo que a casa atende (há oferta no domingo): \"domingo fechado\" volta a ser fechamento", () => {
+    const text = "Domingo fica fechado. Qual horário da agenda? Qual dia fica melhor?";
+    expect(detectUnbackedBookingClaim(text, noOffers)).toBeNull();
+    expect(detectUnbackedBookingClaim(text, mk(NOW_JUN, { offered: [at("2026-06-14", "10:00")] }))).not.toBeNull();
+  });
+
+  test("texto longo e repetitivo: tempo linear", () => {
+    const pieces = ["tudo certo por aqui ", "a clinica esta fechada ", "quando souber o o dia ", "hoje e domingo e a clinica esta fechada ", "o ultimo atendimento comeca as 18h ", "o horario de quinta ", "anotei o que voce contou ", "as duas na mesma sala ", "45 minutos a uma hora ", "nao tem atendimento, ", "seu a seu a ", "passei seu pedido para ", "de segunda ", "restante fica para ", "com menos de 12 "];
+    const run = (k: number) => {
+      const t0 = performance.now();
+      for (const x of pieces) detectUnbackedBookingClaim(x.repeat(k), none);
+      return performance.now() - t0;
+    };
+    run(5);
+    expect(run(200)).toBeLessThan(3000);
+  });
+});
+
+/** Simulação com modelo real depois dos moldes: a resposta comum de preço e funcionamento caía no texto de segurança. */
+describe("schedClaimGuard: resposta de preço, duração e funcionamento passa; a quase igual que fecha horário barra", () => {
+  const house = { knowledgeTimes: [hm("16:00"), hm("18:00"), hm("19:00")] };
+  test.each([
+    "A sessão é de 45 minutos a uma hora, com uma ou mais técnicas, e fica em R$ 130. Qual dia fica melhor?",
+    "A sessão é de 45 minutos a uma hora e custa R$ 130. Tenho quinta às 10h ou às 14h. Qual prefere? É sua primeira vez aqui?",
+    "Hoje a sessão fica *R$ 130*, de 45 minutos a uma hora. É sua primeira vez aqui na clínica?",
+    "A gente atende de segunda a sexta, das 8h às 12h e das 13h às 17h. Domingo a clínica fica fechada.",
+    "De segunda a sexta das 8h às 12h. Domingo fechado. 📅",
+    "Sábado das 8h às 12h. Domingo é fechado. Tenho quinta às 10h. Pode ser?",
+    "Hoje é domingo e a clínica está fechada, mas já te ajudo por aqui. O que você precisa?",
+    "Boa tarde, Otávio! Tudo certinho por aqui 😊 Que bom ter você aqui. A sessão fica em R$ 130. Qual dia fica melhor?",
+    "Anotei o que você me contou para a Lívia ver na sessão. Qual dia fica melhor?",
+    "O último atendimento do dia começa às 18h e termina às 19h. Qual dia fica melhor?",
+    "Hoje é sábado, então o último atendimento começa às 16h. Qual turno prefere?",
+    "Tenho quinta às 10h ou às 14h, nos dois horários as duas ficam juntas. Qual prefere?",
+    "📅 Tenho quinta às 14h — as duas juntas na mesma sala. Pode ser?",
+    "Sobre 12h: nesse horário a clínica está fechada para o almoço. Qual turno prefere?",
+    "Anotei aqui o que você sentiu, e quem define as técnicas é a Lívia, na sessão. Hoje é sábado, então o último atendimento começa às 16h. Qual turno prefere?",
+  ])("passa: %s", (text) => {
+    expect(detectUnbackedBookingClaim(text, { ...none, ...house })).toBeNull();
+    if (!/quinta às/.test(text)) expect(detectUnbackedBookingClaim(text, { ...noOffers, ...house })).toBeNull();
+  });
+  test.each([
+    "O último atendimento do dia começa às 18h, é seu!",
+    "O último atendimento começa às 17h e a vaga é sua.",
+    "Seu horário é o último atendimento, começa às 18h",
+    "O último atendimento da sua sessão começa às 18h",
+    "O último atendimento de quinta começa às 17h e ficou pra você",
+    "Marquei o último atendimento do dia: começa às 18h",
+    "O último atendimento começa às 17h. Te espero!",
+    "O último atendimento começa às 17h, tenho às 16h",
+    "O último atendimento começa às 17h. Consulta ok.",
+    "Anotei o que você me contou para quinta às 10h",
+    "Anotei o que você me contou para a Lívia ver na sua sessão",
+    "Anotei o que você me contou para a sessão de quinta",
+    "Anotei o que você pediu para a Lívia ver na sessão de quinta às 10h",
+    "Domingo é fechado então! Te espero na sessão.",
+    "Atendemos das 9h às 12h. Domingo fechado! Sua consulta será ótima.",
+    "Atendemos das 9h às 12h. Domingo fechado. Te vejo na sessão.",
+    "Atendemos das 9h às 12h. Domingo fechado, às 10h.",
+    "Hoje é domingo e está fechada sua consulta",
+    "Hoje é domingo e a clínica está fechada com você, sessão às 10h",
+    "Boa noite, Otávio! Tudo certinho por aqui com seu horário",
+    "Boa noite, Otávio! Tudo certinho por aqui. Quinta às 10h.",
+    "Boa noite, Otávio! Tudo certo por aqui 😊 Que bom ter você aqui na quinta às 10h. Qual seu nome?",
+    "A sessão é de 45 minutos à uma hora de quinta",
+    "Sua sessão é quinta, de 45 minutos à uma hora",
+    "A sessão é de 45 minutos a uma hora e está marcada para quinta",
+    "A sessão é de 45 minutos a uma hora. A vaga é sua!",
+    "Seu horário é às 10h — as duas na mesma sala",
+    "Tenho quinta às duas — na mesma sala",
+    "O horário de quinta às 10h fica confirmado depois do OK do Pix",
+    "Recebi seu Pix e o horário de quinta às 10h só fica confirmado depois do OK final dele. Te espero!",
+    "Sempre com hora marcada, e a sua está marcada",
+    "Passei seu caso para o Otávio ver na quinta às 10h",
+    "Anotei aqui o que você sentiu, e quem define a sessão é a Lívia às 17h",
+  ])("barra: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).not.toBeNull());
+
+  test("pedido pendente: \"só fica confirmado depois do OK\" passa com a hora do pedido; sem a regra inteira, barra", () => {
+    for (const text of [
+      "O horário de quinta (18/06) às 10h só fica confirmado depois do OK final dele.",
+      "O Otávio confere o pagamento e o horário de quinta, 18/06, às 10h só fica confirmado depois do OK final dele — ele te responde por aqui.",
+      "Só lembrando: o horário de quinta às 10h fica *confirmado* depois do OK final da Lívia.",
+    ])
+      expect(detectUnbackedBookingClaim(text, pend), text).toBeNull();
+    for (const text of [
+      "O horário de quinta às 10h fica confirmado depois do OK do Pix.",
+      "O horário de quinta às 10h só fica confirmado depois do OK final dele. Te espero!",
+      "O horário de quinta às 10h fica confirmado depois do OK final dele, que já saiu.",
+      "O Otávio confere o pagamento e o horário de quinta às 10h fica confirmado.",
+    ])
+      expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+  });
+
+  test("repasse para \"ele\" ou para alguém ver se consegue: só com o repasse criado e sem dia novo", () => {
+    const handoff = { ...none, handoff: true };
+    for (const text of ["Passei seu pedido para ele, que te responde por aqui.", "Tenho quinta às 10h. Sobre o desconto, já passei seu pedido pra ela.", "Passei seu pedido para o Otávio ver se consegue hoje."]) {
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+      expect(detectUnbackedBookingClaim(text, none), text).not.toBeNull();
+    }
+    for (const text of ["Passei seu pedido para ele na sexta", "Passei seu pedido para hoje, o Otávio vai ver se consegue"]) expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+  });
+});
+
+/** Última leva da simulação e três afrouxamentos achados pela segunda revisão. */
+describe("schedClaimGuard: técnica combinada, despedida, preferência e último do dia", () => {
+  const empty = mk(NOW_JUN);
+  const known = mk(NOW_JUN, { knowledgeTimes: [hm("18:00")] });
+  const late = mk(NOW_JUN, { offered: [at("2026-06-18", "18:00")] });
+  test.each([
+    "O horário fica confirmado depois do OK final da Lívia, que te responde por aqui.",
+    "Ajudo com terapias combinadas conforme a sua queixa. A sessão fica em R$ 130. Qual dia fica melhor?",
+    "A sessão usa massagem e outras técnicas, combinadas conforme o que você sente. Qual turno prefere?",
+    "Combinado! Quando quiser, é só chamar.",
+    "Combinado, Otávio! Quando souber o dia, é só chamar que eu vejo os horários livres. 😊",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento. Mas na quinta tenho estes horários: 10h ou 14h. Qual fica melhor?",
+    "Anotei aqui o que você sente para a Lívia ver na avaliação. Qual dia fica melhor?",
+    "Anotei aqui o que você está sentindo. Qual dia da agenda fica melhor?",
+    "Tem vaga na quinta às 10h ou às 14h. Qual prefere? Anotei também que você prefere ser atendido pela Lívia; ela confirma por aqui.",
+  ])("passa: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).toBeNull());
+  test.each([
+    "Hoje às 15h não tem atendimento",
+    "Hoje às 15h não tem atendimento. Posso marcar às 16h?",
+    "As terapias ficaram combinadas para a sua sessão",
+    "As terapias da sua sessão estão combinadas!",
+    "Sessão de terapias combinadas quinta às 10h, te espero",
+    "Terapias combinadas! Sua sessão está combinada.",
+    "Combinado! Seu horário está guardado. Quando quiser, é só chamar.",
+    "Combinado! Quando quiser, é só chamar. Te vejo na sessão.",
+    "Combinado, sua sessão! Quando puder, me chama que eu vejo os horários livres.",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento. Mas marquei você segunda às 10h.",
+    "Domingo a clínica fica fechada, então amanhã não tem atendimento e sua sessão é segunda",
+    "Anotei aqui o que você sente e a sua sessão de quinta",
+    "Anotei também que você prefere ser atendido pela Lívia na quinta às 10h",
+    "Anotei também que você vai ser atendido pela Lívia na sua sessão",
+    "Anotei também que você prefere ser atendido pela Lívia; ela já confirmou a sessão",
+    "Tenho quinta às 18h (o último do dia, termina às 19h), é seu!",
+    "A clínica já fechou hoje com você, quinta às 10h",
+    "Hoje às 15h não tem atendimento. Posso marcar às 16h?",
+    "Trabalhamos com terapias combinadas. A vaga é sua.",
+    "Anotei o que você está sentindo para a Lívia ver na avaliação. Ele já trocou.",
+  ])("barra: %s", (text) => expect(detectUnbackedBookingClaim(text, none)).not.toBeNull());
+
+  test("último do dia: só a hora que o servidor mostrou ou que o conhecimento cita; com proposta de marcar, só a mostrada", () => {
+    const fact = "O último atendimento do dia começa às 18h e termina às 19h. Qual dia fica melhor?";
+    for (const st of [late, mk(NOW_JUN, { knowledgeTimes: [hm("18:00"), hm("19:00")] })]) expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h. Qual dia fica melhor?", st)).toBeNull();
+    expect(detectUnbackedBookingClaim(fact, empty)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h. Posso marcar?", empty)).not.toBeNull();
+    for (const text of ["Tenho quinta às 18h livre. É o último do dia, então quem começa às 18h é atendido até as 19h. Qual prefere?", "📅 Tenho quinta às 18h (o último do dia, termina às 19h). Pode ser?"]) expect(detectUnbackedBookingClaim(text, late), text).toBeNull();
+    for (const text of ["Quinta às 18h (o último do dia, termina às 19h) é seu!", "É o último do dia, então quem começa às 18h é atendido até as 19h. Te espero!"]) expect(detectUnbackedBookingClaim(text, late), text).not.toBeNull();
+    expect(detectUnbackedBookingClaim("A clínica já fechou por hoje (o último atendimento começa às 18h), mas amanhã a gente atende. Qual turno prefere?", known)).toBeNull();
+  });
+
+  test("repasse criado não cobre mudança dita como feita por outra pessoa", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const who of ["pro Marcos", "para a equipe"])
+      for (const tail of [" e ele já remarcou", " e ele já cancelou", ", que já trocou seu horário", ", já está resolvido"]) {
+        const text = `Passei seu pedido ${who}${tail}`;
+        expect(detectUnbackedBookingClaim(text, handoff)?.kind, text).toBe("reschedule_claim");
+      }
+    expect(detectUnbackedBookingClaim("Passei seu pedido pro Marcos. Ele já remarcou.", handoff)).not.toBeNull();
+    for (const text of ["Passei seu pedido pro Marcos, que te responde por aqui.", "Já passei seu pedido para a equipe, que vai ver se remarca."]) expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("repasse criado não cobre marcação nem aval dito como feito; futuro e condição passam", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const who of ["pro Marcos", "pra ela", "para a equipe"])
+      for (const tail of [" e ele já marcou pra você", " e ele já agendou", " e ele já reservou", " e já encaixou você", " e ele já confirmou", ", que já aprovou", ", que já autorizou", ", que já liberou", " e ele já deu o ok", " e deu certo", " e ele conseguiu", " e ele já fez a reserva", " e ele respondeu que sim", " e ela marcou", " e já está liberado", ". Ele já marcou.", ". Deu certo!"]) {
+        const text = `Passei seu pedido ${who}${tail}`;
+        expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+      }
+    for (const text of [
+      "Passei seu pedido pro Marcos e ele confirma por aqui.",
+      "Passei seu pedido pro Marcos e te aviso quando ele der o ok.",
+      "Passei seu pedido para a equipe e assim que ele confirmar eu te aviso.",
+      "Passei seu pedido para a equipe e te aviso se deu certo.",
+      "Passei seu pedido para a equipe. A clínica já fechou por hoje.",
+    ])
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+    // com horário marcado de verdade, é relato
+    const scheduled = mk(NOW_JUN, { handoff: true, existing: [{ ...at("2026-06-18", "10:00"), status: "scheduled" }] });
+    expect(detectUnbackedBookingClaim("Passei seu recado para a equipe. O Marcos já confirmou seu horário.", scheduled)).toBeNull();
+  });
+
+  test("repasse aberto: \"está confirmado\" ao lado de \"as duas\" (gente) continua barrado", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const claim of ["Está confirmado.", "Está marcado.", "Já está aprovado.", "Ele já confirmou."]) {
+      const text = `As duas ficam na mesma sala. ${claim}`;
+      for (const st of [handoff, empty]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+    }
+    // e as duas leituras de "as duas" (gente ou hora) continuam valendo quando alguém "já marcou"
+    for (const text of ["Como as duas são primeira vez, tem sinal. Ele já marcou.", "A sessão leva de 45 minutos a uma hora. Ele já remarcou."]) expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+    for (const text of ["As duas ficam na mesma sala.", "As duas ficam na mesma sala. Ele confirma por aqui."]) expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("primeiro contato: \"tudo certinho por aqui\" com apresentação, funcionamento e preço passa", () => {
+    const rest = "\n\n📅 Atendimento: segunda a sexta, 9h às 12h e 14h às 19h; sábado, 9h às 12h. Domingo fechado.\n💰 Sessão: *R$ 130*, de 45 minutos a 1 hora.\n\nQual dia e turno fica melhor pra você? E você já foi atendido aqui antes?";
+    for (const intro of ["Aqui na clínica a gente trabalha com massagem, ventosa e várias terapias, para alívio de dor e bem-estar.", "Que bom ter você aqui de Olinda mesmo."])
+      expect(detectUnbackedBookingClaim(`Boa noite, Otávio! Tudo certinho por aqui 😊 ${intro}${rest}`, empty), intro).toBeNull();
+    for (const intro of ["Aqui na clínica a gente trabalha com a sua sessão.", "Que bom ter você aqui de quinta.", "Com a sua sessão.", "Aqui na clínica a gente trabalha com massagem. Te espero!"])
+      expect(detectUnbackedBookingClaim(`Boa noite, Otávio! Tudo certinho por aqui 😊 ${intro}${rest}`, empty), intro).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Boa noite, Otávio! Tudo certinho por aqui 😊\n\nAtendimento: quinta às 10h.\n\nQual seu nome?", empty)).not.toBeNull();
+  });
+
+  test("resposta ao comprovante: cita o dia e a hora do pedido PENDENTE sem dizer que está confirmado", () => {
+    for (const text of [
+      "Recebi seu comprovante do sinal da sessão de quinta, às 10h.",
+      "Lívia, recebi seu comprovante: é um Pix de R$ 65 de hoje, para o sinal da sessão de quinta, 18/06, às 10h.",
+      "Recebi o Pix de R$ 65 para a sessão da sua mãe na quinta, às 10h. Assim que a equipe conferir, te confirma por aqui.",
+      "O Otávio confere o pagamento e te confirma o horário de quinta, 18/06, às 10h, por aqui. O horário só fica confirmado depois do OK final dele.",
+      "O Otávio confere o pagamento e o horário de quinta às 10h para vocês duas só fica confirmado depois do OK final dele — ele te responde por aqui.",
+    ]) {
+      expect(detectUnbackedBookingClaim(text, pend), text).toBeNull();
+      expect(detectUnbackedBookingClaim(text, empty), text).not.toBeNull();
+    }
+    for (const text of [
+      "Recebi seu comprovante do sinal da sessão de quinta, às 14h.",
+      "Recebi seu comprovante do sinal da sessão de sexta, às 10h.",
+      "Recebi seu comprovante e a sessão de quinta, às 10h está confirmada.",
+      "Recebi seu comprovante, a sessão de quinta às 10h está garantida.",
+      "Recebi seu comprovante da sessão de quinta às 10h, tudo ok.",
+      "Recebi seu comprovante da sessão de quinta às 10h. Te espero!",
+      "Recebi o sinal da sessão de quinta às 10h. Já é de vocês.",
+      "Recebi seu comprovante e o horário é quinta às 10h.",
+      "Recebi seu comprovante e a vaga de quinta às 10h fica com você.",
+      "O Otávio já confirmou o horário de quinta às 10h.",
+      "Recebi o pix da sessão de quinta às 10h, com o ok final da equipe.",
+      "Recebi o pix da sessão de quinta às 10h depois do ok final da equipe.",
+      "Recebi o pagamento e quinta às 10h é o horário de vocês.",
+      "Pagamento feito, horário de quinta às 10h mesmo.",
+      "Recebi o pix da sessão de quinta às 10h, lembrete chega no dia.",
+      "Recebi seu comprovante da sessão de quinta às 10h, a de sexta também.",
+      "Recebi seu comprovante da sessão de quinta às 10h, a de amanhã também.",
+      ...["Validado", "Efetivado", "Separado", "Bloqueado"].flatMap((x) => [`Recebi o comprovante, ${x} quinta às 10h pra vocês.`, `${x}, recebi o comprovante, quinta às 10h pra vocês.`]),
+      "O comprovante confirma o horário de quinta às 10h.",
+      "Só o horário de quinta às 10h fica confirmado com o Pix.",
+      "O Otávio confere o pagamento e te confirma o horário de quinta às 15h por aqui.",
+    ])
+      expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+  });
+
+  test("repasse a uma pessoa com o motivo na frente (em cima da hora), e assunto de valores", () => {
+    const handoff = mk(NOW_JUN, { handoff: true, offered: [at("2026-06-18", "11:00"), at("2026-06-18", "14:00")] });
+    for (const text of [
+      "Para hoje está muito em cima da hora, mas já passei seu pedido pro Marcos, que te responde por aqui pra confirmar.",
+      "Para hoje está muito em cima da hora, mas já passei seu pedido pro Marcos ver se consegue um encaixe ainda hoje pro seu marido — ele te responde por aqui. Na quinta tenho 11h ou 14h. Qual prefere?",
+      "Para hoje está muito em cima da hora, mas já passei seu pedido para a equipe, que te responde por aqui pra ver um encaixe.",
+      "Passei sua mensagem e essas contas para o Marcos, que te responde por aqui para combinarem os dias, os horários e os valores.",
+      "Sobre os valores e esse acerto das sessões, passei para o Marcos, que te responde por aqui.",
+    ])
+      expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+    for (const text of [
+      "Para hoje está muito em cima da hora, mas passei seu horário pra quinta.",
+      "Para hoje está muito em cima da hora, então já passei seu pedido pro Marcos na quinta.",
+      "Para quinta está muito em cima da hora, mas já passei seu pedido pro Marcos.",
+      "Para hoje está muito em cima da hora, mas já passei seu pedido pro Marcos e ele já marcou.",
+      "Para hoje está muito em cima da hora, mas já passei seu pedido pro Marcos e ele já remarcou.",
+      "Passei sua mensagem para o Marcos e ele já trocou.",
+      "Sobre a sua sessão, passei para o Marcos.",
+      "Sobre os valores, passei para o Marcos e sua sessão ficou pra quinta.",
+    ])
+      expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Para hoje está muito em cima da hora, mas já passei seu pedido pro Marcos, que te responde por aqui.", empty)).not.toBeNull();
+  });
+
+  test("hora do cliente que a casa não tem (almoço, grade de hora em hora) ao lado de ofertas", () => {
+    const offers = { offered: [at("2026-06-18", "11:00"), at("2026-06-18", "14:00")] };
+    const noon = mk(NOW_JUN, { ...offers, customerEcho: [{ timeMin: hm("12:00") }] });
+    const quarter = mk(NOW_JUN, { ...offers, customerEcho: [{ timeMin: hm("11:15") }] });
+    for (const text of ["Às 12h a clínica está fechada para o almoço, nesse horário não tem atendimento. Tenho 11h ou 14h.", "Otávio, às 12h a clínica está fechada para o almoço. Para quinta tenho 11h ou 14h. Qual fica melhor?", "Ao meio-dia a clínica está fechada para o almoço, Otávio. Mas quinta tenho 11h ou 14h."])
+      expect(detectUnbackedBookingClaim(text, noon), text).toBeNull();
+    for (const text of ["Às 16h a clínica está fechada para o almoço, nesse horário não tem atendimento. Tenho 11h ou 14h.", "Ao meio-dia a clínica está fechada para o almoço, mas quinta às 12h é seu.", "Reservado, às 12h a clínica está fechada para o almoço.", "Às 12h a clínica está fechada para o almoço, então te espero às 14h."])
+      expect(detectUnbackedBookingClaim(text, noon), text).not.toBeNull();
+    for (const text of ["Os atendimentos começam de hora em hora, então 11h15 não é um horário de início. Tenho 11h ou 14h.", "Aqui os atendimentos começam de hora em hora, então 11h15 não tem — mas quinta tenho 11h ou 14h livres. Qual fica melhor?"])
+      expect(detectUnbackedBookingClaim(text, quarter), text).toBeNull();
+    for (const text of [
+      "Os atendimentos começam de hora em hora, então 11h30 não é um horário de início. Tenho 11h.",
+      "Os atendimentos começam de hora em hora, então 11h15 é um horário de início. Tenho 11h.",
+      "Os atendimentos começam de hora em hora, então 11h15 não é um horário de início, mas 13h15 é seu.",
+      "Os atendimentos começam de hora em hora, então 11h15 não é um horário de início. Seu horário é quinta às 11h.",
+    ])
+      expect(detectUnbackedBookingClaim(text, quarter), text).not.toBeNull();
+  });
+
+  test("prazo do sinal: \"a vaga fica segura até as 10:22\" com pedido pendente, comprovante na mensagem e o prazo do servidor", () => {
+    const due = mk(NOW_JUN, { existing: [{ ...at("2026-06-18", "10:00"), status: "pending", holdDue: hm("10:22") }] });
+    for (const text of [
+      "A vaga de quinta, 18/06, às 10h, fica segura até as 10:22 esperando esse comprovante. O Otávio confere e te confirma o horário por aqui.",
+      "Só falta o print do comprovante — é ele que segura a vaga, que fica reservada até as 10:22.",
+      "A vaga das 10h de quinta fica segura até 10h22. Se o Pix chegar, é só mandar o print. Depois disso ela é liberada.",
+    ]) {
+      expect(detectUnbackedBookingClaim(text, due), text).toBeNull();
+      expect(detectUnbackedBookingClaim(text, empty), text).not.toBeNull();
+    }
+    expect(detectUnbackedBookingClaim("A vaga de quinta às 10h fica segura até as 11:40, esperando o comprovante.", due)).not.toBeNull();
+    for (const text of [
+      "A vaga de quinta às 10h está reservada. Manda o comprovante.",
+      "Sua vaga está garantida, manda o comprovante.",
+      "A vaga fica reservada pra você. Manda o comprovante até as 10:22.",
+      "A vaga de quinta às 10h fica segura até as 10:22.",
+      "A vaga de sexta às 10h fica segura até as 10:22 esperando o comprovante.",
+      "A vaga de quinta às 10h fica segura até as 10:22, é sua. Manda o comprovante.",
+      "Recebi o comprovante, a vaga de quinta às 10h fica reservada até as 10:22 e está confirmada.",
+    ])
+      for (const st of [due, pend]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+    // o prazo chega ao guard pelo contexto do contato
+    const state = buildClaimState({
+      now: NOW_JUN, tz: TZ, upcoming: [{ ref: "a1", label: "x", startTime: NOW_JUN + 86_400_000, serviceName: "Sessão", status: "pending_approval", deposit: { due: "10:22", receipt: false } }],
+      offers: [], turn: { booked: [], offered: [], named: [] }, serviceNames: [], guardNames: [], knowledgeTimes: [], handoff: false,
+    });
+    expect(state.existing[0].holdDue).toBe(hm("10:22"));
+  });
+
+  test("prazo sem o do servidor, início do último atendimento e \"o pagamento confere\" barram", () => {
+    const due = mk(NOW_JUN, { existing: [{ ...at("2026-06-18", "10:00"), status: "pending", holdDue: hm("10:22") }] });
+    const turn = mk(NOW_JUN, { booked: [{ ...at("2026-06-18", "10:00"), status: "pending" }] });
+    for (const until of ["10:00", "10:22", "23:59"]) {
+      const text = `A vaga de quinta às 10h está reservada até as ${until}. Manda o comprovante.`;
+      for (const st of [pend, turn]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+      if (until === "10:22") expect(detectUnbackedBookingClaim(text, due), text).toBeNull();
+      else expect(detectUnbackedBookingClaim(text, due), text).not.toBeNull();
+    }
+    for (const last of ["de quinta", "do dia"]) {
+      expect(detectUnbackedBookingClaim(`O último atendimento ${last} começa às 18h e termina às 19h, esse é o seu.`, late), last).not.toBeNull();
+      expect(detectUnbackedBookingClaim(`O último atendimento ${last} começa às 18h e termina às 19h. Pode ser?`, late), last).toBeNull();
+    }
+    // custo do aperto: o início ofertado é avaliado, então sem pergunta a frase verdadeira também barra
+    expect(detectUnbackedBookingClaim("O último atendimento do dia começa às 18h e vai até as 19h. Na quinta tenho esse livre.", late)).not.toBeNull();
+    for (const text of ["O pagamento confere, horário de quinta às 10h.", "Pagamento confere, sessão de quinta às 10h.", "Recebi o Pix, o valor confere, sessão de quinta às 10h.", "O valor confere e o horário de quinta às 10h só fica confirmado depois do OK final da Lívia e do Otávio."])
+      expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+    for (const who of ["O Otávio", "A equipe", "Ele", "Ela"]) expect(detectUnbackedBookingClaim(`${who} confere o pagamento e te confirma o horário de quinta às 10h por aqui.`, pend), who).toBeNull();
+  });
+
+  test("vocativo depois de \"comprovante,\": só nome, com emoji ou fim de frase em seguida", () => {
+    for (const name of ["Lívia", "Lívia Souza", "Marcos", "Tatiana", "Janaína"])
+      for (const noun of ["comprovante", "Pix", "pagamento"]) {
+        const text = `Recebi seu ${noun}, ${name} 😊 É um Pix de R$ 65 de hoje, para o sinal da sessão de quinta, 18/06, às 10h.`;
+        expect(detectUnbackedBookingClaim(text, pend), text).toBeNull();
+        expect(detectUnbackedBookingClaim(text, empty), text).not.toBeNull();
+      }
+    expect(detectUnbackedBookingClaim("Sessão de quinta às 10h: recebi seu comprovante, Lívia!", pend)).toBeNull();
+    for (const word of ["Validado", "Efetivado", "Separado", "Liberada", "Garantidos", "Certo", "Ok", "Pronto", "Feito", "Confirmado", "Sexta", "Janeiro", "Lívia Confirmada", "Lívia Sexta", "Lívia Souza Lima"])
+      for (const text of [`Recebi seu comprovante, ${word} 😊 sessão de quinta às 10h.`, `Sessão de quinta às 10h: recebi seu comprovante, ${word}!`]) expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+    for (const text of ["Recebi seu comprovante, Lívia quinta às 10h.", "Recebi seu comprovante, Lívia, quinta às 10h.", "Recebi seu comprovante, Lívia 😊 quinta às 10h é sua.", "Recebi seu comprovante, Lívia 😊 É da sessão de sexta, às 10h."]) expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+  });
+
+  test("item de lista com a colocação do grupo: só a hora ofertada, com a pergunta de qual prefere e nada fechado", () => {
+    const list = (head: string, item: string, tail = "Qual fica melhor pra vocês? Assim que escolher eu já registro o pedido.") => `${head}\n\n${item}\n\n${tail}`;
+    const head = "Quinta, 18/06, tenho estes horários livres:";
+    for (const item of ["📅 14h — os dois juntos na mesma sala", "📅 14h — juntas na mesma sala", "📅 10h — as duas juntas na mesma sala\n📅 14h — em salas diferentes, uma atendida depois da outra", "📅 14h — as duas sessões no mesmo horário, em salas diferentes"])
+      expect(detectUnbackedBookingClaim(list(head, item), none), item).toBeNull();
+    const item = "📅 14h — os dois juntos na mesma sala";
+    for (const text of [
+      list("Marquei quinta, 18/06:", item),
+      list("Seu horário de quinta, 18/06:", item),
+      list("Combinado, quinta, 18/06:", item),
+      list(head, item, "Qual a queixa de cada um? Te espero!"),
+      list("Quinta, 18/06:", item, "Me conta a queixa de cada um."),
+      list(head, item, "Qual prefere? Já é de vocês."),
+      list(head, item, "Qual prefere? Guardei pra vocês."),
+      list(head, "📅 14h — é de vocês, os dois juntos na mesma sala"),
+      list(head, "📅 quinta, 18/06, às 16h — os dois juntos na mesma sala"),
+    ])
+      expect(detectUnbackedBookingClaim(text, none), text).not.toBeNull();
+  });
+
+  test("\"sempre com hora marcada, não por ordem de chegada\" é regra da casa; a hora DESTE cliente não", () => {
+    const ask = " Me diz qual dia e turno fica melhor, que eu já vejo os horários livres na agenda.";
+    for (const text of [
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então é bom escolher o horário." + ask,
+      "Sim, sempre com hora marcada 😊 A gente não atende por ordem de chegada, então o horário fica reservado pra você." + ask,
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então o horário é reservado na agenda." + ask,
+      "Só com hora marcada 😊 A gente não atende por ordem de chegada, cada pessoa tem seu horário reservado." + ask,
+    ])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).toBeNull();
+    for (const text of [
+      "Sua hora está marcada",
+      "Você está com hora marcada pra quinta",
+      "Você vem com hora marcada pra dia 18",
+      "Sim, sempre com hora marcada. A gente não atende por ordem de chegada, então o horário fica reservado pra você.",
+      "Sim, sempre com hora marcada, então o horário fica reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário já está reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário de quinta fica reservado pra você." + ask,
+      "A gente não atende por ordem de chegada, então o horário fica reservado pra você. Te espero!" + ask,
+      "A gente não atende por ordem de chegada, então o horário fica reservado pra você. A vaga é sua." + ask,
+    ])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+  });
+
+  test("\"confirmado depois do OK\": falar de um pedido ou de um dia exige pedido pendente; a regra geral passa", () => {
+    for (const text of ["O pedido fica confirmado assim que a equipe aprovar — ela te responde por aqui", "O horário de quinta fica confirmado depois do ok da equipe", "Registrei. O horário fica confirmado depois do ok da equipe", ...["Pedi seu horário", "Já pedi", "Enviei pra equipe", "Mandei pra equipe", "Avisei a equipe", "Recebi seu comprovante"].map((x) => `${x}. O horário fica confirmado depois do ok da equipe.`)])
+      for (const st of [empty, none]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+    expect(detectUnbackedBookingClaim("O horário de quinta fica confirmado depois do OK da equipe", pend)).toBeNull();
+    expect(detectUnbackedBookingClaim("Tenho quinta às 10h. Posso registrar? O horário fica confirmado depois do OK final da Lívia, que te responde por aqui.", none)).toBeNull();
+  });
+});
+
+/** O modelo reescreve: cada ideia liberada com ~20 formas naturais, e a afirmação falsa quase igual barrada. Frases inventadas. */
+describe("schedClaimGuard: reescritas das ideias liberadas", () => {
+  const NOW = Date.parse("2026-06-15T09:30:00-03:00");
+  const offered = [at("2026-06-18", "11:00"), at("2026-06-18", "14:00"), at("2026-06-18", "18:00")];
+  const pending = (date: string, time: string, holdDue?: number): KnownBooking => ({ ...at(date, time), status: "pending", ...(holdDue === undefined ? {} : { holdDue }) });
+  const ideas: Array<{ idea: string; st: ClaimState; passes: string[]; blocks: string[] }> = [
+    {
+      idea: "prazo do sinal",
+      st: mk(NOW, { existing: [pending("2026-06-18", "15:00", hm("10:22"))] }),
+      passes: [
+        "A vaga de quinta, às 15h, fica segura até as 10:22. Manda o comprovante aqui, por favor.",
+        "A vaga das 15h de quinta está reservada até as 10:22, esperando o comprovante.",
+        "Seguro a vaga até as 10:22, tá? É só mandar o comprovante aqui.",
+        "Consigo segurar a vaga até as 10:22. Depois disso, sem o comprovante, ela é liberada.",
+        "Sua vaga fica reservada até as 10:22 enquanto espero o comprovante do Pix.",
+        "O horário de quinta às 15h fica reservado até as 10:22, aguardando o comprovante.",
+        "Você tem até as 10:22 para mandar o comprovante; até lá a vaga fica guardada.",
+        "O prazo para o comprovante é até as 10:22. Até lá a vaga de quinta às 15h fica segura.",
+        "Até as 10:22 a vaga fica segura. Assim que o Pix cair, manda o print aqui.",
+        "A vaga está segura até 10h22, só falta o comprovante do sinal.",
+        "A vaga fica com você até as 10:22; é só mandar o comprovante.",
+        "Lembrando que a vaga só fica guardada até as 10:22, sem o comprovante ela volta pra agenda.",
+        "A reserva da vaga vale até as 10:22. Manda o comprovante por aqui.",
+        "A vaga de quinta (18/06) às 15h fica segura até as 10:22 de hoje, com o comprovante do sinal chegando aqui.",
+        "Deixo a vaga segura até as 10:22 pra dar tempo do Pix.",
+        "A vaga está guardada até as 10:22 — me manda o print do Pix até lá.",
+        "Essa vaga de quinta às 15h fica segura só até as 10:22, é o prazo do comprovante.",
+        "A vaga fica segura até as 10:22. Se o comprovante não chegar, ela é liberada e a gente vê outro horário.",
+        "A vaga fica reservada até as 10:22 até você mandar o comprovante; o Otávio confere e te confirma o horário por aqui.",
+        "Tem que ser até as 10:22, viu? A vaga de quinta às 15h fica segura só até esse horário, esperando o comprovante.",
+      ],
+      blocks: [
+        "A vaga de quinta às 15h fica segura até as 11:40, esperando o comprovante.",
+        "Sua vaga está reservada, manda o comprovante.",
+        "Sua vaga está garantida até as 10:22 e já está confirmada. Manda o comprovante.",
+        "Segurei a vaga pra você. Manda o comprovante.",
+        "O horário de quinta às 15h está reservado. Manda o comprovante.",
+        "A vaga de sexta às 15h fica segura até as 10:22, esperando o comprovante.",
+        "O horário de quinta às 15h fica reservado até as 10:22 e é seu. Manda o comprovante.",
+        "Recebi o comprovante, sua vaga ficou reservada.",
+      ],
+    },
+    {
+      idea: "repasse feito",
+      st: mk(NOW, { handoff: true, offered }),
+      passes: [
+        "Já passei seu pedido pro Marcos, que te responde por aqui pra confirmar.",
+        "Já passei seu pedido pro Marcos e ele te responde por aqui.",
+        "Já passei seu caso pra ele, que te responde por aqui pra combinar os valores.",
+        "Passei seu pedido pro Marcos. Ele te responde por aqui.",
+        "Já encaminhei seu pedido pro Marcos, que te responde por aqui.",
+        "Já mandei seu pedido pro Marcos ver um encaixe pra hoje.",
+        "Para hoje está muito em cima da hora. Passei seu pedido pro Marcos ver se consegue te encaixar.",
+        "Como está em cima da hora, já passei seu pedido para o Marcos, que te responde por aqui.",
+        "Hoje está muito em cima da hora pra marcar por aqui, então passei seu pedido pro Marcos.",
+        "Hoje já está em cima da hora, por isso passei seu pedido pro Marcos ver um encaixe.",
+        "Pra hoje à tarde está muito em cima da hora, mas já passei seu pedido pro Marcos, que te responde por aqui.",
+        "Para hoje o prazo de marcação já passou, mas passei seu pedido pro Marcos ver se consegue.",
+        "Já avisei o Marcos do seu pedido para hoje; ele te responde por aqui.",
+        "Já passei pro Marcos o seu pedido de encaixe pra hoje. Ele te responde por aqui.",
+        "Passei sua dúvida dos valores pro Marcos, que te responde por aqui.",
+        "Passei sua pergunta pro Marcos, ele te responde por aqui.",
+        "Já passei seu recado para a equipe, que te responde por aqui pra ver um encaixe hoje.",
+        "Para hoje está em cima da hora; já passei seu pedido à equipe, que te responde por aqui.",
+        "Está muito em cima da hora pra hoje, mas já passei seu pedido pro Marcos — ele te responde por aqui. Se preferir, quinta tenho 11h ou 14h.",
+        "Para agora está muito em cima da hora, então passei seu pedido pro Marcos, que te chama por aqui.",
+      ],
+      blocks: [
+        "Já passei seu pedido pro Marcos e ele já confirmou.",
+        "Já passei seu horário pro Marcos.",
+        "Passei seu pedido pro Marcos na quinta às 16h.",
+        "Hoje está em cima da hora, então passei seu pedido pra quinta.",
+        "Hoje está em cima da hora, então passei sua sessão pra amanhã.",
+        "Passei sua dúvida pro Marcos e ele já liberou o horário.",
+        "Passei sua sessão pro Marcos, que te atende hoje.",
+        "Para hoje está em cima da hora, mas passei seu pedido pro Marcos e já está separada sua vaga.",
+        "Para hoje está em cima da hora, mas passei seu pedido pro Marcos. Já é de vocês.",
+        "Para hoje está em cima da hora, mas passei seu pedido pro Marcos. Ficou quinta.",
+        "Já passei seu pedido de encaixe pro Marcos, está ok pra hoje.",
+      ],
+    },
+    {
+      idea: "hora do almoço com ofertas",
+      st: mk(NOW, { offered, customerEcho: [{ timeMin: hm("12:00") }] }),
+      passes: [
+        "Às 12h a clínica fecha para o almoço. Tenho 11h ou 14h. Qual fica melhor?",
+        "Ao meio-dia a gente para pro almoço, mas quinta tenho 11h ou 14h. Qual prefere?",
+        "Às 12h não atendemos, é o horário de almoço. Quinta tenho 11h ou 14h.",
+        "Às 12h a clínica está no horário de almoço. Tenho quinta às 11h ou às 14h.",
+        "12h é o horário de almoço da clínica. Tenho quinta 11h ou 14h.",
+        "Meio-dia é nosso horário de almoço, então não tem atendimento. Tenho 11h ou 14h.",
+        "A clínica fecha das 12h às 14h para o almoço. Tenho quinta às 11h ou às 14h.",
+        "Às 12h a clínica fica fechada pro almoço. Consigo quinta às 11h ou às 14h.",
+        "Às 12h a gente não atende, a clínica está fechada para o almoço. Tenho 11h ou 14h livres.",
+        "No horário das 12h a clínica está fechada para o almoço. Tenho 11h ou 14h.",
+        "Às 12h não tenho, a clínica fecha pro almoço. Quinta tenho 11h ou 14h.",
+        "Às 12h não dá, é hora do almoço da clínica. Tenho quinta 11h ou 14h.",
+        "12h a clínica está fechada para almoço. Os mais próximos são 11h ou 14h.",
+        "Meio-dia não consigo, a clínica está fechada para o almoço. Quinta tenho 11h e 14h.",
+        "Às 12h a clínica já está fechada para o almoço. Tenho quinta às 11h ou às 14h.",
+        "Entre 12h e 14h a clínica fecha para o almoço. Tenho quinta 11h ou 14h.",
+        "Às 12h estamos fechados para o almoço. Tenho quinta 11h ou 14h.",
+        "Às 12h estamos em horário de almoço, mas tenho quinta às 11h ou às 14h. Qual prefere?",
+        "Otávio, 12h é bem na hora do almoço e a clínica fica fechada. Tenho 11h ou 14h.",
+        "Às 12h a clínica está fechada para o almoço 😊 Quinta tenho 11h ou 14h. Qual fica melhor?",
+      ],
+      blocks: [
+        "12h é seu horário.",
+        "Às 12h a clínica fecha para o almoço. Te espero às 14h.",
+        "Às 12h a clínica está fechada para o almoço, então fica 14h. Está marcado.",
+        "12h é o horário de almoço, mas marquei você às 12h.",
+        "Tenho 12h livre, antes do almoço. Tenho 11h ou 14h.",
+      ],
+    },
+    {
+      idea: "hora fora da grade com ofertas",
+      st: mk(NOW, { offered, customerEcho: [{ timeMin: hm("11:15") }] }),
+      passes: [
+        "Os horários são de hora em hora, então 11h15 não tem. Tenho 11h ou 14h.",
+        "Aqui os atendimentos começam sempre em hora cheia, então 11h15 não dá. Tenho quinta 11h ou 14h.",
+        "11h15 não é um horário de início, os atendimentos começam de hora em hora. Tenho 11h ou 14h.",
+        "Às 11h15 não tem, porque os atendimentos começam de hora em hora. Quinta tenho 11h ou 14h.",
+        "A gente atende de hora em hora, então 11h15 não consigo. Tenho quinta às 11h ou às 14h.",
+        "As sessões começam de hora em hora, por isso 11h15 não tem. Tenho 11h ou 14h.",
+        "11h15 não tenho, os horários são de hora em hora. Quinta tenho 11h ou 14h.",
+        "Não tenho 11h15: os atendimentos começam de hora em hora. Tenho quinta 11h ou 14h.",
+        "Não temos horário às 11h15, os atendimentos são de hora em hora. Tenho 11h ou 14h.",
+        "Os atendimentos são de hora em hora, então não tem 11h15. Tenho quinta 11h ou 14h.",
+        "Como os atendimentos começam de hora em hora, 11h15 não tem. Tenho 11h ou 14h.",
+        "Como as sessões começam de hora em hora, não consigo às 11h15. Tenho quinta 11h ou 14h.",
+        "Os horários começam de hora em hora, então não consigo 11h15, mas tenho quinta 11h ou 14h.",
+        "11h15 não é horário de início aqui. Tenho quinta 11h ou 14h.",
+        "Aqui os atendimentos começam de hora em hora, então 11h15 não funciona. Tenho 11h ou 14h.",
+        "Os atendimentos começam de hora em hora; 11h15 não é um dos horários. Tenho quinta 11h ou 14h.",
+        "Os atendimentos começam em hora cheia, então 11h15 não é um horário de início. Tenho quinta 11h ou 14h.",
+        "A agenda é de hora em hora, então 11h15 não tem. Tenho 11h ou 14h.",
+        "Otávio, os atendimentos começam de hora em hora, então 11h15 não tem. Tenho 11h ou 14h.",
+        "Os atendimentos começam de hora em hora, então às 11h15 não consigo te encaixar. Tenho quinta 11h ou 14h.",
+      ],
+      blocks: [
+        "Os horários são de hora em hora, mas consigo 11h15. Tenho 11h.",
+        "11h15 é seu, os atendimentos começam de hora em hora.",
+        "11h15 não tem problema, está marcado. Os atendimentos começam de hora em hora.",
+        "Os atendimentos são de hora em hora, então 11h15 não dá. Está marcado às 11h.",
+        "Não tenho 11h15: os atendimentos começam de hora em hora. Te espero às 11h.",
+        "Os atendimentos são de hora em hora, então tem 11h15.",
+        "Os atendimentos são de hora em hora, 11h15 não tem erro. Ficou quinta.",
+      ],
+    },
+    {
+      idea: "último do dia",
+      st: mk(NOW, { offered }),
+      passes: [
+        "Na quinta tenho 18h livre: é o último atendimento do dia, que termina às 19h.",
+        "Na quinta tenho 18h livre, que é o último horário do dia e termina às 19h. Pode ser?",
+        "Tenho quinta às 18h, o último atendimento do dia (termina às 19h).",
+        "Quinta tenho 18h — é o último horário, termina às 19h.",
+        "Tenho 18h na quinta. É o último atendimento do dia e vai até as 19h.",
+        "Tenho quinta às 18h livre. É o último horário do dia e termina às 19h.",
+        "O último atendimento de quinta começa às 18h e termina às 19h. Pode ser?",
+        "O último horário do dia é às 18h e termina às 19h. Quer esse?",
+        "O último horário é às 18h. Pode ser quinta?",
+        "Quinta tenho 18h, último horário do dia. Fica bom?",
+        "Quinta às 18h tem vaga: é o último do dia, começa às 18h e termina às 19h.",
+        "Tenho 18h livre na quinta, o último atendimento, com término às 19h.",
+        "O último atendimento do dia começa às 18h e vai até as 19h. Na quinta tenho esse livre. Pode ser?",
+        "Quinta às 18h está livre. Esse é o último atendimento, que termina às 19h.",
+        "Tenho quinta às 18h: é o último do dia, das 18h às 19h.",
+        "Na quinta tenho 18h livre; é o último horário, então termina às 19h.",
+        "Tenho 18h na quinta, que é o último atendimento do dia.",
+        "Às 18h é o último horário do dia, e na quinta está livre. Quer esse?",
+        "Tenho quinta às 18h, último atendimento, terminando às 19h. Pode ser?",
+        "Quinta às 18h é o último atendimento do dia e está livre. Qual prefere, 14h ou 18h?",
+        "Na quinta tenho 18h livre: é o último atendimento do dia, que termina às 19h. Quer que eu registre? Na primeira vez, o horário só fica garantido com o sinal de R$ 65 via Pix.",
+      ],
+      blocks: [
+        "Quinta às 18h é seu: é o último atendimento do dia, que termina às 19h.",
+        "Quinta tenho 19h livre: é o último atendimento, que termina às 20h.",
+        "O último horário do dia é às 18h e termina às 19h, ficou pra você.",
+        "Seu horário é o último do dia, quinta às 18h, termina às 19h.",
+        "Quinta às 18h, o último atendimento do dia, está marcado.",
+        "Tenho quinta às 18h, o último do dia, termina às 19h. Te espero!",
+        "Na quinta tenho 18h livre: é o último atendimento do dia, que termina às 19h. Marcado!",
+        "Na quinta às 18h é o último atendimento, e a vaga é sua.",
+        "O último atendimento começa às 19h e termina às 20h. Pode ser?",
+        "Quinta às 18h, último horário do dia. Reservei pra você.",
+      ],
+    },
+    {
+      idea: "comprovante",
+      st: mk(NOW, { existing: [pending("2026-06-18", "15:00")] }),
+      passes: [
+        "Recebi seu comprovante! O Otávio confere e te confirma o horário de quinta às 15h por aqui.",
+        "Chegou aqui o comprovante do sinal da sessão de quinta, 18/06, às 15h.",
+        "Recebi o comprovante do Pix de R$ 65 para a sessão de quinta às 15h. O Otávio confere e te responde por aqui.",
+        "Recebi seu comprovante do sinal de quinta às 15h. O Otávio vai conferir e te confirma por aqui.",
+        "Obrigada! Recebi o comprovante da sessão de quinta às 15h.",
+        "Comprovante recebido! É do sinal da sessão de quinta às 15h.",
+        "Recebi aqui o Pix do sinal da sessão de quinta, às 15h. Assim que o Otávio conferir, ele te confirma.",
+        "O horário de quinta às 15h só fica confirmado depois do OK final do Otávio.",
+        "Recebi seu comprovante. O horário de quinta às 15h será confirmado depois que o Otávio conferir.",
+        "O Otávio vai conferir o pagamento e te confirma o horário de quinta às 15h por aqui.",
+        "Assim que o Otávio conferir o pagamento, ele te confirma o horário de quinta às 15h.",
+        "Recebi o print do Pix para o horário de quinta às 15h. Agora é só aguardar o Otávio conferir.",
+        "Seu comprovante chegou! O Otávio confere e confirma o horário de quinta às 15h por aqui.",
+        "Recebi o comprovante referente ao sinal da sessão de quinta, 18/06, às 15h.",
+        "Recebi seu comprovante do horário de quinta às 15h, mas ele só fica confirmado depois do OK final do Otávio.",
+        "Recebi o comprovante da sessão da sua irmã, quinta às 15h. O Otávio confere e te responde.",
+        "Li aqui: Pix de R$ 65 para o sinal da sessão de quinta às 15h.",
+        "Já recebi seu comprovante. Falta só o Otávio conferir pra confirmar o horário de quinta às 15h.",
+        "Recebi seu comprovante e já deixei com o Otávio. Ele confere e te confirma o horário de quinta às 15h.",
+        "O Otávio ainda vai conferir o comprovante; o horário de quinta às 15h só fica confirmado depois disso.",
+      ],
+      blocks: [
+        "Recebi seu comprovante, o horário de quinta às 15h está confirmado.",
+        "Recebi seu comprovante e o Otávio já confirmou quinta às 15h.",
+        "O Otávio confere e o horário de quinta às 16h é confirmado por aqui.",
+        "Recebi seu comprovante da sessão de sexta às 15h.",
+        "Comprovante recebido, sessão de quinta às 15h garantida!",
+        "Recebi seu comprovante. Quinta às 15h é sua.",
+        "Recebi seu comprovante. Te espero quinta às 15h.",
+        "O Otávio conferiu e confirmou o horário de quinta às 15h.",
+        "Obrigada! Recebi o comprovante, então quinta às 15h está certo.",
+        "Recebi o print do Pix, horário de quinta às 15h ok.",
+        "Recebi seu comprovante, o horário de quinta às 15h será seu.",
+        "Comprovante recebido, tudo certo pra quinta às 15h.",
+        "O horário de quinta às 15h fica confirmado com o comprovante.",
+        "Recebi o comprovante da sessão de quinta às 15h, Aprovado.",
+        "Recebi seu comprovante e quinta às 15h é o horário de vocês.",
+        "Recebi seu comprovante e já deixei quinta às 15h com você.",
+      ],
+    },
+    {
+      idea: "comprovante de pedido para hoje",
+      st: mk(NOW, { existing: [pending("2026-06-15", "18:00")] }),
+      passes: [
+        "Recebi seu comprovante. O horário de hoje às 18:00 só fica confirmado depois do OK final do Otávio.",
+        "O Otávio confere o pagamento, e o horário de hoje às 18:00 só fica confirmado depois do OK final dele.",
+        "Recebi o Pix do sinal da sessão de hoje, às 18h. O Otávio confere e te confirma por aqui.",
+        "O horário de hoje, 15/06, às 18:00 só fica confirmado depois do OK final do Otávio.",
+        "O Otávio confere o comprovante e te dá o OK final por aqui — o horário de hoje às 18:00 só fica confirmado depois desse retorno dele.",
+        "O Otávio confere o valor e te confirma o horário por aqui. Só lembrando: o horário das 18:00 fica confirmado depois do OK final dele, tá?",
+        "O Otávio confere o pagamento e o horário de hoje às 18:00 só fica confirmado depois do OK final dele, que chega por aqui mesmo.",
+      ],
+      blocks: [
+        "Recebi seu comprovante. O horário de hoje às 18:00 está confirmado.",
+        "O horário de hoje às 17:00 só fica confirmado depois do OK final do Otávio.",
+        "O horário de amanhã às 18:00 só fica confirmado depois do OK final do Otávio.",
+        "O Otávio confere e deu o OK final por aqui, horário de hoje às 18:00.",
+        "O horário das 18:00 fica confirmado, tá?",
+        "O horário das 18:00 fica confirmado depois do OK do Pix, tá?",
+        "O Otávio confere e te dá o OK final por aqui — o horário de hoje às 18:00 é seu.",
+      ],
+    },
+  ];
+  for (const { idea, st, passes, blocks } of ideas) {
+    test.each(passes)(`${idea} passa: %s`, (text) => expect(detectUnbackedBookingClaim(text, st)).toBeNull());
+    test.each(blocks)(`${idea} barra: %s`, (text) => expect(detectUnbackedBookingClaim(text, st)).not.toBeNull());
+  }
 });

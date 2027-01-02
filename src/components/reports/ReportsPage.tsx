@@ -47,7 +47,7 @@ interface Named {
 }
 interface MemberDoc extends Named {
   type: "human" | "ai";
-  removedAt?: number;
+  removed: boolean;
 }
 
 const FILTER_PARAM: Record<FilterKey, string> = { board: "funil", source: "origem", member: "pessoa", unit: "unidade" };
@@ -80,7 +80,7 @@ export function ReportsPage({ access }: { access: ReportsAccessResult }) {
       </div>
     );
   }
-  const people = (members ?? []).filter((m) => m.type === "human" && m.removedAt === undefined);
+  const people = (members ?? []).filter((m) => m.type === "human" && !m.removed);
   return (
     <CardDataProvider>
       <ReportsBody

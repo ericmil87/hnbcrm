@@ -12,7 +12,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 
-export type NewPendingAction = Omit<WithoutSystemFields<Doc<"pendingActions">>, "status" | "executedAt">;
+export type NewPendingAction = Omit<WithoutSystemFields<Doc<"pendingActions">>, "status" | "executedAt" | "resolvedAt">;
 
 export async function createPendingAction(ctx: MutationCtx, action: NewPendingAction): Promise<Id<"pendingActions">> {
   const id = await ctx.db.insert("pendingActions", { ...action, status: "pending" });

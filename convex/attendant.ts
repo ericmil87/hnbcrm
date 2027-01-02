@@ -116,6 +116,9 @@ import {
   askIfCameBefore,
   BOOK_TOOL,
   newPeopleOf,
+  ambiguousPeriod,
+  noticeLimitLabel,
+  offerTooSmall,
   withDepositParam,
   CONFIRM_CANCEL_TOOL,
   FIND_RESCHEDULE_TOOL,
@@ -147,9 +150,9 @@ import { buildClaimState, knowledgeTimesOf } from "./lib/schedClaimState";
 import { claimJudgeOn, judgeViolation, shouldJudge } from "./lib/schedClaimJudge";
 import { type JudgeCallResult, runClaimJudge } from "./lib/schedClaimJudgeRun";
 import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
-import { localDateOf } from "./lib/schedTime";
+import { localDateOf, minutesOfDay } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
-import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, saysAloneNow } from "./lib/schedIntent";
+import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, type PartySignal, partySignalOf, periodOnlyAnswer, saysAloneNow, withoutOfferHour } from "./lib/schedIntent";
 import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
@@ -2365,14 +2368,34 @@ function askedWithoutPeople(argsJson: string, iaAsked: boolean): boolean {
   }
 }
 
-/** `unconfirmed`: a busca veio com `people` ≥ 2 e o cliente nunca pediu horário para mais alguém (rodada de acertos, item 3). */
-type GroupRefusal = { answered: number | "grupo" | null; unconfirmed?: true };
+/** `stated`: a conversa já diz N pessoas (`partySignalOf`), e só a IA sabe se as N vão ser atendidas ("eu e meu marido, pro nosso filho"). `unconfirmed`: a busca veio com `people` ≥ 2 e o cliente nunca pediu horário para mais alguém (rodada de acertos, item 3). */
+type GroupRefusal = { answered: number | "grupo" | null; unconfirmed?: true; stated?: number };
+
+/** Os argumentos da busca recusada com `people` preenchido: o modelo copia a chamada pronta em vez de repetir a que foi recusada. */
+function withPeople(argsJson: string, people: number): string {
+  try {
+    const args = JSON.parse(argsJson || "{}") as Record<string, unknown>;
+    return JSON.stringify({ ...args, people });
+  } catch {
+    return JSON.stringify({ people });
+  }
+}
 
 /** O que a recusa manda fazer: com a resposta do cliente em mãos, consultar com o número dito; senão, perguntar. */
-function groupRefusalNextStep(r: GroupRefusal | null): string {
+function groupRefusalNextStep(r: GroupRefusal | null, argsJson = "{}", again = false): string {
   if (r?.unconfirmed) {
     // Revisão do #259 (B3): na dúvida entre recusar um grupo real e aceitar um falso, o erro barato é PERGUNTAR (nunca "consulte para um").
-    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
+    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora nem cite dia ou hora na resposta: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
+  }
+  if (r?.stated !== undefined) {
+    const n = r.stated;
+    // Ignorou a primeira recusa: o modelo repetia a mesma busca até o teto e a conversa ia para a equipe sem horário nenhum. Agora pergunta.
+    if (again) {
+      return 'Você repetiu a busca sem dizer quantas pessoas vão ser atendidas. NÃO consulte mais agora: responda ao cliente fazendo SÓ esta pergunta, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?"';
+    }
+    return n <= MAX_PEOPLE
+      ? `Faltou o campo people: o cliente citou ${n} pessoas. Se as ${n} vão ser atendidas no mesmo horário, chame AGORA findAvailableTimes com ${withPeople(argsJson, n)}, sem perguntar de novo. Se o atendimento é só para uma delas (ex.: estão marcando para o filho), consulte com people = 1. Só pergunte se a conversa não deixar claro. Se forem um depois do outro ou em horários diferentes, chame requestHandoff e diga que a equipe organiza.`
+      : `O cliente citou ${n} pessoas. Se todas vão ser atendidas, não consulte nem ofereça horário: chame requestHandoff e diga que a equipe organiza. Se o atendimento é só para uma delas, consulte com people = 1. Só pergunte se a conversa não deixar claro.`;
   }
   if (r && typeof r.answered === "number") {
     return r.answered <= 4
@@ -2382,7 +2405,7 @@ function groupRefusalNextStep(r: GroupRefusal | null): string {
   if (r && r.answered === "grupo") {
     return "O cliente respondeu que vai mais alguém junto. NÃO consulte para uma pessoa: se ele disse quantas são, consulte com people (2 a 4, mesmo horário); se não disse, pergunte só quantas pessoas são ao todo. Mais de 4 ou horários diferentes: requestHandoff.";
   }
-  return "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.";
+  return "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário, sem citar dia nem hora na pergunta. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.";
 }
 
 /**
@@ -2391,15 +2414,31 @@ function groupRefusalNextStep(r: GroupRefusal | null): string {
  * cliente DEPOIS da pergunta conta e `people` informado (inclusive 1) vale: a pergunta da IA que não casa `ASKED_HOW_MANY` ("A Carla
  * também vai fazer a aula com você?" → "Não, é pra mim") recusava de novo até o repasse (revisão do PR #217).
  */
-export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean): GroupRefusal | null {
+export function isGroupRefusal(
+  argsJson: string,
+  history: ReadonlyArray<{ de: string; texto: string }>,
+  groupAsked: boolean,
+  offerHours: readonly number[] = []
+): GroupRefusal | null {
   const iaAsked = iaAskedHowMany(history);
   const people = peopleArg(argsJson);
+  if (people === undefined || people < 2) {
+    // O cliente já disse que é só ele ("ela desistiu, vou sozinha") ou o "pra 2" dele é a hora ofertada: não há grupo a perguntar.
+    const signal = partySignalInTalk(history, groupAsked, offerHours);
+    if (signal === false) return null;
+    // O servidor nunca preenche o tamanho: reserva maior (ou menor) que o pedido sairia calada. `people: 1` explícito depois da pergunta vale.
+    // A resposta direta à pergunta ("duas") segue no caminho dela, abaixo.
+    const asked = groupAsked || iaAsked;
+    const replied = asked && groupCountAnswer(groupAsked ? customerTail(history) : customerTextForGroup(history)) !== null;
+    if (typeof signal === "number" && signal >= 2 && !replied && (people === undefined || !asked)) return { answered: null, stated: signal };
+    if (offerHours.length > 0) history = history.map((m) => (m.de === "cliente" ? { ...m, texto: withoutOfferHour(m.texto, offerHours) } : m));
+  }
   // Rodada de acertos, item 3 (simulação de 10/12: "eu e a Bia trabalhamos juntas, ela que me falou de vocês" virou pedido para 2 pessoas
   // em 4 de 4): o detector já dizia "não é grupo", mas `people` ≥ 2 passava sem conferência. Agora o servidor exige o SINAL do cliente: um pedido de
   // grupo (`mentionsGroup`) em alguma das últimas falas dele ou, depois da pergunta, a resposta de grupo. Sem sinal, recusa e manda PERGUNTAR
   // se é só para ele ou para mais alguém; a marca `groupAskedAt` faz a resposta do cliente à pergunta valer na próxima busca.
   // (Só tamanho VÁLIDO: fora de 2..MAX_PEOPLE o executor responde `pessoas_invalido`/repasse, como antes.)
-  if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked)) {
+  if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked) && !partySignalInTalk(history, groupAsked, [])) {
     return { answered: null, unconfirmed: true };
   }
   if (groupAsked || iaAsked) {
@@ -2450,16 +2489,26 @@ function iaConfirmedBooking(m: { de: string; texto: string }): boolean {
   return false;
 }
 
+/** Índice depois da última fala da IA que confirmou uma reserva: o que veio antes já foi atendido. */
+function afterLastBooking(history: ReadonlyArray<{ de: string; texto: string }>): number {
+  for (let i = history.length - 1; i >= 0; i--) if (iaConfirmedBooking(history[i])) return i + 1;
+  return 0;
+}
+
+/** O que a conversa diz AGORA sobre quantas pessoas vão (`partySignalOf`), desde a última reserva confirmada. */
+function partySignalInTalk(history: ReadonlyArray<{ de: string; texto: string }>, asked: boolean, offerHours: readonly number[]): PartySignal {
+  return partySignalOf(history.slice(afterLastBooking(history)), { asked, offerHours });
+}
+
+/** Horas locais das ofertas que o cliente viu (para "pode marcar pra 2" respondendo às 14:00). */
+function offerHoursOf(offers: ReadonlyArray<{ startTime: number }>, tz: string): number[] {
+  return offers.map((o) => Math.floor(minutesOfDay(o.startTime, tz) / 60));
+}
+
 function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean, iaAsked: boolean): boolean {
   // 2ª revisão do #259: o pedido de grupo JÁ ATENDIDO não vale para a próxima busca. A varredura para na última fala da IA que confirmou uma
   // reserva ("Pedido registrado para …, para 2 pessoas", "Agendado … às 19:00"); antes dela, só o teto.
-  let from = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (iaConfirmedBooking(history[i])) {
-      from = i + 1;
-      break;
-    }
-  }
+  let from = afterLastBooking(history);
   // Revisão do #267: o cliente disse DEPOIS que é só ele ("na verdade só eu, ela desistiu"): o grupo de antes não vale mais; só conta o que
   // veio depois dessa fala.
   let scope = history;
@@ -2481,6 +2530,12 @@ function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string 
   const answered = groupCountAnswer(groupAsked ? customerTail(scope) : customerTextForGroup(scope));
   return answered === "grupo" || (typeof answered === "number" && answered >= 2);
 }
+
+const periodArg = (history: ReadonlyArray<{ de: string; texto: string }>): { periodSaid?: "manha" | "tarde" | "noite" } => {
+  const period = periodOnlyAnswer(history);
+  return period === undefined ? {} : { periodSaid: period };
+};
+const partyArg = (party: PartySignal): { groupSaid?: PartySignal } => (party === undefined ? {} : { groupSaid: party });
 
 function peopleArg(argsJson: string): number | undefined {
   try {
@@ -5493,6 +5548,11 @@ export const internalProcessQueueItem = internalAction({
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
       let schedSafeFallback = false;
+      /** Recusas de `pedido_de_grupo` nesta run e chamadas de agenda além do teto: o laço tem fim e o cliente sempre recebe resposta. */
+      let groupRefusals = 0;
+      /** A recusa já disse quantas pessoas a conversa cita: o `people: 1` que vier depois é decisão da IA e vale (a reserva ainda confere). */
+      let sizeTold = false;
+      let schedLimitHits = 0;
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
       // (sem as de remarcação); futuras, sem repetição, no máximo 3.
@@ -5530,7 +5590,7 @@ export const internalProcessQueueItem = internalAction({
         }
         return notified;
       };
-      const useSafeSchedText = async (kind: string) => {
+      const useSafeSchedText = async (kind: string, team?: { reason: string; summary: string }) => {
         schedSafeFallback = true;
         // Texto conforme a INTENÇÃO do cliente (remarcar, cancelar, presença, grupo, profissional, pedido pendente, verificar) e motivo
         // do repasse com o que ele queria (rótulo, sem o texto dele).
@@ -5560,8 +5620,8 @@ export const internalProcessQueueItem = internalAction({
           await ctx.runMutation(internal.handoffs.internalRequestHandoff, {
             leadId: context.leadId,
             conversationId: context.conversationId,
-            reason: safe.reason,
-            summary: safe.summary,
+            reason: team?.reason ?? safe.reason,
+            summary: team?.summary ?? safe.summary,
             suggestedActions: ["Conferir a agenda e responder o cliente sobre o horário"],
             teamMemberId: context.agentMemberId,
             origin: "ai_tool",
@@ -5570,6 +5630,16 @@ export const internalProcessQueueItem = internalAction({
           // repasse pendente já existe: a equipe já foi avisada
         }
         handoffRequestedThisRun = true;
+      };
+      /** A IA gastou as ferramentas na agenda e não respondeu: sai o texto seguro com repasse (antes o turno morria e o cliente ficava sem nada). */
+      const finishStuckSchedTurn = async (): Promise<boolean> => {
+        if (context.followUp || schedTurn.calls === 0 || replyText) return false;
+        await useSafeSchedText("agenda_sem_resposta", {
+          reason: "A IA não conseguiu concluir o horário do cliente",
+          summary: "A IA consultou a agenda várias vezes e não chegou a uma resposta. Enviei um aviso padrão ao cliente. A equipe precisa conferir o horário e responder.",
+        });
+        replyImageUrl = null;
+        return true;
       };
       // Agenda v2 (D3): juiz de afirmação, SEGUNDA camada depois do léxico. Só roda com o léxico já satisfeito, com a IA na agenda (1:1,
       // `tools.find`: vale também em follow-up que vai ao cliente), org e global ligados e gatilho (dia/hora/período ou verbo de compromisso).
@@ -5890,6 +5960,7 @@ export const internalProcessQueueItem = internalAction({
             });
             continue;
           }
+          if (await finishStuckSchedTurn()) break;
           throw new Error("Limite de tool calls por run excedido");
         }
 
@@ -5994,24 +6065,29 @@ export const internalProcessQueueItem = internalAction({
                     proximo_passo:
                       "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
                   };
-            } else if (name === FIND_TOOL && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined))) {
+              // Duas recusas na mesma run: o modelo não vai perguntar. A busca passa (quem confere o tamanho é a RESERVA, `offerTooSmall`).
+            } else if (name === FIND_TOOL && groupRefusals < 2 && !(sizeTold && peopleArg(tc.function.arguments) === 1) && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone)))) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
               schedRoundExecuted = true;
               schedTurn.calls += 1;
+              const toldAgain = groupRefusal.stated !== undefined && sizeTold;
+              if (groupRefusal.stated !== undefined) sizeTold = true;
               // Marca a recusa na conversa: no próximo turno a busca vale como vier e só conta a fala do cliente depois da pergunta (saída do laço).
+              // Com o tamanho já dito não se pergunta nada (só na segunda recusa): marcada, um "não" a "pode ser às 10h?" viraria "é só uma pessoa".
               try {
-                await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
+                if (groupRefusal.stated === undefined || toldAgain) await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
               } catch (e) {
                 console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.name : typeof e })); // só o tipo do erro
               }
               result = {
                 status: "erro",
                 error: "pedido_de_grupo",
-                proximo_passo: groupRefusalNextStep(groupRefusal),
+                proximo_passo: groupRefusals++ === 0 || groupRefusal.stated !== undefined ? groupRefusalNextStep(groupRefusal, tc.function.arguments, toldAgain) : `${groupRefusalNextStep(groupRefusal)} Esta é a SEGUNDA recusa: responda ao cliente agora, com essa pergunta.`,
               };
             } else if (schedTurn.calls >= MAX_SCHED_CALLS_PER_TURN) {
               // Modelo em laço nas tools de agenda: repasse para humano.
+              schedLimitHits += 1;
               try {
                 await ctx.runMutation(internal.handoffs.internalRequestHandoff, {
                   leadId: context.leadId,
@@ -6085,6 +6161,10 @@ export const internalProcessQueueItem = internalAction({
                         // Modo sugestão: a reserva NUNCA grava na hora (rascunho descartado deixaria agendamento órfão);
                         // vira ação proposta e só roda quando o humano aprova o rascunho. Autopilot grava na hora.
                         mode: effectiveMode === "suggest" ? "preview" : "commit",
+                        // "Tarde" com dois horários à tarde: a IA pergunta qual. Vale a rodada inteira: só a resposta do cliente libera (`periodOnlyAnswer`)
+                        ...periodArg(context.history),
+                        // "São 2 meninos" dito DEPOIS da oferta para 1: a porta recusa o código e a IA consulta de novo
+                        ...partyArg(partySignalInTalk(context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone))),
                       });
                 if (out.control.booked && out.control.bookedStartTime !== undefined) {
                   schedTurn.booked.push({ startTime: out.control.bookedStartTime, status: out.control.booked });
@@ -6275,6 +6355,7 @@ export const internalProcessQueueItem = internalAction({
           });
         }
 
+        if (replyText === null && schedLimitHits >= 2) await finishStuckSchedTurn(); // avisado do teto e insistiu
         if (replyText !== null) break; // resposta pronta — não gasta outra rodada
         if (botFlaggedThisRun) break; // robô do outro lado: nada mais a fazer
       }
@@ -6342,7 +6423,7 @@ export const internalProcessQueueItem = internalAction({
           });
           return null;
         }
-        throw new Error("Modelo não produziu resposta ao cliente");
+        if (!(await finishStuckSchedTurn()) || !replyText) throw new Error("Modelo não produziu resposta ao cliente");
       }
 
       // Ponto ÚNICO de saída do texto da IA: aqui convergem o `replyToCustomer`
@@ -7713,8 +7794,11 @@ const simSchedStateValidator = v.object({
       expiresAt: v.number(),
       shownAt: v.optional(v.number()),
       professional: v.optional(v.string()),
+      people: v.optional(v.number()),
     })
   ),
+  /** A reserva simulada já foi recusada para perguntar quantas pessoas vão (em produção: `groupAskedAt`). */
+  groupAsked: v.optional(v.boolean()),
 });
 
 export const simulateAttendant = action({
@@ -8038,6 +8122,13 @@ export const simulateAttendant = action({
       offered: [] as number[],
       named: [] as Array<{ startTime: number; professional: string }>,
     };
+    const simGroupAsked = args.schedState?.groupAsked === true;
+    /** A marca que vai para a próxima fala: a busca aceita apaga só a de um turno ANTERIOR; a reserva apaga as duas (como na produção). */
+    let simAskedBefore = simGroupAsked;
+    let simAskedNow = false;
+    let simGroupRefusals = 0;
+    let simSizeTold = false;
+    const simHistory = args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content }));
     let simClaimedOnce = false;
     let simAgendaLeakedOnce = false;
     let simSafeText = false;
@@ -8231,7 +8322,20 @@ export const simulateAttendant = action({
             } else {
               simRoundSched = true;
               simSched.calls += 1;
-              if (name === FIND_TOOL) {
+              const simHours = offerHoursOf(currentOffers(simOffers, simulatedNow), simTz);
+              const groupRefusal =
+                name === FIND_TOOL && simGroupRefusals < 2 && !(simSizeTold && peopleArg(tc.function.arguments) === 1)
+                  ? isGroupRefusal(tc.function.arguments, simHistory, simGroupAsked, simHours)
+                  : null;
+              if (groupRefusal) {
+                simGroupRefusals += 1;
+                const toldAgain = groupRefusal.stated !== undefined && simSizeTold;
+                if (groupRefusal.stated === undefined || toldAgain) simAskedNow = true;
+                if (groupRefusal.stated !== undefined) simSizeTold = true;
+                simResult = { status: "erro", error: "pedido_de_grupo", proximo_passo: groupRefusalNextStep(groupRefusal, tc.function.arguments, toldAgain) };
+                actions.push("Não consultou: conferir quantas pessoas vão");
+              } else if (name === FIND_TOOL) {
+                simAskedBefore = false;
                 const found = await ctx.runQuery(internal.schedulingAi.internalSimulateFind, {
                   organizationId: args.organizationId,
                   agentMemberId: args.agentMemberId,
@@ -8242,7 +8346,7 @@ export const simulateAttendant = action({
                   const f = found.found;
                   const issued = issueOffers(
                     simOffers,
-                    f.startTimes.map((startTime, i) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.placements ? { placement: f.placements[i] } : {}), ...(f.named ? { professional: f.named } : {}) })),
+                    f.startTimes.map((startTime, i) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.people > 1 ? { people: f.people } : {}), ...(f.placements ? { placement: f.placements[i] } : {}), ...(f.named ? { professional: f.named } : {}) })),
                     simulatedNow
                   );
                   simOffers = issued.state;
@@ -8259,6 +8363,11 @@ export const simulateAttendant = action({
                       hasMore: f.hasMore,
                       total: f.total,
                       placement: f.placements !== undefined,
+                      ...(f.periodMissed ? { periodMissed: f.periodMissed } : {}),
+                      ...(f.missedReason ? { missedReason: f.missedReason } : {}),
+                      ...(f.noticeCut ? { noticeCut: true } : {}),
+                      noticeMin: f.noticeMin,
+                      noticeLimit: noticeLimitLabel(simulatedNow, f.timezone, f.noticeMin),
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
@@ -8295,13 +8404,34 @@ export const simulateAttendant = action({
                     // Prazo do sinal: a mesma decisão da produção, sem contato (ninguém é da casa no simulador).
                     const sinal = context.sched?.deposit;
                     const who = sinal ? newPeopleOf({ people, said: parsedBook.newPeople, house: false, trustClientWord: sinal.trust }) : null;
-                    if (who?.ask) {
+                    const party = partySignalInTalk(
+                      simHistory,
+                      simGroupAsked,
+                      offerHoursOf(currentOffers(simOffers, simulatedNow), simTz)
+                    );
+                    const coupleUnit = await ctx.runQuery(internal.schedulingAi.internalSimulateCoupleUnit, {
+                      organizationId: args.organizationId,
+                      agentMemberId: args.agentMemberId,
+                      serviceId: resolved.offer.serviceId as Id<"schedServices">,
+                    });
+                    const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, party, coupleUnit });
+                    const ambiguous = tooSmall ? null : ambiguousPeriod(resolved.offer, currentOffers(simOffers, simulatedNow), periodOnlyAnswer(simHistory), simulatedNow, simTz);
+                    if (ambiguous) {
+                      simResult = projectToolResult(toolSpecByName(name)!, ambiguous);
+                      actions.push("Não reservou: o cliente só disse o período e mais de um horário cabe nele");
+                    } else if (tooSmall) {
+                      simAskedNow = true;
+                      simResult = projectToolResult(toolSpecByName(name)!, tooSmall);
+                      actions.push("Não reservou: conferir quantas pessoas vão (a consulta era para menos)");
+                    } else if (who?.ask) {
                       simResult = projectToolResult(toolSpecByName(name)!, askIfCameBefore(people));
                       actions.push("Perguntou se o cliente já foi atendido (prazo do sinal)");
                     } else {
                       simSched.offered.push(resolved.offer.startTime);
+                      simAskedBefore = false;
+                      simAskedNow = false;
                       const note = sinal && who && !who.ask && who.newPeople > 0 ? { newPeople: who.newPeople, minutes: sinal.minutes, receipt: false } : undefined;
-                      simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText, note ? { deposit: note } : {}));
+                      simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText, { people, ...(note ? { deposit: note } : {}) }));
                       actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
                     }
                   }
@@ -8357,6 +8487,12 @@ export const simulateAttendant = action({
         reply = null;
         replyImageUrl = null;
       }
+      // Produção (`finishStuckSchedTurn`): gastou as rodadas na agenda e não respondeu = texto seguro com repasse.
+      if (reply === null && simSched.calls > 0 && !botFlagged && !context.followUp) {
+        reply = simSafeReply("agenda_sem_resposta").text;
+        simSafeText = true;
+        actions.push("A IA consultou a agenda e não respondeu: em produção sai o texto padrão e um repasse é criado");
+      }
       // Mesma conversão do runtime: sem isto o "Testar" mostraria `**x**` onde a
       // produção manda `*x*`, e a simulação deixaria de valer como ensaio.
       if (reply === null && actions.length === 0 && !context.followUp) {
@@ -8406,7 +8542,7 @@ export const simulateAttendant = action({
         ...catalog?.simulatedResult(finalReply, replyImageUrl !== null),
         actions,
         error: null,
-        ...(simOffers.offers.length > 0
+        ...(simOffers.offers.length > 0 || simAskedBefore || simAskedNow
           ? {
               schedState: {
                 offerSeq: simOffers.offerSeq,
@@ -8419,7 +8555,9 @@ export const simulateAttendant = action({
                   expiresAt: o.expiresAt,
                   ...(o.shownAt !== undefined ? { shownAt: o.shownAt } : {}),
                   ...(o.professional ? { professional: o.professional } : {}),
+                  ...(o.people !== undefined ? { people: o.people } : {}),
                 })),
+                ...(simAskedBefore || simAskedNow ? { groupAsked: true } : {}),
               },
             }
           : {}),

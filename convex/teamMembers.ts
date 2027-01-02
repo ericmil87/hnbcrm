@@ -29,6 +29,7 @@ import { stripAgentTexts } from "./lib/agentProfileTexts";
 import { uiThemeValidator } from "./lib/uiTheme";
 import { uiLocaleValidator } from "./lib/uiLocale";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { seesTeamRecords, teamMemberRow, teamMemberRowValidator, type TeamMemberRow } from "./lib/memberView";
 import { revokeTelegramLinksForMember } from "./lib/telegramLinks";
 import { revokePushLinksForMember } from "./lib/pushStore";
 import { requeueFlagsOfMember } from "./lib/catalogFlagOps";
@@ -124,12 +125,14 @@ function withoutAgentTexts(m: Doc<"teamMembers">): Doc<"teamMembers"> {
   return m.agentProfile ? { ...m, agentProfile: stripAgentTexts(m.agentProfile) } : m;
 }
 
-// Get team members for organization
+// Equipe da organização, para qualquer membro: nome e foto servem a toda tela (responsável, menção, filtro).
+// O cadastro dos colegas (e-mail, permissões, convite) só vai para quem tem `team:view` (`lib/memberView.ts`).
 export const getTeamMembers = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.any(),
-  handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+  returns: v.array(teamMemberRowValidator),
+  handler: async (ctx, args): Promise<TeamMemberRow[]> => {
+    const me = await requireAuth(ctx, args.organizationId);
+    const viewer = { viewerId: me._id, seesAll: seesTeamRecords(me) };
 
     const members = await ctx.db
       .query("teamMembers")
@@ -145,7 +148,7 @@ export const getTeamMembers = query({
             avatarUrl = await ctx.storage.getUrl(file.storageId);
           }
         }
-        return { ...withoutAgentTexts(m), avatarUrl, ...membershipFlags(m) };
+        return teamMemberRow(withoutAgentTexts(m), { avatarUrl, ...membershipFlags(m) }, viewer);
       })
     );
   },

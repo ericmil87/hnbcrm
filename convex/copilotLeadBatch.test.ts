@@ -187,7 +187,7 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     const results = await ask(s, "marta", [{ name: "listLeads", args: { stageName: "Novo", limit: 50 } }], [batch(leads, "Perdido", "sem resposta")]);
     expect(results[0].count).toBe(23);
     expect(results[1].status).toBe(CARD);
-    expect(results[1].validoAte).toBeTruthy();
+    expect(results[1].validade).toMatch(/^15 minutos \(até \d\d:\d\d de \d\d\/\d\d\)$/);
     // A lista vai no cartão; o modelo já tem os ids nos argumentos dele.
     expect(results[1].preview).toContain("lista dos 23 leads");
     expect(results[1].preview).not.toContain("Cliente 7");

@@ -34,7 +34,7 @@ const envelope = (data: unknown) => wrapUntrustedJson("resultado de deleteLead",
 
 describe("toChatHistory: estado atual da proposta", () => {
   test.each<[string, Partial<ProposalState> | undefined, number, { status: string; situacao: string }]>([
-    ["pendente", {}, ASKED + MIN, { status: "aguardando_confirmacao", situacao: "aguardando a confirmação da pessoa no cartão; vale até 19:29" }],
+    ["pendente", {}, ASKED + MIN, { status: "aguardando_confirmacao", situacao: "aguardando a confirmação da pessoa no cartão; vale por mais 14 min (até 19:29 de 03/12)" }],
     ["aplicada", { status: "executed", executedAt: ASKED + MIN }, NOW, { status: "aplicada", situacao: "aplicada em 03/12/2026 19:15" }],
     ["vencida", { status: "expired" }, NOW, { status: "vencida", situacao: "venceu em 03/12/2026 19:29 sem ser confirmada; nada mudou" }],
     ["vencida, ainda gravada como pendente", {}, NOW, { status: "vencida", situacao: "venceu em 03/12/2026 19:29 sem ser confirmada; nada mudou" }],

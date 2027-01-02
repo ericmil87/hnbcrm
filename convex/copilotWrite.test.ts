@@ -270,7 +270,7 @@ describe("atalho da conferência de datas (createTask e createQuickReply)", () =
     const seed = await seedCopilotOrg(t);
     const run = (name: string, args: Record<string, unknown>) =>
       t.mutation(internal.copilot.internalRunCopilotWriteTool, { name, argsJson: JSON.stringify(args), organizationId: seed.organizationId, memberId: seed.adminId });
-    expect(await run("createTask", { title: "Ligar para a Marta" })).toEqual({ status: "criada", taskId: expect.any(String) });
+    expect(await run("createTask", { title: "Ligar para a Marta" })).toEqual({ status: "criada", taskId: expect.any(String), type: "task" });
     expect(await run("createQuickReply", { shortcut: "oi", content: "Oi! Como posso ajudar?" })).toEqual({ status: "criada", quickReplyId: expect.any(String) });
     expect((await run("createQuickReply", { shortcut: "feriado", content: "Voltamos em 02/01/2026" })).avisosDeData).toHaveLength(1);
   });

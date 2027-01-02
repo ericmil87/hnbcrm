@@ -66,7 +66,7 @@ describe("AgendaWeekView", () => {
     expect(within(col).getByRole("button", { name: /Reunião x/ })).toBeInTheDocument();
   });
 
-  it("clique no vazio marca horário naquele dia e hora (15 em 15); clique no bloco só abre o painel", () => {
+  it("clique no vazio marca horário naquele dia e hora (de 30 em 30); clique no bloco só abre o painel", () => {
     const h = setup([appt("a", 26, 11, "Maria")]);
     const col = document.querySelector('[data-day="2026-11-25"]') as HTMLElement;
     // 56 px por hora, janela de 0 a 24 h: 560 px = 10:00.
@@ -75,6 +75,18 @@ describe("AgendaWeekView", () => {
     fireEvent.click(screen.getByRole("button", { name: /Maria/ }));
     expect(h.onAppointmentClick).toHaveBeenCalledWith("a");
     expect(h.onSlotClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("toque na metade de baixo dá a meia hora; logo após a abertura não volta para antes dela", () => {
+    const late: WeekResource[] = [{ ...resources[0], weekly: [{ weekday: 3, startMin: 555, endMin: 1080 }] }];
+    const model = buildWeekModel({ dates: DATES, tz: TZ, now: at(25, 10), appointments: [], internal: [], resources: late, filterResourceId: null });
+    const h = setup([], [], { model });
+    const col = document.querySelector('[data-day="2026-11-25"]') as HTMLElement;
+    // 56 px por hora: 602 = 10:45; 523 = 09:20.
+    fireEvent.click(col, { clientY: 602 });
+    expect(h.onSlotClick).toHaveBeenLastCalledWith("2026-11-25", 630);
+    fireEvent.click(col, { clientY: 523 });
+    expect(h.onSlotClick).toHaveBeenLastCalledWith("2026-11-25", 555);
   });
 
   it("dia que não aceita marcar (passado ou sem permissão) ignora o clique no vazio", () => {

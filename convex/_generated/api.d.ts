@@ -362,6 +362,7 @@ import type * as lib_memberMetrics from "../lib/memberMetrics.js";
 import type * as lib_memberScope from "../lib/memberScope.js";
 import type * as lib_memberScopeDb from "../lib/memberScopeDb.js";
 import type * as lib_memberScopeRest from "../lib/memberScopeRest.js";
+import type * as lib_memberView from "../lib/memberView.js";
 import type * as lib_messageEvents from "../lib/messageEvents.js";
 import type * as lib_messageRetry from "../lib/messageRetry.js";
 import type * as lib_messageSearch from "../lib/messageSearch.js";
@@ -1086,6 +1087,7 @@ declare const fullApi: ApiFromModules<{
   "lib/memberScope": typeof lib_memberScope;
   "lib/memberScopeDb": typeof lib_memberScopeDb;
   "lib/memberScopeRest": typeof lib_memberScopeRest;
+  "lib/memberView": typeof lib_memberView;
   "lib/messageEvents": typeof lib_messageEvents;
   "lib/messageRetry": typeof lib_messageRetry;
   "lib/messageSearch": typeof lib_messageSearch;

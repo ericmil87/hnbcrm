@@ -25,6 +25,7 @@ import { query, mutation, internalQuery, internalMutation, type MutationCtx, typ
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
 import { seesNoCustomerWork } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
+import { colleagueCards } from "./lib/memberView";
 import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
@@ -283,7 +284,7 @@ export const getContactWithLeads = query({
     const [stageMap, boardMap, assigneeMap] = await Promise.all([
       batchGet(ctx.db, leads.map(l => l.stageId)),
       batchGet(ctx.db, leads.map(l => l.boardId)),
-      batchGet(ctx.db, leads.map(l => l.assignedTo)),
+      batchGet(ctx.db, leads.map(l => l.assignedTo)).then(colleagueCards),
     ]);
     const leadsWithData = leads
       .map(lead => {

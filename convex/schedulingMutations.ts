@@ -313,6 +313,8 @@ type BookInput = {
   guestName?: string;
   depositPaidCents?: number;
   linkByName?: boolean;
+  /** Só na prévia (`BookArgs.partySize`). */
+  partySize?: number;
 };
 
 /**
@@ -401,7 +403,13 @@ async function previewRescheduleAs(
  * simula a remarcação desse agendamento (ver `previewRescheduleAs`).
  */
 export const previewBooking = mutation({
-  args: { ...staffBookFields, rescheduleAppointmentId: v.optional(v.id("schedAppointments")), fromAppointmentId: fromAppointmentArg },
+  args: {
+    ...staffBookFields,
+    rescheduleAppointmentId: v.optional(v.id("schedAppointments")),
+    fromAppointmentId: fromAppointmentArg,
+    /** Pessoas que virão juntas (1 a 4): a prévia segue sendo a da principal, mas as alternativas da recusa servem para todas. Ignorado ao remarcar. */
+    partySize: v.optional(v.number()),
+  },
   returns: bookResultValidator,
   handler: async (ctx, args) => {
     const { rescheduleAppointmentId, ...rest } = args;

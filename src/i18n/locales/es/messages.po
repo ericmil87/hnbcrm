@@ -923,6 +923,10 @@ msgstr "{count} abiertas"
 msgid "{count} abertas, {unread} não lidas"
 msgstr "{count} abiertas, {unread} no leídas"
 
+#: src/components/copilot/AssistantTurn.tsx
+msgid "{count} ações"
+msgstr "{count} acciones"
+
 #: src/lib/supportUi.ts
 msgid "{count} chamado com resposta"
 msgstr "{count} ticket con respuesta"
@@ -1270,10 +1274,6 @@ msgstr "{enviadas}/{total} enviadas"
 #: src/lib/onboardingAccount.ts
 msgid "{enviado} Ele vale por alguns minutos."
 msgstr "{enviado} Es válido por unos minutos."
-
-#: src/components/copilot/CopilotPanel.tsx
-msgid "{error} — tente enviar de novo."
-msgstr "{error} — intenta enviar de nuevo."
 
 #: src/components/settings/CentralSection.tsx
 msgid "{errorCount} com erro (serão ignoradas)"
@@ -1674,6 +1674,10 @@ msgstr "{membersCount} miembros"
 #: src/lib/agendaViewParams.ts
 msgid "{mes} de {year}"
 msgstr "{mes} de {year}"
+
+#: src/components/copilot/AssistantTurn.tsx
+msgid "{message} — tente enviar de novo."
+msgstr "{message} — intenta enviarlo de nuevo."
 
 #: src/components/inbox/ConversationListItem.tsx
 msgid "{messageCount} mensagem"
@@ -5316,6 +5320,10 @@ msgstr "La respuesta del medio cayó en esta franja: la mitad salió más rápid
 msgid "A resposta em áudio está desligada: em produção esta resposta iria em texto."
 msgstr "La respuesta en audio está desactivada: en producción esta respuesta iría en texto."
 
+#: src/components/copilot/AssistantTurn.tsx
+msgid "A resposta foi interrompida."
+msgstr "La respuesta se interrumpió."
+
 #: src/lib/agendaViewsCopy.ts
 msgid "A sala ou o profissional fechou"
 msgstr "La sala o el profesional cerró"
@@ -5511,9 +5519,13 @@ msgstr "Abriendo"
 msgid "Abrindo a conversa…"
 msgstr "Abriendo la conversación…"
 
-#: src/hooks/useCopilotStream.ts
-msgid "abrindo lead"
-msgstr "abriendo lead"
+#: src/lib/copilotToolLabels.ts
+msgid "Abrindo o grupo"
+msgstr "Abriendo el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Abrindo o lead"
+msgstr "Abriendo el lead"
 
 #: src/components/onboarding-chat/OnboardingTestScreen.tsx
 msgid "Abrindo o teste…"
@@ -5754,6 +5766,14 @@ msgstr "Abrir tarea {tituloTarefa}"
 #: src/components/DashboardOverview.tsx
 msgid "Abrir tarefas"
 msgstr "Abrir tareas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Abriu o grupo"
+msgstr "Abrió el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Abriu o lead"
+msgstr "Abrió el lead"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Ação"
@@ -6018,6 +6038,10 @@ msgstr "Add-on Grupos (solo Esencial)"
 #: src/pages/DevelopersPage.tsx
 msgid "Adia tarefa até data futura"
 msgstr "Pospone una tarea hasta una fecha futura"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Adiando tarefa"
+msgstr "Posponiendo la tarea"
 
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Adiar 1 h"
@@ -6286,6 +6310,10 @@ msgstr "Agrega otros campos al formulario para crear condiciones."
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Adicione pelo menos um horário"
 msgstr "Agrega al menos un horario"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Adiou tarefa"
+msgstr "Pospuso la tarea"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/groups/GroupsPage.tsx
@@ -7957,6 +7985,10 @@ msgstr "Tomado por {assumidoPor}"
 msgid "Assumindo conversa…"
 msgstr "Tomando la conversación…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Assumindo o repasse"
+msgstr "Asumiendo la derivación"
+
 #: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Assumindo…"
@@ -7995,6 +8027,10 @@ msgstr "Tomar con un toque"
 #: src/components/handoffs/AssumeFromPushDialog.tsx
 msgid "Assumir este pedido de ajuda?"
 msgstr "¿Tomar este pedido de ayuda?"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Assumiu o repasse"
+msgstr "Asumió la derivación"
 
 #: src/components/customize/CardGallery.tsx
 #: src/components/support/NewTicketForm.tsx
@@ -8552,6 +8588,10 @@ msgstr "Asigna un lead a un miembro del equipo."
 msgid "Atribuído a"
 msgstr "Asignado a"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Atribuindo o lead"
+msgstr "Asignando el lead"
+
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/lib/auditUtils.ts
@@ -8573,6 +8613,10 @@ msgstr "Asignar leads"
 #: src/lib/apiRegistry.ts
 msgid "Atribuir Tarefa"
 msgstr "Asignar tarea"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Atribuiu o lead"
+msgstr "Asignó el lead"
 
 #: src/components/catalog/item/ItemFormParts.tsx
 #: src/components/catalog/item/ItemReadView.tsx
@@ -8710,6 +8754,14 @@ msgstr "Actualizados"
 msgid "Atualizando funil…"
 msgstr "Actualizando embudo…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Atualizando o lead"
+msgstr "Actualizando el lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Atualizando tarefa"
+msgstr "Actualizando la tarea"
+
 #: src/components/funnel/FunnelPage.tsx
 #: src/components/settings/channels/ChannelsPanel.tsx
 #: src/components/settings/channels/ChannelTranscriptionToggle.tsx
@@ -8789,6 +8841,14 @@ msgstr "Actualizar tarea"
 msgid "Atualize para continuar"
 msgstr "Actualiza para continuar"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Atualizou o lead"
+msgstr "Actualizó el lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Atualizou tarefa"
+msgstr "Actualizó la tarea"
+
 #: src/components/campaigns/WhatsAppPreview.tsx
 #: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 #: src/lib/groupMedia.ts
@@ -8857,6 +8917,7 @@ msgstr "Automatizaciones"
 msgid "Automática (pelo meu ramo)"
 msgstr "Automática (según mi rubro)"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/notifications/TelegramCard.tsx
 #: src/components/settings/attendant/FollowUpForm.tsx
 #: src/lib/agendaExceptionsCopy.ts
@@ -9344,9 +9405,17 @@ msgstr "Busca tareas por texto"
 msgid "Busca tarefas por texto (título, descrição)."
 msgstr "Busca tareas por texto (título, descripción)."
 
-#: src/hooks/useCopilotStream.ts
-msgid "buscando contatos"
-msgstr "buscando contactos"
+#: src/lib/copilotToolLabels.ts
+msgid "Buscando buracos na agenda"
+msgstr "Buscando huecos en la agenda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Buscando contatos"
+msgstr "Buscando contactos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Buscando horários livres"
+msgstr "Buscando horarios libres"
 
 #: src/lib/bookingCopy.ts
 msgid "Buscando horários…"
@@ -9526,6 +9595,18 @@ msgstr "Buscar tareas"
 msgid "Buscar tarefas..."
 msgstr "Buscar tareas..."
 
+#: src/lib/copilotToolLabels.ts
+msgid "Buscou buracos na agenda"
+msgstr "Buscó huecos en la agenda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Buscou contatos"
+msgstr "Buscó contactos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Buscou horários livres"
+msgstr "Buscó horarios libres"
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "BYO: {provedorByo}"
 msgstr "BYO: {provedorByo}"
@@ -9686,6 +9767,10 @@ msgstr "Registra o importa {many} para enviar desde aquí."
 msgid "Cadastre ou importe o que você vende, com preço fixo, a partir de um valor ou sob consulta. Desligar esconde a tela e mantém os dados."
 msgstr "Registra o importa lo que vendes, con precio fijo, desde un valor o a consultar. Al desactivar se oculta la pantalla y los datos se conservan."
 
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Cadastre pelo botão de novo contato e ligue este horário a ele."
+msgstr "Regístralo con el botón de nuevo contacto y vincula este horario."
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Cadastre pelo botão de novo contato e siga direto para o horário."
 msgstr "Regístralo con el botón de nuevo contacto y sigue directo al horario."
@@ -9738,9 +9823,13 @@ msgstr "Casilla de verificación"
 msgid "calculado no lançamento"
 msgstr "se calcula al lanzar"
 
-#: src/hooks/useCopilotStream.ts
-msgid "calculando métricas"
-msgstr "calculando métricas"
+#: src/lib/copilotToolLabels.ts
+msgid "Calculando métricas"
+msgstr "Calculando métricas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Calculando o público da campanha"
+msgstr "Calculando el público de la campaña"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Calculando o que muda…"
@@ -9757,6 +9846,14 @@ msgstr "Calculando…"
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "Calcule o seu plano"
 msgstr "Calcula tu plan"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Calculou métricas"
+msgstr "Calculó métricas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Calculou o público da campanha"
+msgstr "Calculó el público de la campaña"
 
 #: src/pages/DevelopersPage.tsx
 msgid "Calendário"
@@ -10141,6 +10238,7 @@ msgstr "Cancela la cita"
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/campaigns/campaignUtils.ts
+#: src/components/copilot/OutcomeRow.tsx
 #: src/components/settings/ImportWizard.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -12091,6 +12189,10 @@ msgstr "Completado"
 msgid "Concluindo a conexão com a Meta…"
 msgstr "Finalizando la conexión con Meta…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Concluindo tarefa"
+msgstr "Completando la tarea"
+
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/catalog/CatalogImportModal.tsx
@@ -12143,6 +12245,10 @@ msgstr "Completar venta"
 #: src/components/cards/tasks/MyTasksCard.tsx
 msgid "Concluir: {taskTitle}"
 msgstr "Completar: {taskTitle}"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Concluiu tarefa"
+msgstr "Completó la tarea"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
@@ -12332,6 +12438,10 @@ msgstr "Revisamos el número hace poco. Podrás intentarlo de nuevo a las {clock
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Conferindo {done} de {total}…"
 msgstr "Revisando {done} de {total}…"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Conferindo o lançamento da campanha"
+msgstr "Revisando el lanzamiento de la campaña"
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "Conferir as respostas da IA contra a agenda"
@@ -12595,6 +12705,10 @@ msgstr "Confirmación sin lugar libre"
 msgid "Confirmações pelo WhatsApp"
 msgstr "Confirmaciones por WhatsApp"
 
+#: src/components/copilot/OutcomeRow.tsx
+msgid "Confirmada"
+msgstr "Confirmada"
+
 #: src/lib/vocab.ts
 msgid "Confirmado"
 msgstr "Confirmado"
@@ -12737,33 +12851,49 @@ msgstr "Consulta y reserva para que apruebes"
 msgid "Consulta tudo o que o membro vê; não grava nada."
 msgstr "Consulta todo lo que el miembro ve; no guarda nada."
 
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando a agenda"
+msgstr "Consultando la agenda"
+
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Consultando a conexão…"
 msgstr "Consultando la conexión…"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando a equipe"
-msgstr "consultando al equipo"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando a equipe"
+msgstr "Consultando el equipo"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando o funil"
-msgstr "consultando el embudo"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando o funil"
+msgstr "Consultando el embudo"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando o guia do atendente"
-msgstr "consultando la guía del asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando o guia do atendente"
+msgstr "Consultando la guía del asistente"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando os números da equipe"
-msgstr "consultando los números del equipo"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando o histórico da publicação"
+msgstr "Consultando el historial de la publicación"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando pipelines"
-msgstr "consultando embudos"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando o relatório da campanha"
+msgstr "Consultando el informe de la campaña"
 
-#: src/hooks/useCopilotStream.ts
-msgid "consultando respostas rápidas"
-msgstr "consultando respuestas rápidas"
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando os números da equipe"
+msgstr "Consultando los números del equipo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando pendências da agenda"
+msgstr "Consultando pendientes de la agenda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando pipelines"
+msgstr "Consultando pipelines"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultando respostas rápidas"
+msgstr "Consultando respuestas rápidas"
 
 #: src/components/settings/ExternalAgendaSection.tsx
 msgid "Consultar a agenda externa"
@@ -12782,6 +12912,46 @@ msgstr "Consulta los <0>Términos de uso</0> para ver los detalles sobre WhatsAp
 msgctxt "pacote de implantação"
 msgid "Consultoria sob medida"
 msgstr "Consultoría a medida"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou a agenda"
+msgstr "Consultó la agenda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou a equipe"
+msgstr "Consultó el equipo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou o funil"
+msgstr "Consultó el embudo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou o guia do atendente"
+msgstr "Consultó la guía del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou o histórico da publicação"
+msgstr "Consultó el historial de la publicación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou o relatório da campanha"
+msgstr "Consultó el informe de la campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou os números da equipe"
+msgstr "Consultó los números del equipo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou pendências da agenda"
+msgstr "Consultó pendientes de la agenda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou pipelines"
+msgstr "Consultó pipelines"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Consultou respostas rápidas"
+msgstr "Consultó respuestas rápidas"
 
 #: src/components/inbox/InboxFiltersSheet.tsx
 #: src/components/settings/registry.ts
@@ -13749,7 +13919,7 @@ msgstr "Copiar original"
 msgid "Copiar para quais dias? O que eles já tinham é substituído."
 msgstr "¿A qué días copiar? Lo que ya tenían se reemplaza."
 
-#: src/components/copilot/CopilotPanel.tsx
+#: src/components/copilot/AssistantTurn.tsx
 msgid "Copiar resposta"
 msgstr "Copiar respuesta"
 
@@ -14131,6 +14301,14 @@ msgstr "Creados"
 msgid "Criados ou resolvidos desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), em ordem crescente. A resposta traz syncedUntil para a próxima chamada"
 msgstr "Creados o resueltos desde este instante (ms o ISO; fecha sola = 00:00 en la zona horaria de la org), en orden creciente. La respuesta trae syncedUntil para la próxima llamada"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Criando campo personalizado"
+msgstr "Creando campo personalizado"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando contato"
+msgstr "Creando contacto"
+
 #: src/components/CreateContactModal.tsx
 msgid "Criando contato…"
 msgstr "Creando contacto…"
@@ -14152,9 +14330,37 @@ msgstr "Creando formulario..."
 msgid "Criando funil…"
 msgstr "Creando embudo…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Criando lead"
+msgstr "Creando lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando lead a partir do grupo"
+msgstr "Creando lead desde el grupo"
+
 #: src/components/funnel/QuickAddLead.tsx
 msgid "Criando lead…"
 msgstr "Creando lead…"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando pipeline"
+msgstr "Creando pipeline"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando rascunho de campanha"
+msgstr "Creando borrador de campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando rascunho de publicação"
+msgstr "Creando borrador de publicación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando resposta rápida"
+msgstr "Creando respuesta rápida"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criando tarefa"
+msgstr "Creando tarea"
 
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
@@ -14256,6 +14462,10 @@ msgstr "Crear contacto"
 #: src/lib/agendaNewContact.ts
 msgid "Criar e continuar"
 msgstr "Crear y continuar"
+
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Criar e ligar"
+msgstr "Crear y vincular"
 
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 msgid "Criar Experimento"
@@ -14457,6 +14667,42 @@ msgstr "Crea una contraseña para"
 #: src/lib/emailEntry.ts
 msgid "Crie uma senha."
 msgstr "Crea una contraseña."
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou campo personalizado"
+msgstr "Creó campo personalizado"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou contato"
+msgstr "Creó contacto"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou lead"
+msgstr "Creó lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou lead a partir do grupo"
+msgstr "Creó lead desde el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou pipeline"
+msgstr "Creó pipeline"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou rascunho de campanha"
+msgstr "Creó borrador de campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou rascunho de publicação"
+msgstr "Creó borrador de publicación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou resposta rápida"
+msgstr "Creó respuesta rápida"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Criou tarefa"
+msgstr "Creó tarea"
 
 #: src/components/AuditLogs.tsx
 #: src/components/AuditLogs.tsx
@@ -15984,6 +16230,7 @@ msgid "dia"
 msgstr "día"
 
 #: src/components/agenda/views/AgendaDayList.tsx
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/calendar/CalendarHeader.tsx
 #: src/components/cards/tasks/TasksPeriodCard.tsx
 #: src/components/cards/tasks/TasksPeriodCard.tsx
@@ -20191,6 +20438,10 @@ msgstr "Ejecutado"
 msgid "Executado pela IA"
 msgstr "Ejecutado por la IA"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Executando uma ação"
+msgstr "Ejecutando una acción"
+
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Executando…"
 msgstr "Ejecutando…"
@@ -20198,6 +20449,10 @@ msgstr "Ejecutando…"
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Executar agora"
 msgstr "Ejecutar ahora"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Executou uma ação"
+msgstr "Ejecutó una acción"
 
 #: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
 msgid "Exemplo"
@@ -24140,6 +24395,10 @@ msgstr "Escribe el código que recibiste por correo."
 msgid "Informe o dia e a hora."
 msgstr "Indica el día y la hora."
 
+#: src/lib/agendaQuickBook.ts
+msgid "Informe o dia."
+msgstr "Indica el día."
+
 #: src/lib/webhookUi.ts
 msgid "Informe o endereço do webhook."
 msgstr "Ingresa la dirección del webhook."
@@ -24610,6 +24869,10 @@ msgstr "Ir a la tarjeta"
 #: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Ir para o CRM"
 msgstr "Ir al CRM"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Ir para o fim"
+msgstr "Ir al final"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Ir para o pagamento"
@@ -25319,6 +25582,10 @@ msgstr "Recordatorios"
 msgid "Lembretes ao cliente"
 msgstr "Recordatorios al cliente"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Lendo a conversa"
+msgstr "Leyendo la conversación"
+
 #: src/components/inbox/GroupSummaryModal.tsx
 msgid "Lendo a conversa…"
 msgstr "Leyendo la conversación…"
@@ -25336,9 +25603,9 @@ msgstr "Leyendo el archivo y detectando las columnas…"
 msgid "Lendo o arquivo…"
 msgstr "Leyendo el archivo…"
 
-#: src/hooks/useCopilotStream.ts
-msgid "lendo o atendente"
-msgstr "leyendo el asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Lendo o atendente"
+msgstr "Leyendo el asistente"
 
 #: src/lib/catalogExportUi.ts
 msgid "Lendo o catálogo… {count}"
@@ -25386,6 +25653,14 @@ msgstr "Leer límite en Meta"
 #: src/pages/FeaturesPage.tsx
 msgid "Ler o manifesto"
 msgstr "Leer el manifiesto"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Leu a conversa"
+msgstr "Leyó la conversación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Leu o atendente"
+msgstr "Leyó el asistente"
 
 #: src/components/catalog/orders/FinishOrderDialog.tsx
 msgid "Leva o lead para a etapa de ganho do funil, com o total do pedido como valor."
@@ -25550,6 +25825,7 @@ msgid "Ligar a IA, modo de atendimento e ajustes do atendente"
 msgstr "Activar la IA, modo de atención y ajustes del asistente"
 
 #: src/components/agenda/detail/AppointmentExtras.tsx
+#: src/components/agenda/views/ClientPickerSheet.tsx
 msgid "Ligar a um contato"
 msgstr "Vincular a un contacto"
 
@@ -26140,13 +26416,29 @@ msgstr "Lista todos los miembros del equipo (personas e IA). Sin team: view en l
 msgid "Lista vazia"
 msgstr "Lista vacía"
 
-#: src/hooks/useCopilotStream.ts
-msgid "listando leads"
-msgstr "listando leads"
+#: src/lib/copilotToolLabels.ts
+msgid "Listando campanhas"
+msgstr "Listando campañas"
 
-#: src/hooks/useCopilotStream.ts
-msgid "listando tarefas"
-msgstr "listando tareas"
+#: src/lib/copilotToolLabels.ts
+msgid "Listando grupos"
+msgstr "Listando grupos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listando leads"
+msgstr "Listando leads"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listando publicações em grupos"
+msgstr "Listando publicaciones en grupos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listando suas tarefas"
+msgstr "Listando tus tareas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listando tarefas"
+msgstr "Listando tareas"
 
 #: src/lib/apiRegistry.ts
 msgid "Listar Atividades"
@@ -26211,6 +26503,30 @@ msgstr "Listar tareas"
 #: src/components/HandoffQueue.tsx
 msgid "Listas do Requer atenção"
 msgstr "Listas de Requiere atención"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou campanhas"
+msgstr "Listó campañas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou grupos"
+msgstr "Listó grupos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou leads"
+msgstr "Listó leads"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou publicações em grupos"
+msgstr "Listó publicaciones en grupos"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou suas tarefas"
+msgstr "Listó tus tareas"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Listou tarefas"
+msgstr "Listó tareas"
 
 #: src/lib/vocab.ts
 msgid "livre até '{hora}'"
@@ -28107,6 +28423,10 @@ msgstr "Mueve el lead a otra etapa"
 msgid "Move um lead para outra etapa do pipeline."
 msgstr "Mueve un lead a otra etapa del pipeline."
 
+#: src/lib/copilotToolLabels.ts
+msgid "Movendo o lead"
+msgstr "Moviendo el lead"
+
 #: src/components/funnel/LeadCard.tsx
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
@@ -28187,6 +28507,10 @@ msgstr "Mover a esta etapa al calificar"
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Mover uma tarefa para a coluna de conclusão marca a tarefa como concluída. O limite de WIP é apenas informativo."
 msgstr "Mover una tarea a la columna de finalización la marca como completada. El límite de WIP es solo informativo."
+
+#: src/lib/copilotToolLabels.ts
+msgid "Moveu o lead"
+msgstr "Movió el lead"
 
 #: src/components/funnel/FunnelPage.tsx
 msgid "Movido para {nomeEtapa}"
@@ -35305,6 +35629,10 @@ msgstr "Organización: {orgName}"
 msgid "Organizações"
 msgstr "Organizaciones"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Orientou o lançamento da campanha"
+msgstr "Orientó el lanzamiento de la campaña"
+
 #: src/components/reports/cards/labels.ts
 #: src/lib/vocab.ts
 msgid "origem"
@@ -36645,6 +36973,14 @@ msgstr "En pausa hasta mañana {hhmm}"
 msgid "Pausado automaticamente após 3 desfazeres na última hora; escolha Automático de novo para religar."
 msgstr "Pausado automáticamente tras 3 acciones deshechas en la última hora; elige Automático de nuevo para reactivarlo."
 
+#: src/lib/copilotToolLabels.ts
+msgid "Pausando a campanha"
+msgstr "Pausando la campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Pausando a publicação"
+msgstr "Pausando la publicación"
+
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -36704,6 +37040,14 @@ msgstr "Pausar si la entrega (✓✓) baja de"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausar se a taxa de resposta ficar abaixo de"
 msgstr "Pausar si la tasa de respuesta baja de"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Pausou a campanha"
+msgstr "Pausó la campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Pausou a publicação"
+msgstr "Pausó la publicación"
 
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 msgid "PDF"
@@ -36953,6 +37297,10 @@ msgstr "Pedidos vendidos"
 msgid "Pedindo à IA…"
 msgstr "Pidiendo a la IA…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Pedindo nova resposta ao atendente"
+msgstr "Pidiendo una nueva respuesta al asistente"
+
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Pedindo…"
@@ -37008,6 +37356,10 @@ msgstr "Pedir una sugerencia de respuesta"
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Pediu ajuda"
 msgstr "Pidió ayuda"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Pediu nova resposta ao atendente"
+msgstr "Pidió una nueva respuesta al asistente"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "pediu para não receber"
@@ -37118,11 +37470,12 @@ msgstr "Pendientes de la agenda: '{n}'"
 msgid "Pendente"
 msgstr "Pendiente"
 
-#: src/components/copilot/CopilotPanel.tsx
-msgid "Pensando..."
-msgstr "Pensando..."
+#: src/components/copilot/AssistantTurn.tsx
+msgid "Pensando"
+msgstr "Pensando"
 
 #: src/components/ai/AttendantSimulator.tsx
+#: src/components/copilot/CopilotPanel.tsx
 msgid "Pensando…"
 msgstr "Pensando…"
 
@@ -38108,9 +38461,17 @@ msgstr "Prefiero llenar un formulario"
 msgid "Preparando a exportação…"
 msgstr "Preparando la exportación…"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Preparando instrução ao atendente"
+msgstr "Preparando instrucción para el asistente"
+
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "Preparar resposta sugerida"
 msgstr "Preparar respuesta sugerida"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Preparou instrução ao atendente"
+msgstr "Preparó instrucción para el asistente"
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Pressione Enter ou vírgula para adicionar"
@@ -38523,37 +38884,189 @@ msgstr "Listo. Ya no recibirás esos correos. Los avisos de falla de pago contin
 msgid "Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda."
 msgstr "Listo. Puedes volver a ver este tutorial cuando quieras, desde el menú de ayuda."
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo ajuste de áudio e imagens"
-msgstr "proponiendo ajuste de audio e imágenes"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo ajuste de áudio e imagens"
+msgstr "Proponiendo ajuste de audio e imágenes"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo ajuste de follow-up"
-msgstr "proponiendo ajuste de seguimiento"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo ajuste de follow-up"
+msgstr "Proponiendo ajuste de seguimiento"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo ajuste no atendente"
-msgstr "proponiendo ajuste en el asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo ajuste no atendente"
+msgstr "Proponiendo ajuste en el asistente"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo ajuste no conhecimento do atendente"
-msgstr "proponiendo ajuste en el conocimiento del asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo ajuste no conhecimento do atendente"
+msgstr "Proponiendo ajuste en el conocimiento del asistente"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo mover vários leads"
-msgstr "proponiendo mover varios leads"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo aprovar agendamento"
+msgstr "Proponiendo aprobar la cita"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo o horário do atendente"
-msgstr "proponiendo el horario del asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo ativar a publicação"
+msgstr "Proponiendo activar la publicación"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo o modo do atendente"
-msgstr "proponiendo el modo del asistente"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo cancelar a campanha"
+msgstr "Proponiendo cancelar la campaña"
 
-#: src/hooks/useCopilotStream.ts
-msgid "propondo regras de repasse"
-msgstr "proponiendo reglas de derivación"
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo cancelar horário"
+msgstr "Proponiendo cancelar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo desfazer a mudança"
+msgstr "Proponiendo deshacer el cambio"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo excluir o lead"
+msgstr "Proponiendo eliminar el lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo fechar a agenda do dia"
+msgstr "Proponiendo cerrar la agenda del día"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo marcar horário"
+msgstr "Proponiendo agendar una cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo mover vários leads"
+msgstr "Proponiendo mover varios leads"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo mudar a situação do agendamento"
+msgstr "Proponiendo cambiar el estado de la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo o horário do atendente"
+msgstr "Proponiendo el horario del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo o modo do atendente"
+msgstr "Proponiendo el modo del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo publicar no grupo"
+msgstr "Proponiendo publicar en el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo reabrir a agenda do dia"
+msgstr "Proponiendo reabrir la agenda del día"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo recusar agendamento"
+msgstr "Proponiendo rechazar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo regras de repasse"
+msgstr "Proponiendo reglas de derivación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo remarcar horário"
+msgstr "Proponiendo reprogramar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo resolver o conflito"
+msgstr "Proponiendo resolver el conflicto"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propondo uma resposta ao cliente"
+msgstr "Proponiendo una respuesta al cliente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs ajuste de áudio e imagens"
+msgstr "Propuso ajuste de audio e imágenes"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs ajuste de follow-up"
+msgstr "Propuso ajuste de seguimiento"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs ajuste no atendente"
+msgstr "Propuso ajuste en el asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs ajuste no conhecimento do atendente"
+msgstr "Propuso ajuste en el conocimiento del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs aprovar agendamento"
+msgstr "Propuso aprobar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs ativar a publicação"
+msgstr "Propuso activar la publicación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs cancelar a campanha"
+msgstr "Propuso cancelar la campaña"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs cancelar horário"
+msgstr "Propuso cancelar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs desfazer a mudança"
+msgstr "Propuso deshacer el cambio"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs excluir o lead"
+msgstr "Propuso eliminar el lead"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs fechar a agenda do dia"
+msgstr "Propuso cerrar la agenda del día"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs marcar horário"
+msgstr "Propuso agendar una cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs mover vários leads"
+msgstr "Propuso mover varios leads"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs mudar a situação do agendamento"
+msgstr "Propuso cambiar el estado de la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs o horário do atendente"
+msgstr "Propuso el horario del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs o modo do atendente"
+msgstr "Propuso el modo del asistente"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs publicar no grupo"
+msgstr "Propuso publicar en el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs reabrir a agenda do dia"
+msgstr "Propuso reabrir la agenda del día"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs recusar agendamento"
+msgstr "Propuso rechazar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs regras de repasse"
+msgstr "Propuso reglas de derivación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs remarcar horário"
+msgstr "Propuso reprogramar la cita"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs resolver o conflito"
+msgstr "Propuso resolver el conflicto"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Propôs uma resposta ao cliente"
+msgstr "Propuso una respuesta al cliente"
 
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/LeadDocuments.tsx
@@ -38565,6 +39078,7 @@ msgstr "Propuesta"
 msgid "Proposta aprovada"
 msgstr "Propuesta aprobada"
 
+#: src/components/copilot/useProposals.ts
 #: src/components/copilot/useProposals.ts
 msgid "Proposta cancelada"
 msgstr "Propuesta cancelada"
@@ -41137,6 +41651,11 @@ msgstr "Responde, registra y agenda; no toca la configuración ni las claves."
 msgid "Respondendo {replyAuthor}"
 msgstr "Respondiendo a {replyAuthor}"
 
+#: src/components/copilot/AssistantTurn.tsx
+#: src/components/copilot/CopilotPanel.tsx
+msgid "respondendo…"
+msgstr "respondiendo…"
+
 #: src/components/dashboard/v2/cards/MyWaitingCard.tsx
 #: src/components/inbox/MessageActionsBar.tsx
 msgid "Responder"
@@ -41333,6 +41852,10 @@ msgstr "Respuesta en audio no disponible por el momento. Inténtalo de nuevo má
 msgid "Resposta enviada"
 msgstr "Respuesta enviada"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Resposta pronta"
+msgstr "Respuesta lista"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Resposta que falhou não conta."
 msgstr "Una respuesta fallida no cuenta."
@@ -41504,6 +42027,14 @@ msgstr "Resultado más reciente"
 msgid "Resuma as métricas do mês"
 msgstr "Resume las métricas del mes"
 
+#: src/lib/copilotToolLabels.ts
+msgid "Resumindo o grupo"
+msgstr "Resumiendo el grupo"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Resumiu o grupo"
+msgstr "Resumió el grupo"
+
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/customize/customizeCopy.ts
 #: src/components/handoffs/AttentionRow.tsx
@@ -41597,13 +42128,17 @@ msgstr "Resúmenes de grupo"
 msgid "Retém dados ({retencao}) · residência {residencia}"
 msgstr "Retiene datos ({retencao}) · residencia {residencia}"
 
-#: src/hooks/useCopilotStream.ts
-msgid "retirando proposta"
-msgstr "retirando propuesta"
+#: src/lib/copilotToolLabels.ts
+msgid "Retirando proposta"
+msgstr "Retirando la propuesta"
 
 #: src/components/catalog/item/ItemFlags.tsx
 msgid "Retirar"
 msgstr "Retirar"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Retirou proposta"
+msgstr "Retiró la propuesta"
 
 #: src/pages/DevelopersPage.tsx
 msgid "Retoma uma campanha pausada"
@@ -41616,6 +42151,10 @@ msgstr "Reanuda una campaña pausada. Acto de una persona: la clave de un miembr
 #: src/components/campaigns/campaignUtils.ts
 msgid "Retomada"
 msgstr "Reanudada"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Retomando a campanha"
+msgstr "Reanudando la campaña"
 
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/CampaignDetail.tsx
@@ -41651,6 +42190,10 @@ msgstr "Reanudar escena"
 #: src/components/settings/DataSection.tsx
 msgid "Retomar importação"
 msgstr "Retomar importación"
+
+#: src/lib/copilotToolLabels.ts
+msgid "Retomou a campanha"
+msgstr "Reanudó la campaña"
 
 #: src/pages/DevelopersPage.tsx
 msgid "Retorna a ficha completa de um item"
@@ -42010,6 +42553,10 @@ msgstr "Sala creada"
 #: src/lib/vocab.ts
 msgid "Sala fechada"
 msgstr "Sala cerrada"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Sala ou profissional"
+msgstr "Sala o profesional"
 
 #: src/lib/bookingCopy.ts
 msgid "Sala ou profissional trocado"
@@ -42658,6 +43205,7 @@ msgstr "Sin la regla (en orden de horario)"
 
 #: src/components/CampaignsPage.tsx
 #: src/components/groups/GroupsPage.tsx
+#: src/components/TeamPage.tsx
 msgid "Sem acesso"
 msgstr "Sin acceso"
 
@@ -44198,6 +44746,10 @@ msgstr "Solo leads en etapas abiertas sin mensaje del equipo (persona o IA) desd
 #: src/components/inbox/ConversationLanguageChip.tsx
 msgid "Só neste aparelho."
 msgstr "Solo en este dispositivo."
+
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Só o essencial para ligar. Você completa o cadastro depois em Contatos."
+msgstr "Solo lo esencial para vincular. Completas el registro después en Contactos."
 
 #: src/lib/agendaNewContact.ts
 msgid "Só o essencial para marcar. Você completa o cadastro depois em Contatos."
@@ -47906,6 +48458,10 @@ msgstr "Vale para todos los productos de IA; cada uno puede sobrescribirlo en \"
 msgid "Vale por {mesesPacote} meses, para quem tem meses de pico. Para contratar, fale com a gente."
 msgstr "Vale por {mesesPacote} meses, para quien tiene meses pico. Para contratarlo, habla con nosotros."
 
+#: src/components/copilot/ProposalCards.tsx
+msgid "vale por mais {minutes} min"
+msgstr "vale {minutes} min más"
+
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver desligada em Configurações → IA."
 msgstr "Vale solo para esta sala. No pasa nada mientras la IA en grupos esté desactivada en Configuración → IA."
@@ -48347,6 +48903,10 @@ msgstr "Vence solo cuando pasa el horario"
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Vencedor declarado. Experimento encerrado."
 msgstr "Ganador declarado. Experimento finalizado."
+
+#: src/components/copilot/OutcomeRow.tsx
+msgid "Venceu"
+msgstr "Venció"
 
 #: src/components/teamReport/copy.ts
 msgid "venceu {ago}"
@@ -49269,6 +49829,10 @@ msgstr "No tienes permiso para importar {many}. Pídeselo a quien gestiona el eq
 #: src/lib/bookingCopy.ts
 msgid "Você não tem permissão para marcar horário"
 msgstr "No tienes permiso para agendar horarios"
+
+#: src/components/TeamPage.tsx
+msgid "Você não tem permissão para ver a equipe. Peça a um administrador."
+msgstr "No tienes permiso para ver el equipo. Pídeselo a un administrador."
 
 #: src/components/CampaignsPage.tsx
 msgid "Você não tem permissão para ver campanhas. Peça a um administrador."

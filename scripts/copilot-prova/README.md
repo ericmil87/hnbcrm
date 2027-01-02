@@ -137,9 +137,9 @@ O gancho para um segundo modelo como juiz existe em `juiz.ts`, desligado: ele do
 
 Definidos em `convex/lib/llm/registry.ts` (`DEFAULT_MODELS`). `painel` e `telegram` seguem o que estiver lá.
 
-| Superfície | Modelo em 27/12/2026 |
+| Superfície | Modelo em 02/01/2027 |
 |---|---|
-| `painel` | `kimi-k2.7-code` |
+| `painel` | `deepseek-flash-latest` |
 | `telegram` | `deepseek-flash-latest` |
 
 `deepseek-flash-latest` é um **apelido**: o OpenRouter troca o modelo por trás dele sem avisar, e aí a rodada de depois mede outro modelo. Quando a resposta traz a versão, o piloto já monta o comando com ela no lugar do apelido; falta só você preencher o `--preco`.

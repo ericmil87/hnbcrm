@@ -2,6 +2,69 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Agenda: a IA deixa de travar em conversas simples
+
+- **Pedido para mais de uma pessoa.** "Para mim e Caio", "quero levar minha irmã comigo amanhã" e "somos 4 amigos… todos já fomos aí" agora são entendidos como grupo. Antes, a IA perguntava de novo e acabava passando para a equipe.
+- **Vaga para todos, ou nada.** Se a IA procurou horário para uma pessoa e o cliente diz depois que são duas, ela agora procura de novo para duas. Antes, podia registrar uma vaga só e responder como se fossem duas.
+- **Menos "Vou confirmar os horários com a equipe".** Frases como "hoje a clínica está fechada", "a gente atende das 9h às 12h" e "combinado, quando souber o dia me chama" não são mais confundidas com horário marcado. A proteção contra confirmar um horário que não existe continua igual.
+- **A mensagem do sinal chega ao cliente.** "Aviso com menos de 12h", "de 45 minutos a uma hora" e "as duas são primeira vez", "as duas ficam juntas" eram lidos como hora marcada, e a mensagem com o Pix era trocada por um texto padrão.
+- **"Hoje está cheio" só quando está.** Se não há vaga à tarde, mas há às 18h, a IA agora oferece as 18h. E, quando ela consulta só a tarde, não diz mais que as 18h estão ocupadas sem ter olhado.
+- **O motivo verdadeiro quando o horário não dá.** Em cima da hora, a IA não diz mais que está ocupado: avisa que está perto demais, chama a equipe para ver um encaixe e oferece os próximos horários. Cheio, fechado e "não cabe o grupo" também são ditos como são.
+- **Ninguém fica sem resposta.** Se a IA repete a mesma busca sem conseguir, o cliente recebe uma mensagem e a equipe é avisada.
+- **Teste da IA com grupo e sinal.** No simulador do Atendente, a marcação agora se completa ao longo da conversa, inclusive para grupo com sinal.
+- **Consulta de horários mais direta.** A IA não perde mais a primeira busca por escrever o serviço com a duração junto, como em "Sessão (1 h)".
+
+### Agenda: mais rápida no dia a dia
+
+- **O "+" abre a marcação rápida.** Com a marcação rápida ligada, o "+" e os outros botões "Marcar horário" abrem a folha curta no dia que está na tela, com a hora sugerida. Dia, hora e sala podem ser trocados ali mesmo.
+- **Nomes das salas legíveis no celular.** Com várias colunas na tela, o nome ocupa até duas linhas, em vez de "Sal…".
+- **O toque marca a hora certa.** Tocar num horário vazio preenche a hora cheia ou a meia hora, em vez de 11:15. Arrastar continua de 15 em 15 minutos.
+- **Horário sugerido para o grupo inteiro.** Quando o grupo não cabe no horário pedido, as sugestões comportam todas as pessoas, e a escolhida é marcada nas salas oferecidas.
+- **Agenda a um toque.** No celular, quem não vê todos os itens principais, como o perfil "Só agenda", ganha Agenda, Contatos e Tarefas nos lugares vagos da barra de baixo, conforme o que pode acessar.
+- **Outros ajustes.** "Ligar a um contato" não aparece mais com o título "Marcar horário", e a tela Equipe avisa quando a pessoa não tem permissão para vê-la.
+
+### Equipe
+
+- **Quem não tem permissão de ver a equipe recebe só o básico dos colegas.** Nome, foto, papel e situação continuam aparecendo para escolher responsável, mencionar e filtrar. E-mail e permissões ficam para quem pode ver a equipe; cada pessoa segue vendo o próprio cadastro. Para administradores e gerentes nada muda na página Equipe.
+
+### Para quem integra pela API ou pelo MCP
+
+- **Pessoas dentro de leads, conversas, mensagens, repasses, tarefas e comentários vêm em formato curto.** Os campos `assignee`, `creator`, `author`, `sender`, `fromMember`, `toMember` e `acceptedBy` trazem `_id`, `name`, `type`, `role`, `status`, `removed` (novo: `true` quando a pessoa saiu da equipe) e, nos agentes de IA, `agentProfile.kind`. O `email` vem quando a chave tem a permissão de ver a equipe (`team: view`). Os nomes e o lugar dos campos que já existiam não mudaram.
+- **Se a sua integração casa pessoas por e-mail, confira a chave.** Chaves de papel `agent` e `ai` não têm `team: view` por padrão e por isso deixam de receber o `email` dentro dos registros. Use ou crie uma chave com `team: view`; a pessoa dona da chave também precisa dessa permissão.
+- **O que fazer se a sua integração usava outros campos.** Consulte `GET /api/v1/team-members` com uma chave que tenha `team: view` e cruze pelo `_id`. Quem usa só o nome, o papel ou o `_id` não precisa mudar nada. No MCP, a ferramenta equivalente é `crm_list_team`, e não é preciso atualizar o pacote.
+
+## [0.107.0] - 2027-01-02
+
+### Conversa do Copiloto mais calma
+
+- **Uma resposta por bloco.** Cada pedido seu agora gera um bloco só de resposta. Antes, a mesma resposta aparecia em vários blocos, alguns repetidos ou vazios, e um deles sumia no fim. Acima do texto, uma linha discreta diz o que o Copiloto fez ("Consultou o funil · Criou tarefa"); quando são muitas ações, ela se recolhe.
+- **O que você confirmou fica na conversa.** Proposta confirmada, cancelada ou vencida vira uma linha fixa no ponto da conversa em que aconteceu, com a hora e o resultado, e continua lá depois de recarregar a página. Antes, o cartão sumia e sobrava só um aviso de alguns segundos.
+- **Nomes em português.** As ações aparecem com nome ("Propôs excluir o lead", "Criou tarefa"), em português, espanhol e inglês, no lugar de termos técnicos.
+- **Validade do cartão sem confusão.** O cartão diz quanto tempo falta ("vale por mais 12 min"), e o Copiloto fala da validade como ela é, sem arredondar para "meia-noite".
+- **A tela não puxa você para o fim.** Se você subiu para ler, a conversa não desce sozinha; um botão leva ao fim. O botão de copiar aparece também no celular e copia a resposta inteira.
+- **Resposta interrompida não fica girando.** Se uma resposta falha no meio, o bloco mostra o que chegou e diz que foi interrompida.
+
+### Copiloto com modelo novo e instruções mais firmes
+
+- **Modelo padrão do painel.** O Copiloto do app passa a usar o DeepSeek Flash, que numa comparação com casos reais acertou mais e custa cerca de um sexto; as respostas podem levar uns 3 segundos a mais. O modelo anterior fica de reserva e responde se o principal falhar. Contas que tinham o modelo anterior gravado nas configurações são trocadas em seguida, uma a uma; contas com chave própria de outro provedor continuam no modelo que já usavam.
+- **Aviso de disponibilidade vira proposta.** Ao contar que está lotada, fechada ou quando volta, o Copiloto já propõe o aviso para o Atendente IA, em vez de devolver um menu de opções. Ele grava só o que você disse, sem inventar data de volta.
+- **"Assuma as conversas" gera uma pergunta.** Diante de uma ordem vaga sobre quem atende, o Copiloto pergunta uma vez se o Atendente IA cuida ou se é você quem assume, sem agir antes.
+
+### Lembretes e tarefas pelo Copiloto
+
+- **"Me lembre em 30 minutos" cria um lembrete de verdade.** Antes, o Copiloto criava uma tarefa comum, que não avisava ninguém. Agora ele cria um lembrete, que avisa na hora marcada no sino do app e, se você ativou esses avisos, no celular e no Telegram.
+- **Alterar em vez de duplicar.** O Copiloto muda título, descrição, prioridade, prazo e lembrete de uma tarefa sua que já existe. Antes, ao pedir outro prazo, ele criava uma segunda tarefa igual. Se ele tentar criar uma tarefa com o mesmo título de outra criada há poucos minutos, recebe um aviso e altera a que já existe.
+- **A tarefa recém-criada aparece na lista.** Ao listar suas tarefas logo depois de criar uma, o Copiloto já a enxerga.
+- **Excluir lead avisa das tarefas.** O cartão de exclusão diz quantas tarefas abertas estão ligadas ao lead; elas continuam existindo, sem o vínculo.
+
+### Correções em Tarefas
+
+- **Lembrete reagendado volta a avisar.** Um lembrete que já tinha avisado e recebia um prazo novo não avisava de novo. Agora avisa, na tela de Tarefas, pela API e pelo Copiloto.
+- **Prazo novo vale mais que o adiamento antigo.** Mudar o prazo de uma tarefa adiada limpa o adiamento, para o aviso sair na hora nova.
+- **Lembrete que voltou a ser tarefa comum não avisa mais.**
+
 ## [0.106.0] - 2027-01-01
 
 ### Cartões de confirmação do Copiloto mais claros
@@ -1373,7 +1436,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 - Preferências: coluna "No aparelho" só nos avisos que têm esse canal; "Ocultar prévia" da organização não depende do aparelho do administrador; nota sobre o e-mail de reserva; textos "avisos no aparelho" e "Tela de Início" padronizados; a pausa cita a exceção do pedido de ajuda urgente.
 - O selo do ícone do app segue o mesmo teto (20) do aviso no aparelho. Sair mostra uma tela de espera e não repete o encerramento.
 
-
 ### Busca sem acento
 
 - A busca de Conversas (contatos e mensagens), a pesquisa dentro da conversa e a busca de Contatos não diferenciam mais acentos nem maiúsculas: "antonio" acha "Antônio", "reboucas" acha "Rebouças" e "REBOUÇAS" também.
@@ -1519,7 +1581,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 ### Segurança
 
 - Os e-mails automáticos agora escapam o texto vindo de clientes, formulários e equipe (título do lead, prévia da mensagem, comentários, nomes), e os links dos botões só aceitam https ou caminho do app.
-
 
 ### Navegação e Configurações
 

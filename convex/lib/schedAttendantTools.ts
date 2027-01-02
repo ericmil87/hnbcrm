@@ -14,7 +14,10 @@
  */
 import type { AgentToolSpec } from "./agentTools";
 import { MAX_OFFERS } from "./schedConstants";
+import type { PartySignal } from "./schedIntent";
+import type { UnavailableReason } from "./schedSearch";
 import { type LocalDate, localDateOf, minutesOfDay, weekdayOf } from "./schedTime";
+import { periodWindow } from "./schedRelativeDates";
 
 export const FIND_TOOL = "findAvailableTimes";
 export const BOOK_TOOL = "bookOfferedTime";
@@ -92,7 +95,7 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
         people: {
           type: "integer",
           description:
-            'Quantas pessoas vão juntas no mesmo horário (1 a 4). Se o cliente citou outra pessoa junto ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha"), passe 2 ou mais; na dúvida, pergunte ao cliente quantas são ANTES de consultar. Omita só quando é para uma pessoa.',
+            'Quantas pessoas vão juntas no mesmo horário (1 a 4). Se o cliente citou outra pessoa junto ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha"), passe 2 ou mais; na dúvida, pergunte ao cliente quantas são ANTES de consultar. Informe SEMPRE: 1 quando só uma pessoa vai ser atendida.',
         },
         time: {
           type: "string",
@@ -104,7 +107,9 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
             "Opcional: nome do profissional ou da sala que o CLIENTE pediu, como ele escreveu. O sistema só confirma quando acha um único recurso com esse nome; senão devolve horários sem filtro e avisa.",
         },
       },
-      ["service", "dateRef"]
+      // `people` obrigatório para o modelo sempre declarar o tamanho: opcional, ele omitia e repetia a mesma busca depois da recusa. O
+      // executor segue aceitando a falta (modelo que ignora o esquema).
+      ["service", "dateRef", "people"]
     ),
     permission: { category: "agenda", level: "view_own" },
     audience: "attendant",
@@ -238,6 +243,84 @@ export function formatOfferLine(code: string, startTime: number, now: number, tz
 }
 
 const PERIOD_LABEL: Record<SchedPeriod, string> = { manha: "de manhã", tarde: "à tarde", noite: "à noite", qualquer: "" };
+
+/**
+ * O que a busca por turno NÃO olhou. "À tarde" acaba antes das 18h: sem isto, "estes são TODOS os horários" fazia a IA dizer que as 18h,
+ * livres, estavam ocupadas (simulação de 29/12).
+ */
+const PERIOD_UNSEEN: Partial<Record<SchedPeriod, string>> = {
+  manha: "Esta busca só olhou ANTES das 12h; de 12h em diante NÃO foi consultado",
+  tarde: "Esta busca só olhou de 12h até ANTES das 18h; 18h e depois (fim do dia) NÃO foi consultado, nem a manhã",
+  noite: "Esta busca só olhou de 18h em diante; antes disso NÃO foi consultado",
+};
+function periodUnseenLines(period: SchedPeriod | undefined): string[] {
+  const unseen = period && PERIOD_UNSEEN[period];
+  return unseen ? [`${unseen}: não diga que está ocupado nem que não tem. Se puder servir ao cliente, consulte de novo SEM period antes de responder.`] : [];
+}
+
+/** Só os motivos que NÃO dizem se um profissional específico está ocupado ou de folga (busca filtrada por nome: ver `professionalLines`). */
+const NEUTRAL_REASONS: readonly UnavailableReason[] = ["antecedencia", "longe", "grade", "passou"];
+export const reasonForProfessional = (r: UnavailableReason | undefined): UnavailableReason | undefined => (r && NEUTRAL_REASONS.includes(r) ? r : undefined);
+
+/**
+ * Até esta antecedência mínima, "em cima da hora" é encaixe e vale chamar a equipe. Acima dela (ex.: 24 h) é regra da casa: mandar repassar
+ * transformava todo "tem hoje?" em atendimento humano.
+ */
+export const SQUEEZE_IN_MAX_NOTICE_MIN = 180;
+const isHouseRule = (noticeMin: number | undefined): noticeMin is number => noticeMin !== undefined && noticeMin > SQUEEZE_IN_MAX_NOTICE_MIN;
+/** "1 dia", "2 dias", "4 horas": por extenso, para não parecer hora marcada ("24h"). */
+function formatNotice(min: number): string {
+  if (min % 1440 === 0) return min === 1440 ? "1 dia" : `${min / 1440} dias`;
+  return min % 60 === 0 ? `${min / 60} horas` : formatDuration(min);
+}
+
+/**
+ * Até que hora local vale o "em cima da hora". Sem o limite às claras o modelo aplicava o aviso às próprias ofertas ("18h está muito em
+ * cima", às 16:23). `undefined` = o limite cai em outro dia.
+ */
+export function noticeLimitLabel(now: number, tz: string, noticeMin: number): string | undefined {
+  const at = now + noticeMin * 60_000;
+  return localDateOf(at, tz) === localDateOf(now, tz) ? formatTimeLabel(minutesOfDay(at, tz)) : undefined;
+}
+const LISTED_OK = "Os horários listados abaixo PODEM ser marcados normalmente: ofereça-os.";
+const squeezeIn = (limit: string | undefined): string =>
+  `${LISTED_OK} Só se o cliente insistir em algo ${limit ? `antes das ${limit}` : "mais cedo que eles"}, chame requestHandoff (motivo: encaixe em cima da hora) e diga que a equipe vai ver se consegue; não prometa o encaixe.`;
+
+/**
+ * Por que não deu, e o que dizer. Sem isto o modelo lia "INDISPONÍVEL" e respondia "já está ocupado" com a agenda vazia, quando o que barrava
+ * era a antecedência mínima (simulação com nota). `exact` = o cliente pediu uma hora; senão, um dia ou turno. `noticeMin` = a antecedência configurada.
+ */
+function reasonText(reason: UnavailableReason | undefined, exact: boolean, noticeMin?: number, listed?: { limit: string | undefined }): string {
+  const what = exact ? "esse horário" : "esse pedido";
+  switch (reason) {
+    case "antecedencia":
+      if (isHouseRule(noticeMin)) {
+        return `MOTIVO: antecedência mínima. NÃO está ocupado nem cheio: nunca diga isso. Diga que para marcar por aqui é preciso pelo menos ${formatNotice(noticeMin)} de antecedência e ofereça os próximos horários. É a regra da casa: não repasse para a equipe por causa disso.`;
+      }
+      if (listed) {
+        return `MOTIVO: em cima da hora: para marcar por aqui, só ${listed.limit ? `o que começa antes das ${listed.limit} está em cima da hora (limite para você, não diga essa hora ao cliente)` : "o que foi pedido está em cima da hora"}. NÃO está ocupado nem cheio: nunca diga isso. ${squeezeIn(listed.limit)}`;
+      }
+      return `MOTIVO: em cima da hora (antecedência mínima). NÃO está ocupado nem cheio: nunca diga isso. Diga que está muito em cima da hora para marcar por aqui e que a equipe vai ver se consegue um encaixe; chame requestHandoff (motivo: encaixe em cima da hora, com o que ele pediu) na mesma rodada da resposta e ofereça também os próximos horários, se houver. Não prometa o encaixe.`;
+    case "longe":
+      return `MOTIVO: ${what} está além do limite de dias para marcar. NÃO está ocupado: diga que a agenda ainda não abre para essa data e ofereça uma data mais próxima.`;
+    case "grade":
+      return "MOTIVO: não se começa atendimento exatamente nesse minuto. NÃO está ocupado: ofereça os horários próximos da lista.";
+    case "grupo":
+      return `MOTIVO: há vaga, mas não cabe o grupo todo ao mesmo tempo. Não diga que está cheio: diga que para todas as pessoas juntas não cabe ${exact ? "nesse horário" : "nesse pedido"} e ofereça outro; se quiserem horários diferentes, chame requestHandoff.`;
+    case "cheio":
+      return `MOTIVO: sem vaga, ${what} já está preenchido. Pode dizer que não há mais vaga; nunca diga quem marcou.`;
+    case "passou":
+      return `MOTIVO: ${what} já passou. Não diga que está ocupado; ofereça o próximo.`;
+    case "fechado":
+      return `MOTIVO: não há atendimento ${exact ? "nesse horário" : "nesse período"} (fora do funcionamento ou fechado). NÃO diga que está ocupado nem cheio, nem explique por quê.`;
+    default:
+      return "O motivo não foi informado: não diga que está ocupado nem cheio, só que esse não dá para marcar por aqui.";
+  }
+}
+
+/** Preferência de sala não existe na busca: sem dizer isto o modelo inventava que "a agenda não abriu". */
+export const ROOM_PREFERENCE_TEXT =
+  'Salas: aqui não dá para escolher sala nem pedir salas separadas (o sistema junta o grupo quando cabe). Se o cliente fizer questão de salas separadas, NÃO diga que não há vaga nem que a agenda não abriu: diga que anotou a preferência e que a equipe organiza, e chame requestHandoff com esse pedido.';
 
 /** "Você pediu: qui, 26/11/2026, à tarde, para 2 pessoas." Eco de como o servidor entendeu o pedido. */
 export function formatEcho(echo: string, period: SchedPeriod | undefined, people: number | undefined): string {
@@ -374,6 +457,72 @@ export function newPeopleOf(input: { people: number; said: number | undefined; h
   return { ask: false, newPeople: Math.min(said, most), markHouse: said === 0 && !house };
 }
 
+/**
+ * A oferta foi consultada para menos gente do que o cliente quer? A vaga foi conferida só para `people`: reservar assim registrava UMA pessoa
+ * e dizia "os dois" ao cliente (simulação de 29/12). `said` = quantas pessoas novas a IA informou; `party` = o que a CONVERSA diz sobre
+ * quantas pessoas vão (`partySignalOf`). `null` = pode seguir.
+ *  - o cliente disse que é só ele: segue sempre (um `said` maior é engano da IA e é cortado em `newPeopleOf`);
+ *  - grupo maior que a oferta: recusa e manda consultar com o número certo;
+ *  - outra pessoa citada sem dizer se é atendida: recusa UMA vez para perguntar; o mesmo código vale depois da resposta.
+ * `coupleUnit` = serviço de casal em que uma vaga já são as duas pessoas.
+ */
+export function offerTooSmall(input: { people: number; said: number | undefined; party: PartySignal; coupleUnit?: boolean }): ToolText | null {
+  const { people, said, party } = input;
+  if (party === false) return null;
+  const size = Math.max(said ?? 0, typeof party === "number" ? party : 0);
+  if (input.coupleUnit && people === 1 && size <= 2) return null;
+  const alone = 'Se ele disser que é só uma pessoa, reserve com este MESMO código (ou consulte com people = 1).';
+  if (people === 1 && size <= 1 && (party === "duvida" || party === "casal")) {
+    return toolError(
+      "oferta_para_menos_pessoas",
+      `Nada foi registrado ainda: este código é para 1 pessoa e não está claro se mais alguém vai ser ATENDIDO junto (pode ser só companhia). Responda ao cliente fazendo SÓ esta pergunta, sem citar dia nem hora: "Mais alguém vai ser atendido com você?" ${alone} Se forem 2 a ${MAX_PEOPLE}, chame findAvailableTimes com people = o número.`
+    );
+  }
+  if (size <= people && !(people === 1 && party === true)) return null;
+  const count = people === 1 ? "1 pessoa" : `${people} pessoas`;
+  // Código de 1: a IA pode ter escolhido 1 de propósito ("eu e meu marido, pro nosso filho"). Mandar buscar para 2 faria duas reservas; pergunta antes.
+  if (people === 1 && size <= MAX_PEOPLE) {
+    return toolError(
+      "oferta_para_menos_pessoas",
+      `Nada foi registrado: este código é para 1 pessoa e a conversa cita ${size > 1 ? size : "mais de uma"}. Responda ao cliente fazendo SÓ esta pergunta, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?" ${alone} Só se ele disser 2 ou mais, chame findAvailableTimes com people = o número e a mesma data e hora (time); se ele acabou de responder isso, não pergunte de novo.`
+    );
+  }
+  return toolError(
+    "oferta_para_menos_pessoas",
+    size > MAX_PEOPLE
+      ? `Nada foi registrado: este código foi consultado para ${count} e são ${size}. Mais de ${MAX_PEOPLE} é com a equipe: chame requestHandoff.`
+      : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora: "Quantas pessoas vão ser atendidas nesse horário?"`
+  );
+}
+
+/**
+ * O cliente só disse o turno ("Tarde") e mais de um horário do MESMO lote de ofertas cabe nele: a IA reservava o primeiro. `null` = pode seguir.
+ */
+export function ambiguousPeriod(
+  offer: { batch: number },
+  shown: ReadonlyArray<{ batch: number; startTime: number }>,
+  period: "manha" | "tarde" | "noite" | undefined,
+  now: number,
+  tz: string
+): ToolText | null {
+  if (!period) return null;
+  const win = periodWindow(period);
+  const fits = shown.filter((o) => {
+    const m = minutesOfDay(o.startTime, tz);
+    return o.batch === offer.batch && m >= win.startMin && m < win.endMin;
+  });
+  if (fits.length < 2) return null;
+  return toolError(
+    "escolha_de_horario",
+    `Nada foi registrado: o cliente só disse o período (${PERIOD_LABEL[period]}) e mais de um horário oferecido cabe nele: ${fits.map((o) => formatSlotText(o.startTime, now, tz)).join("; ")}. NÃO escolha por ele: pergunte qual desses ele prefere e espere a resposta. Depois reserve com o código do escolhido.`
+  );
+}
+
+/** Serviço de casal (pelo nome) em que UMA vaga já são as duas pessoas: nenhum recurso dele recebe dois atendimentos juntos. */
+export function isCoupleUnit(service: { name: string; splitParty?: boolean }, groupRoom: boolean): boolean {
+  return /\bcasa(?:l|is)\b/.test(normalizeText(service.name)) && service.splitParty !== true && !groupRoom;
+}
+
 export function askIfCameBefore(people: number): ToolText {
   return toolError(
     "falta_saber_se_ja_veio",
@@ -398,6 +547,9 @@ export function parseBookArgs(argsJson: string): { ok: true; offer: string; newP
 
 export type ServiceChoice = { id: string; name: string; durationMin: number };
 
+/** O conteúdo do parêntese da lista do contexto: "1 h", "1 h 30 min", "45 min", "1h30", "1 h, R$ 150,00" (texto já normalizado). */
+const DURATION_NOTE = /^(?:\d{1,3}\s*(?:h|hs|hora|horas|min|mins|minuto|minutos)|\d{1,2}\s*(?:h|hora|horas)\s*(?:e\s*)?\d{1,2}\s*(?:min|minutos)?)(?:\s*,\s*[a-z]{0,3}\$\s*[\d.,]+)?$/;
+
 /**
  * Serviço citado pelo modelo: nome exato (sem acento nem caixa). Acima de `MAX_SERVICES_IN_PROMPT` serviços a lista
  * do prompt é cortada, então um nome parcial único também vale. Ambíguo ou desconhecido: `null` (quem chama devolve a
@@ -409,6 +561,14 @@ export function matchService<T extends ServiceChoice>(services: readonly T[], in
   const exact = services.filter((s) => normalizeText(s.name) === wanted);
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) return null;
+  // O contexto lista "Sessão (1 h)" e o modelo repete a linha inteira: sem isto a primeira busca de cada conversa era recusada (simulação de 29/12).
+  // Só duração (e o preço que a lista põe ao lado): "Massagem (casal)" é OUTRO serviço, não "Massagem".
+  const paren = /^(.*\S)\s*\(([^()]*)\)$/.exec(wanted);
+  const bare = paren && DURATION_NOTE.test(paren[2].trim()) ? paren[1] : "";
+  if (bare) {
+    const named = services.filter((s) => normalizeText(s.name) === bare);
+    if (named.length > 0) return named.length === 1 ? named[0] : null;
+  }
   if (services.length > MAX_SERVICES_IN_PROMPT) {
     const partial = services.filter((s) => normalizeText(s.name).includes(wanted));
     if (partial.length === 1) return partial[0];
@@ -507,27 +667,50 @@ export function findSlotsResult(input: {
   /** Horários livres distintos na janela pedida (para a IA não concluir "não tem" por ver só 3). */
   total: number;
   /** Só quando o cliente pediu uma hora: `available` = o horário pedido é a primeira linha. */
-  wanted?: { timeMin: number; available: boolean };
+  wanted?: { timeMin: number; available: boolean; reason?: UnavailableReason };
   professional?: ProfessionalNote;
+  /** O turno pedido não tinha vaga: as linhas são do mesmo dia, em outro turno. */
+  periodMissed?: SchedPeriod;
+  /** Por que o turno pedido (`periodMissed`) não tinha vaga. */
+  missedReason?: UnavailableReason;
+  /** Havia vaga antes destas, mas em cima da hora. */
+  noticeCut?: boolean;
+  /** Antecedência mínima do serviço (ver `SQUEEZE_IN_MAX_NOTICE_MIN`). Ausente = tratada como curta. */
+  noticeMin?: number;
+  /** Hora local em que a antecedência termina (`noticeLimitLabel`). */
+  noticeLimit?: string;
   /** Grupo em serviço que pode dividir: cada linha diz se ficam juntos ou separados. */
   placement?: boolean;
 }): ToolText {
   const shown = input.lines.length;
   const body: string[] = [formatEcho(input.echo, input.period, input.people), ...professionalLines(input.professional)];
+  // com a hora pedida livre não há o que procurar em outro turno
+  if (!input.wanted?.available) body.push(...periodUnseenLines(input.period));
+  if (input.periodMissed) {
+    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`, reasonText(input.missedReason, false, input.noticeMin, { limit: input.noticeLimit }));
+  }
   if (input.wanted) {
     const label = formatTimeLabel(input.wanted.timeMin);
     body.push(
       input.wanted.available
         ? `Horário pedido (${label}) DISPONÍVEL: é o primeiro da lista.`
-        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista.`
+        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista. ${reasonText(input.wanted.reason, true, input.noticeMin, { limit: input.noticeLimit })}`
     );
   }
+  if (input.noticeCut && !input.wanted?.available && input.wanted?.reason !== "antecedencia" && input.missedReason !== "antecedencia") {
+    body.push(
+      isHouseRule(input.noticeMin)
+        ? `Há vaga antes destes horários, mas para marcar por aqui é preciso pelo menos ${formatNotice(input.noticeMin)} de antecedência: não diga que o começo está cheio nem ocupado. ${LISTED_OK} Se o cliente quiser mais cedo, explique essa regra.`
+        : `Há vaga mais cedo, mas ${input.noticeLimit ? `só o que começa antes das ${input.noticeLimit} está em cima da hora para marcar por aqui (limite para você, não diga essa hora ao cliente)` : "em cima da hora para marcar por aqui"}: não diga que o começo está cheio nem ocupado. ${squeezeIn(input.noticeLimit)}`
+    );
+  }
+  if (input.people > 1) body.push(ROOM_PREFERENCE_TEXT);
   // Faixa, não número: a contagem serve para a IA não concluir "não tem" por ver só 3, sem expor a ocupação da agenda.
   const band = input.total <= 5 ? "alguns outros" : input.total <= 12 ? "vários outros" : "muitos outros";
   body.push(
     input.total > shown
       ? `Há ${band} horários livres neste pedido além destes; os ${shown} abaixo são só uma amostra (ofereça no máximo ${MAX_OFFERS}; o código é só para você). Se o cliente quiser outro, consulte de novo com o período ou a hora que ele pedir.`
-      : `Estes são TODOS os horários livres neste pedido; ofereça no máximo ${MAX_OFFERS}. O código é só para você.`,
+      : `Estes são TODOS os horários ${input.noticeCut ? "que dá para marcar por aqui" : "livres"} neste pedido; ofereça no máximo ${MAX_OFFERS}. O código é só para você.`,
     ...input.lines
   );
   return {
@@ -545,19 +728,30 @@ export function noSlotsResult(input: {
   period: SchedPeriod | undefined;
   people: number;
   nextDateLabel?: string;
-  wanted?: { timeMin: number };
+  wanted?: { timeMin: number; reason?: UnavailableReason };
+  /** Por que a janela pedida não tem vaga (sem hora pedida). */
+  reason?: UnavailableReason;
+  /** Antecedência mínima do serviço (ver `SQUEEZE_IN_MAX_NOTICE_MIN`). Ausente = tratada como curta. */
+  noticeMin?: number;
   professional?: ProfessionalNote;
+  /** O dia INTEIRO já foi olhado (não só o turno) e não tem vaga: mandar "consultar sem period" seria uma busca à toa. */
+  wholeDaySeen?: boolean;
 }): ToolText {
   return {
     status: "sem_horarios",
     resultado: [
       formatEcho(input.echo, input.period, input.people),
       ...professionalLines(input.professional),
-      input.wanted ? `Horário pedido (${formatTimeLabel(input.wanted.timeMin)}) INDISPONÍVEL: não há horário livre nesse pedido.` : "Não há horário livre nesse pedido.",
+      ...(input.wholeDaySeen ? [] : periodUnseenLines(input.period)),
+      input.wanted ? `Horário pedido (${formatTimeLabel(input.wanted.timeMin)}) INDISPONÍVEL: não há horário para marcar nesse pedido.` : "Não há horário livre nesse pedido.",
+      reasonText(input.wanted ? input.wanted.reason : input.reason, input.wanted !== undefined, input.noticeMin),
+      ...(input.people > 1 ? [ROOM_PREFERENCE_TEXT] : []),
       input.nextDateLabel ? `A próxima data com horário livre é ${input.nextDateLabel}.` : "Não há horário livre nos próximos 7 dias.",
     ].join("\n"),
     ha_mais: "nao",
-    proximo_passo: input.nextDateLabel
+    proximo_passo: (input.wanted ? input.wanted.reason : input.reason) === "antecedencia" && !isHouseRule(input.noticeMin)
+      ? `Siga o MOTIVO: diga que está em cima da hora, chame requestHandoff para a equipe ver um encaixe${input.nextDateLabel ? " e pergunte se a data sugerida também serve" : ""}.`
+      : input.nextDateLabel
       ? "Diga que não há horário nesse pedido e pergunte se a data sugerida serve; se sim, consulte essa data."
       : "Diga que não há horário no período e ofereça avisar a equipe (requestHandoff) ou tentar outro período.",
   };
@@ -760,10 +954,10 @@ export function buildSchedPromptBlock(input: {
     "MARCAÇÃO DE HORÁRIOS: você NÃO sabe a agenda de memória. Nunca cite, prometa nem invente um horário que não tenha vindo de findAvailableTimes, de ofertas_vigentes ou de horarios_do_cliente.",
     buildServicesBlock(input.services, input.moreServices),
     `Para oferecer horários, chame findAvailableTimes SOZINHA (service pelo nome exato, dateRef pela régua "Próximos dias") e espere o resultado; ofereça no máximo ${MAX_OFFERS}, citando dia da semana, data e hora, e NUNCA mostre o código (h1, h2…) ao cliente.`,
-    'Hora pedida: se o cliente citar uma hora ("quinta às 14h"), passe em time; o resultado diz "Horário pedido … DISPONÍVEL" (é o primeiro da lista) ou "INDISPONÍVEL" (com as alternativas mais próximas) e quantos horários livres há. Nunca diga que um horário não existe sem ter consultado com time.',
+    'Hora pedida: se o cliente citar uma hora ("quinta às 14h"), passe em time; o resultado diz "Horário pedido … DISPONÍVEL" (é o primeiro da lista) ou "INDISPONÍVEL" (com as alternativas mais próximas) e quantos horários livres há, com o MOTIVO: siga o que ele manda e só diga "ocupado" ou "cheio" se o motivo for esse. Nunca diga que um horário não existe sem ter consultado com time.',
     'Profissional: você NÃO sabe quem vai atender. NUNCA atribua um horário a um profissional ou sala (nem diga "com o Léo", "o Léo atende") se a linha do resultado não trouxe "(com Nome)". Se o cliente pedir alguém pelo nome, passe em professional: o resultado diz se os horários são mesmo com essa pessoa. Se disser que ela NÃO tem horário (ou que não foi identificada), diga isso ao cliente, ofereça só as alternativas que vieram e diga que a equipe confirma quem atende.',
     'Em horarios_do_cliente (quando houver) cada horário traz a situação REAL, escrita pelo sistema agora, e o_que_dizer: quando o cliente perguntar do pedido ("e aí, confirmou?", "deu certo?", "que dia é o meu?"), responda com ela, que vale mais do que o que você disse antes na conversa (a equipe pode ter decidido depois). Só diga "marcado" ou "confirmado" para o horário cuja situação é marcado/confirmado, e diga o dia e a hora dele. Se foi recusado, venceu ou foi cancelado, peça desculpas, diga que não foi possível confirmar e ofereça consultar outros horários (findAvailableTimes). Nunca fale do motivo da decisão nem de quem decidiu.',
-    "Grupo: para 2 a 4 pessoas no MESMO horário passe SEMPRE people na busca (sem people a reserva é de UMA pessoa só); a reserva é do grupo todo e fica sempre aguardando a equipe (diga que o pedido foi registrado para as N pessoas). Mais de 4 pessoas, ou pessoas EM SEQUÊNCIA (\"um depois do outro\") ou em horários diferentes: não marque nem ofereça horário, chame requestHandoff e diga que a equipe organiza.",
+    "Grupo: para 2 a 4 pessoas no MESMO horário passe SEMPRE people na busca (sem people a reserva é de UMA pessoa só); a reserva é do grupo todo e fica sempre aguardando a equipe (diga que o pedido foi registrado para as N pessoas). Salas separadas: não dá para escolher aqui; não diga que não há vaga, anote a preferência e chame requestHandoff. Mais de 4 pessoas, ou pessoas EM SEQUÊNCIA (\"um depois do outro\") ou em horários diferentes: não marque nem ofereça horário, chame requestHandoff e diga que a equipe organiza.",
     'Qualquer menção a OUTRA pessoa junto no pedido ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha", "eu e ela") quer dizer people de 2 ou mais: conte as pessoas e passe people. Se não der para saber quantas são ou se vão no mesmo horário, PERGUNTE ao cliente antes de consultar; nunca consulte sem people nem diga "para vocês duas" com horários de uma pessoa. Quem marca só para si não precisa ser perguntado. Citar outra pessoa por OUTRO motivo (quem indicou, colega de trabalho, amiga: "eu e a minha colega trabalhamos juntas, ela que me falou de vocês") NÃO é pedido para ela: consulte para uma pessoa (sem people) e, na dúvida, pergunte se o horário é só para ele.',
     'Se horarios_do_cliente vier vazio ([]) com o_que_dizer_sobre_horarios, não há horário nem pedido por este número: se o cliente disser que já tem ("minha sessão de quinta"), nunca concorde nem diga que está confirmado; diga que não encontrou horário por este número (nunca que não existe) e ofereça verificar com a equipe ou ver horários. Se ele insistir, chame requestHandoff.',
   ];
