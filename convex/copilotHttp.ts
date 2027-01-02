@@ -187,11 +187,13 @@ export const copilotStream = httpAction(async (ctx, request) => {
     // (403); o resto é sessão inválida (401).
     const gate = /não está ativada|desativad/i.test(message);
     const status = gate ? 403 : 401;
+    // Mesmos códigos do 403 de `/api/copilot/attachment`.
+    const code = !gate ? undefined : /não está ativada/i.test(message) ? "ai_disabled" : "copilot_disabled";
     const hint =
       isSetup && /não está ativada/i.test(message)
         ? " Marque 'Quero que a IA me ajude' no passo 1."
         : "";
-    return new Response(JSON.stringify({ error: message + hint }), {
+    return new Response(JSON.stringify({ error: message + hint, ...(code ? { code } : {}) }), {
       status,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });
@@ -227,7 +229,10 @@ export const copilotStream = httpAction(async (ctx, request) => {
   }));
   if (spendGate.blocked) {
     if (attachmentId) await discardAttachment(ctx, organizationId, attachmentId);
-    return new Response(JSON.stringify({ error: spendGate.readOnly ? READ_ONLY_AI_MESSAGE : SPEND_CAP_BLOCKED_MESSAGE }), {
+    const refusal = spendGate.readOnly
+      ? { error: READ_ONLY_AI_MESSAGE }
+      : { error: SPEND_CAP_BLOCKED_MESSAGE, code: "spend_cap" };
+    return new Response(JSON.stringify(refusal), {
       status: 403,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });

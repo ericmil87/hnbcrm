@@ -270,6 +270,7 @@ import type * as lib_copilotProposalState from "../lib/copilotProposalState.js";
 import type * as lib_copilotReach from "../lib/copilotReach.js";
 import type * as lib_copilotRefusals from "../lib/copilotRefusals.js";
 import type * as lib_copilotTurn from "../lib/copilotTurn.js";
+import type * as lib_copilotUploadOps from "../lib/copilotUploadOps.js";
 import type * as lib_cronGuard from "../lib/cronGuard.js";
 import type * as lib_csv from "../lib/csv.js";
 import type * as lib_cursor from "../lib/cursor.js";
@@ -999,6 +1000,7 @@ declare const fullApi: ApiFromModules<{
   "lib/copilotReach": typeof lib_copilotReach;
   "lib/copilotRefusals": typeof lib_copilotRefusals;
   "lib/copilotTurn": typeof lib_copilotTurn;
+  "lib/copilotUploadOps": typeof lib_copilotUploadOps;
   "lib/cronGuard": typeof lib_cronGuard;
   "lib/csv": typeof lib_csv;
   "lib/cursor": typeof lib_cursor;

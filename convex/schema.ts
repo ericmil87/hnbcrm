@@ -5229,11 +5229,13 @@ const applicationTables = {
   }).index("by_thread_and_created", ["threadId", "createdAt"]),
 
   // Owner of a panel Copilot upload (Convex storage has none); written by the
-  // upload route, removed once the blob is gone (`copilotAttachments.ts`).
+  // upload route BEFORE the bytes are stored (`sha256`+`size` find the blob if the
+  // action dies before `storageId` is filled), removed once the blob is gone.
   copilotUploads: defineTable({
     organizationId: v.id("organizations"),
     memberId: v.id("teamMembers"),
-    storageId: v.id("_storage"),
+    storageId: v.optional(v.id("_storage")),
+    sha256: v.optional(v.string()), // hex
     kind: v.union(v.literal("audio"), v.literal("image")),
     mimeType: v.string(),
     size: v.number(),

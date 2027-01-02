@@ -5,8 +5,8 @@
  * (`copilotAttachmentsHttp.ts`), which stores them and records the owner in
  * `copilotUploads`. A `storageId` is accepted only with a row of that member
  * and organization, not used before. Blobs are deleted through `lib/fileRefs.ts`
- * after use, and in any case by the expiry scheduled at upload; the row goes
- * away only once the blob is gone. Never log transcripts or descriptions.
+ * after use, and otherwise by the expiry scheduled at upload or by the hourly
+ * sweep (`crons.ts`); the row goes away only once the blob is gone. Never log transcripts or descriptions.
  */
 import { v } from "convex/values";
 import { action, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
@@ -16,7 +16,9 @@ import { requireAuth } from "./lib/auth";
 import { monthKeyUtc } from "./lib/aiSpend";
 import { deleteOrphanBlob, isStorageReferenced } from "./lib/fileRefs";
 import { evaluateFixedWindow } from "./lib/onboardingBudget";
-import { copilotGateError } from "./lib/copilotAttachments";
+import { copilotGateRefusal } from "./lib/copilotAttachments";
+import { attachUploadBlob, removeUploadBlob } from "./lib/copilotUploadOps";
+import { cronsDisabled } from "./lib/cronGuard";
 import { voicePrompt } from "./lib/voiceVocabulary";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -27,6 +29,10 @@ export const UPLOAD_TTL_MS = 15 * 60 * 1000;
 /** A claim this recent may still be running (Convex action limit): expiry waits. */
 const CLAIM_GRACE_MS = 10 * 60 * 1000;
 const DISCARD_ATTEMPTS = 5;
+/** The sweep takes rows older than this: past the scheduled expiry and any running action. */
+const SWEEP_AGE_MS = 30 * 60 * 1000;
+/** Rows per sweep transaction (a row without `storageId` reads up to 200 `_storage` docs). */
+const SWEEP_BATCH = 25;
 
 const kindValidator = v.union(v.literal("audio"), v.literal("image"));
 
@@ -37,13 +43,16 @@ export const internalGate = internalQuery({
     memberId: v.id("teamMembers"),
     memberName: v.string(),
     orgName: v.string(),
-    refusal: v.union(v.string(), v.null()),
+    refusal: v.union(
+      v.null(),
+      v.object({ code: v.union(v.literal("ai_disabled"), v.literal("copilot_disabled")), message: v.string() })
+    ),
   }),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    return { memberId: member._id, memberName: member.name, orgName: org.name, refusal: copilotGateError(org) };
+    return { memberId: member._id, memberName: member.name, orgName: org.name, refusal: copilotGateRefusal(org) };
   },
 });
 
@@ -65,22 +74,54 @@ export const internalTakeUploadSlot = internalMutation({
   },
 });
 
+/** The row comes first, so no stored blob is ever without one. */
 export const internalRecordUpload = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     memberId: v.id("teamMembers"),
-    storageId: v.id("_storage"),
     kind: kindValidator,
     mimeType: v.string(),
     size: v.number(),
+    sha256: v.string(),
   },
-  returns: v.null(),
+  returns: v.id("copilotUploads"),
   handler: async (ctx, args) => {
     const uploadId = await ctx.db.insert("copilotUploads", args);
     await ctx.scheduler.runAfter(UPLOAD_TTL_MS, internal.copilotAttachments.internalExpireUpload, {
       uploadId,
       attempt: 0,
     });
+    return uploadId;
+  },
+});
+
+export const internalAttachUpload = internalMutation({
+  args: { uploadId: v.id("copilotUploads"), storageId: v.id("_storage") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await attachUploadBlob(ctx, args.uploadId, args.storageId);
+    return null;
+  },
+});
+
+/**
+ * `store` or attach failed. A row without its own blob must not stay: the sweep
+ * could match it to somebody else's identical blob.
+ */
+export const internalAbortUpload = internalMutation({
+  args: { uploadId: v.id("copilotUploads"), storageId: v.optional(v.id("_storage")) },
+  returns: v.null(),
+  handler: async (ctx, { uploadId, storageId }) => {
+    const row = await ctx.db.get(uploadId);
+    if (!storageId) {
+      if (row) await ctx.db.delete(uploadId);
+    } else if (!row) {
+      await deleteOrphanBlob(ctx, storageId);
+    } else {
+      // Recorded first, so a blob that resists deletion keeps a row that names it.
+      await ctx.db.patch(uploadId, { storageId });
+      await discard(ctx, { ...row, storageId });
+    }
     return null;
   },
 });
@@ -99,12 +140,12 @@ const uploadByStorageId = (ctx: MutationCtx, storageId: Id<"_storage">) =>
     .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
     .first();
 
+const inUse = (row: Doc<"copilotUploads">) =>
+  row.usedAt !== undefined && Date.now() - row.usedAt < CLAIM_GRACE_MS;
+
 /** Deletes the blob and then its row; `false` (row kept) while the blob is still there. */
 async function discard(ctx: MutationCtx, row: Doc<"copilotUploads">): Promise<boolean> {
-  await deleteOrphanBlob(ctx, row.storageId);
-  const left = await ctx.db.system.get(row.storageId);
-  // Referenced by `files` = no longer ours to delete.
-  if (left && !(await isStorageReferenced(ctx, row.storageId))) return false;
+  if (!(await removeUploadBlob(ctx, row))) return false;
   await ctx.db.delete(row._id);
   return true;
 }
@@ -161,13 +202,42 @@ export const internalExpireUpload = internalMutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.uploadId);
     if (!row) return null;
-    const running = row.usedAt !== undefined && Date.now() - row.usedAt < CLAIM_GRACE_MS;
+    const running = inUse(row);
     if (!running && (await discard(ctx, row))) return null;
     const attempt = running ? args.attempt : args.attempt + 1;
     if (attempt < DISCARD_ATTEMPTS) {
       await ctx.scheduler.runAfter(UPLOAD_TTL_MS, internal.copilotAttachments.internalExpireUpload, {
         uploadId: row._id,
         attempt,
+      });
+    }
+    return null;
+  },
+});
+
+/**
+ * Hourly safety net for what has no scheduled expiry left: a restored backup
+ * (scheduled functions do not come back), a discard that gave up, or an upload
+ * action that died before recording the `storageId`.
+ */
+export const internalSweepStaleUploads = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())), before: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (cronsDisabled()) return null;
+    // Same range on every batch: a cursor is only valid for the query that made it.
+    const before = args.before ?? Date.now() - SWEEP_AGE_MS;
+    const page = await ctx.db
+      .query("copilotUploads")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", before))
+      .paginate({ numItems: SWEEP_BATCH, cursor: args.cursor ?? null });
+    for (const row of page.page) {
+      if (!inUse(row)) await discard(ctx, row);
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.copilotAttachments.internalSweepStaleUploads, {
+        cursor: page.continueCursor,
+        before,
       });
     }
     return null;
@@ -205,7 +275,7 @@ export const transcribeVoice = action({
     text: v.optional(v.string()),
   }),
   handler: async (ctx, args): Promise<{ status: VoiceStatus; text?: string }> => {
-    const gate: { memberId: Id<"teamMembers">; memberName: string; orgName: string; refusal: string | null } =
+    const gate: { memberId: Id<"teamMembers">; memberName: string; orgName: string; refusal: object | null } =
       await ctx.runQuery(internal.copilotAttachments.internalGate, { organizationId: args.organizationId });
     const claim: UploadClaim = await ctx.runMutation(internal.copilotAttachments.internalClaimUpload, {
       organizationId: args.organizationId,
