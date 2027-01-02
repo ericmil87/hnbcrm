@@ -478,11 +478,12 @@ describe("o cliente só diz o turno e mais de um horário ofertado cabe nele", (
     await answer(s, "à tarde mesmo", afterBooking); // repetiu o turno: não vira laço
     expect(await appointments()).toHaveLength(1);
   });
-  test("na mesma rodada, a segunda tentativa não é recusada de novo", async () => {
+  test("na mesma rodada, insistir não reserva: só a resposta do cliente libera", async () => {
     const s = await openTwo();
-    const m = stubModel([bookFirst, bookFirst, afterBooking]);
+    const m = stubModel([bookFirst, bookFirst, reply("Qual desses da tarde você prefere?")]);
     await turn(s, s.ana, "Tarde");
-    expect(toolResults(m.calls().at(-1)!).map((r) => r.error ?? r.status)).toEqual(["escolha_de_horario", "reservado_aguardando_equipe"]);
+    expect(toolResults(m.calls().at(-1)!).map((r) => r.error ?? r.status)).toEqual(["escolha_de_horario", "escolha_de_horario"]);
+    expect(await appointments()).toHaveLength(0);
   });
   test.each(["Tarde, às 14h", "à tarde, o primeiro que tiver", "qualquer um da tarde"])("disse qual: %s", async (text) => {
     const s = await openTwo();

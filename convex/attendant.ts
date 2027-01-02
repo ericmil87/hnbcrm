@@ -5535,7 +5535,6 @@ export const internalProcessQueueItem = internalAction({
       let schedSafeFallback = false;
       /** Recusas de `pedido_de_grupo` nesta run e chamadas de agenda além do teto: o laço tem fim e o cliente sempre recebe resposta. */
       let groupRefusals = 0;
-      let periodRefused = false;
       let schedLimitHits = 0;
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
@@ -6144,8 +6143,8 @@ export const internalProcessQueueItem = internalAction({
                         // Modo sugestão: a reserva NUNCA grava na hora (rascunho descartado deixaria agendamento órfão);
                         // vira ação proposta e só roda quando o humano aprova o rascunho. Autopilot grava na hora.
                         mode: effectiveMode === "suggest" ? "preview" : "commit",
-                        // "Tarde" com dois horários à tarde: a IA pergunta qual (uma recusa por run; `periodOnlyAnswer` cuida das seguintes)
-                        ...(periodRefused ? {} : periodArg(context.history)),
+                        // "Tarde" com dois horários à tarde: a IA pergunta qual. Vale a rodada inteira: só a resposta do cliente libera (`periodOnlyAnswer`)
+                        ...periodArg(context.history),
                         // "São 2 meninos" dito DEPOIS da oferta para 1: a porta recusa o código e a IA consulta de novo
                         ...partyArg(partySignalInTalk(context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone))),
                       });
@@ -6169,7 +6168,6 @@ export const internalProcessQueueItem = internalAction({
                     label: describeAttendantAction(name, tc.function.arguments, out.control.slotText),
                   });
                 }
-                if (out.result.error === "escolha_de_horario") periodRefused = true;
                 result = projectToolResult(schedSpec, out.result);
               } catch (e) {
                 console.warn(JSON.stringify({ event: "schedToolFailed", tool: name, error: e instanceof Error ? e.message.slice(0, 160) : "erro" }));
