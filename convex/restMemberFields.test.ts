@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 /**
  * O que a REST (e o MCP, que a consome) entrega sobre uma pessoa da equipe embutida em outro registro: o cartão
- * de `lib/memberView.ts` (`apiMemberCard`), com e-mail só para chave com `team: view`. A varredura do fim chama
+ * de `lib/memberView.ts` (`apiMemberCard`), com `removed` e, só para chave com `team: view`, e-mail. A varredura do fim chama
  * TODA rota GET de `ROUTE_PERMISSIONS`: rota nova entra em `PARAMS` e, se devolver o cadastro, cai aqui.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "./schema";
+import { OPENAPI_SPEC } from "./openapiSpec";
 import { ROUTE_PERMISSIONS } from "./router";
 import { seedMatrix, type Seed, type T } from "./lib/memberScopeMatrix.test-helper";
 
@@ -20,7 +21,7 @@ const ALL_BUT_TEAM = {
   leads: "full", contacts: "full", inbox: "full", tasks: "full", reports: "full", team: "none", settings: "manage",
   auditLogs: "view", apiKeys: "manage", campaigns: "full", agenda: "manage", catalog: "manage",
 } as const;
-const CARD_KEYS = ["_id", "agentProfile", "name", "role", "status", "type"];
+const CARD_KEYS = ["_id", "agentProfile", "name", "removed", "role", "status", "type"];
 const KEYS = [
   ["sem team:view", NO_TEAM_KEY, CARD_KEYS],
   ["com team:view", TEAM_KEY, [...CARD_KEYS, "email"].sort()],
@@ -223,11 +224,38 @@ describe.each(KEYS)("chave %s", (_label, key, allowed) => {
     for (const person of found.people) {
       expect(Object.keys(person).sort()).toEqual(allowed);
       expect(person).toMatchObject({
-        _id: s.A.memberId, name: "AgenteA", type: "human", role: "agent", status: "active", agentProfile: { kind: "attendant" },
+        _id: s.A.memberId, name: "AgenteA", type: "human", role: "agent", status: "active", removed: false, agentProfile: { kind: "attendant" },
       });
       expect(person.email).toBe(allowed.includes("email") ? EMAIL : undefined);
     }
   });
+});
+
+test.each([
+  ["removedAt", { removedAt: 1 }],
+  ["inactive legado", { status: "inactive" as const }],
+])("quem saiu da equipe (%s) vem com removed, igual a GET /team-members", async (_label, patch) => {
+  await t.run((ctx) => ctx.db.patch(s.A.memberId, patch));
+  for (const key of [NO_TEAM_KEY, TEAM_KEY]) {
+    const { lead } = JSON.parse((await get(key, "/api/v1/leads/get", { id: p.leadId })).text);
+    const { members } = JSON.parse((await get(key, "/api/v1/team-members")).text);
+    expect(lead.assignee.removed).toBe(true);
+    expect((members as Row[]).find((m) => m._id === s.A.memberId)?.removed).toBe(true);
+    expect(lead.assignee).not.toHaveProperty("removedAt");
+  }
+});
+
+test("a spec documenta cada pessoa embutida como MemberCard, com os campos do cartão", async () => {
+  const { schemas } = JSON.parse(OPENAPI_SPEC).components;
+  expect(Object.keys(schemas.MemberCard.properties).sort()).toEqual([...CARD_KEYS, "email"].sort());
+  const where = { Lead: ["assignee"], Conversation: ["assignee"], Message: ["sender"], Handoff: ["fromMember", "toMember", "acceptedBy"], Task: ["assignee", "creator"], TaskComment: ["author"] };
+  for (const [schemaName, fields] of Object.entries(where)) {
+    for (const field of fields) {
+      expect(schemas[schemaName].properties[field]?.oneOf, `${schemaName}.${field}`).toEqual([
+        { $ref: "#/components/schemas/MemberCard" }, { type: "null" },
+      ]);
+    }
+  }
 });
 
 test("GET /team-members mantém o contrato: cadastro com team:view, o básico sem", async () => {

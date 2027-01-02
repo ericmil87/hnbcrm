@@ -11,7 +11,7 @@ import { assertCanEditRecord, isLeadOfMember, recordEditVerdict } from "./lib/re
 import { permissionsValidator } from "./schema";
 import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
-import { apiMemberCard, apiMemberCards, colleagueCard } from "./lib/memberView";
+import { apiMemberCard, apiMemberCards, colleagueCard, colleagueCards } from "./lib/memberView";
 import { catalogFileVerdict, detachCatalogFile } from "./lib/catalogFileAccess";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -244,12 +244,12 @@ export const getLeadsWithoutTeamContact = query({
   },
 });
 
-/** Contato, etapa e responsável (em cartão, `lib/memberView.ts`) de cada lead. App e REST; só a REST pede o e-mail. */
-async function leadsWithRelations(ctx: QueryCtx, leads: Doc<"leads">[], withMemberEmail?: boolean) {
+/** Contato, etapa e responsável (em cartão, `lib/memberView.ts`) de cada lead. `toCards`: a REST passa `apiMemberCards`. */
+async function leadsWithRelations(ctx: QueryCtx, leads: Doc<"leads">[], toCards: typeof colleagueCards = colleagueCards) {
   const [contactMap, stageMap, assigneeMap] = await Promise.all([
     batchGet(ctx.db, leads.map(l => l.contactId)),
     batchGet(ctx.db, leads.map(l => l.stageId)),
-    batchGet(ctx.db, leads.map(l => l.assignedTo)).then((m) => apiMemberCards(m, withMemberEmail)),
+    batchGet(ctx.db, leads.map(l => l.assignedTo)).then(toCards),
   ]);
   return leads.map(lead => ({
     ...lead,
@@ -1121,7 +1121,7 @@ export const internalGetLeads = internalQuery({
       });
       // Sem paginação: um corte único (≤ 200) avisado por `truncated`; `hasMore` fica false para os laços de página.
       return {
-        leads: await leadsWithRelations(ctx, res.leads, args.withMemberEmail),
+        leads: await leadsWithRelations(ctx, res.leads, (m) => apiMemberCards(m, args.withMemberEmail)),
         nextCursor: null,
         hasMore: false,
         truncated: res.truncated,
@@ -1163,7 +1163,7 @@ export const internalGetLeads = internalQuery({
       );
       const visible = scope.all ? ofContact : await filterVisibleLeads(ctx, scope, ofContact);
       const { items, nextCursor, hasMore } = paginateResults(visible, limit, buildCursorFromCreationTime);
-      return { leads: await leadsWithRelations(ctx, items, args.withMemberEmail), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor, hasMore };
     }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
@@ -1183,7 +1183,7 @@ export const internalGetLeads = internalQuery({
             !cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id),
         );
       const { items, nextCursor, hasMore } = paginateResults(scoped, limit, buildCursorFromCreationTime);
-      return { leads: await leadsWithRelations(ctx, items, args.withMemberEmail), nextCursor, hasMore };
+      return { leads: await leadsWithRelations(ctx, items, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor, hasMore };
     }
 
     let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
@@ -1219,7 +1219,7 @@ export const internalGetLeads = internalQuery({
       filtered, limit, buildCursorFromCreationTime
     );
 
-    return { leads: await leadsWithRelations(ctx, leads, args.withMemberEmail), nextCursor, hasMore };
+    return { leads: await leadsWithRelations(ctx, leads, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor, hasMore };
   },
 });
 

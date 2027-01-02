@@ -1,14 +1,15 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
+import { isMembershipRevoked } from "./auth";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 
 /**
  * PORTA ÚNICA do que o app e a REST/MCP recebem sobre um membro da equipe. Nenhuma query do app devolve o
  * documento de `teamMembers` de outra pessoa: ou passa por `colleagueCard` (responsável, autor, remetente
  * embutidos em leads, conversas, tarefas, repasses) ou por `teamMemberRow` (lista da equipe, conforme a
- * permissão). Na REST, a pessoa embutida passa por `apiMemberCard`: o mesmo cartão, mais o e-mail quando a
- * chave tem `team: view`. As formas reduzidas são lista do que ENTRA: campo novo no schema não sai sozinho.
+ * permissão). Na REST, a pessoa embutida passa por `apiMemberCard`: o mesmo cartão, com `removed` e, quando
+ * a chave tem `team: view`, o e-mail. As formas reduzidas são lista do que ENTRA: campo novo no schema não sai sozinho.
  * Guardas: `teamMemberFields.test.ts` (app) e `restMemberFields.test.ts` (REST). `GET /team-members` tem
  * contrato próprio (`router.ts`).
  */
@@ -34,11 +35,11 @@ export function colleagueCards(members: Map<string, Doc<"teamMembers">>): Map<st
 }
 
 /**
- * Pessoa embutida numa resposta da REST: o cartão e, para chave com `team: view`, o e-mail (integrações casam
- * pessoas por ele). Sem `withEmail` é exatamente o cartão do app, então as leituras comuns aos dois usam esta.
+ * Pessoa embutida numa resposta da REST: o cartão, `removed` (mesmo sentido de `GET /team-members`) e, para chave
+ * com `team: view`, o e-mail (integrações casam pessoas por ele).
  */
-export function apiMemberCard(m: Doc<"teamMembers">, withEmail?: boolean): ColleagueCard & { email?: string } {
-  return { ...colleagueCard(m), ...(withEmail && m.email !== undefined ? { email: m.email } : {}) };
+export function apiMemberCard(m: Doc<"teamMembers">, withEmail?: boolean): ColleagueCard & { removed: boolean; email?: string } {
+  return { ...colleagueCard(m), removed: isMembershipRevoked(m), ...(withEmail && m.email !== undefined ? { email: m.email } : {}) };
 }
 
 export type ApiMemberCard = ReturnType<typeof apiMemberCard>;

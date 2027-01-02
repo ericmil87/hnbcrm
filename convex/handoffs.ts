@@ -18,7 +18,7 @@ import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { getLeadRef } from "./lib/leadRef";
 import { botTagFor, clearBotSuspicion } from "./lib/botGuardOps";
 import { batchGet } from "./lib/batchGet";
-import { apiMemberCards } from "./lib/memberView";
+import { apiMemberCards, colleagueCards } from "./lib/memberView";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { decodeSyncCursor, pageHandoffsByChange } from "./lib/syncUpdated";
@@ -803,15 +803,15 @@ async function rejectHandoffCore(
 
 // Enriquecimento comum das listagens: lead/contato/membros + conversa do
 // repasse (campo novo, com fallback para os documentos antigos).
-// As pessoas vão em cartão (`lib/memberView.ts`); só a REST pede o e-mail.
-async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[], withMemberEmail?: boolean) {
+// As pessoas vão em cartão (`lib/memberView.ts`); a REST passa `apiMemberCards` em `toCards`.
+async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[], toCards: typeof colleagueCards = colleagueCards) {
   const [leadMap, memberMap] = await Promise.all([
     batchGet(ctx.db, handoffs.map(h => h.leadId)),
     batchGet(ctx.db, [
       ...handoffs.map(h => h.fromMemberId),
       ...handoffs.map(h => h.toMemberId),
       ...handoffs.map(h => h.acceptedBy),
-    ]).then((m) => apiMemberCards(m, withMemberEmail)),
+    ]).then(toCards),
   ]);
   const contactMap = await batchGet(ctx.db, Array.from(leadMap.values()).map((l: any) => l?.contactId));
 
@@ -1207,7 +1207,7 @@ export const internalGetHandoffs = internalQuery({
       filtered, limit, buildCursorFromCreationTime
     );
 
-    return { handoffs: await enrichHandoffs(ctx, handoffs, args.withMemberEmail), nextCursor, hasMore };
+    return { handoffs: await enrichHandoffs(ctx, handoffs, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor, hasMore };
   },
 });
 
@@ -1294,7 +1294,7 @@ async function getHandoffsFiltered(
     });
   }
   const visible = scope ? await filterVisibleHandoffs(ctx, scope, page.items) : page.items;
-  return { handoffs: await enrichHandoffs(ctx, visible, args.withMemberEmail), nextCursor: page.nextCursor, hasMore: page.hasMore };
+  return { handoffs: await enrichHandoffs(ctx, visible, (m) => apiMemberCards(m, args.withMemberEmail)), nextCursor: page.nextCursor, hasMore: page.hasMore };
 }
 
 // Internal: Request handoff

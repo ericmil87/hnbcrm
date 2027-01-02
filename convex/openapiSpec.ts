@@ -3704,6 +3704,7 @@ const OPENAPI_BASE = `{
           "boardId": { "type": "string", "description": "ID do board (pipeline)" },
           "stageId": { "type": "string", "description": "ID do estágio atual" },
           "assignedTo": { "type": "string", "description": "ID do membro responsável" },
+          "assignee": { "description": "Responsável; null = sem responsável; ausente na sincronização por updatedSince", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
           "value": { "type": "number", "description": "Valor monetário" },
           "currency": { "type": "string", "description": "Código da moeda" },
           "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "description": "Prioridade" },
@@ -3756,7 +3757,8 @@ const OPENAPI_BASE = `{
           "channel": { "type": "string", "enum": ["whatsapp", "telegram", "email", "webchat", "internal", "instagram", "messenger"], "description": "Canal da conversa" },
           "status": { "type": "string", "enum": ["active", "closed"], "description": "Status da conversa" },
           "contactRelation": { "type": "string", "enum": ["customer", "personal", "team", "supplier", "partner", "automated"], "description": "Espelho do tipo de contato (fora do comercial = a IA não atende)" },
-          "messageCount": { "type": "integer", "description": "Total de mensagens" }
+          "messageCount": { "type": "integer", "description": "Total de mensagens" },
+          "assignee": { "description": "Responsável pelo LEAD da conversa; null = sem responsável; ausente em view=compact e na sincronização por updatedSince", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] }
         }
       },
       "Message": {
@@ -3768,6 +3770,7 @@ const OPENAPI_BASE = `{
           "leadId": { "type": "string", "description": "ID do lead" },
           "direction": { "type": "string", "enum": ["inbound", "outbound", "internal"], "description": "Direção da mensagem" },
           "senderId": { "type": "string", "description": "ID do remetente" },
+          "sender": { "description": "Membro que enviou; null em mensagem do contato", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
           "senderType": { "type": "string", "enum": ["contact", "human", "ai"], "description": "Tipo do remetente" },
           "content": { "type": "string", "description": "Conteúdo da mensagem" },
           "contentType": { "type": "string", "enum": ["text", "image", "file", "audio"], "description": "Tipo do conteúdo" },
@@ -3784,6 +3787,9 @@ const OPENAPI_BASE = `{
           "conversationId": { "type": "string", "nullable": true, "description": "ID da conversa de origem (nulo quando não pôde ser resolvida)" },
           "fromMemberId": { "type": "string", "description": "ID do membro solicitante" },
           "toMemberId": { "type": "string", "description": "ID do membro destino" },
+          "fromMember": { "description": "Quem pediu o repasse", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
+          "toMember": { "description": "Destino; null = qualquer pessoa da equipe", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
+          "acceptedBy": { "description": "Quem aceitou; null = ainda não aceito", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
           "reason": { "type": "string", "description": "Motivo do handoff" },
           "summary": { "type": "string", "description": "Resumo da conversa" },
           "suggestedActions": { "type": "array", "items": { "type": "string" }, "description": "Ações sugeridas" },
@@ -3826,10 +3832,11 @@ const OPENAPI_BASE = `{
           "type": { "type": "string", "enum": ["human", "ai"], "description": "Pessoa ou agente de IA" },
           "role": { "type": "string", "enum": ["admin", "manager", "agent", "ai"], "description": "Papel" },
           "status": { "type": "string", "enum": ["active", "inactive", "busy"], "description": "Situação" },
-          "email": { "type": "string", "description": "Só para chave com team: view, quando o membro tem e-mail" },
+          "email": { "type": "string", "description": "Só para chave com team: view, quando o membro tem e-mail. Chaves de papel agent e ai não têm team: view por padrão" },
+          "removed": { "type": "boolean", "description": "true = a pessoa saiu da equipe (mesmo sentido de GET /api/v1/team-members)" },
           "agentProfile": { "type": "object", "description": "Só em membro de IA com perfil", "properties": { "kind": { "type": "string" } } }
         },
-        "required": ["_id", "name", "type", "role", "status"]
+        "required": ["_id", "name", "type", "role", "status", "removed"]
       },
       "TeamMember": {
         "type": "object",
@@ -3909,6 +3916,8 @@ const OPENAPI_BASE = `{
           "assignedTo": { "type": "string", "description": "ID do membro responsável (sempre = assigneeIds[0])" },
           "assigneeIds": { "type": "array", "items": { "type": "string" }, "description": "IDs de todos os responsáveis, humanos ou IA" },
           "createdBy": { "type": "string", "description": "ID do criador" },
+          "assignee": { "description": "Responsável principal; null = sem responsável; ausente em GET /tasks/my e na sincronização por updatedSince", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
+          "creator": { "description": "Quem criou; só em GET /tasks/get", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
           "recurrence": {
             "type": "object",
             "properties": {
@@ -3937,6 +3946,7 @@ const OPENAPI_BASE = `{
           "organizationId": { "type": "string", "description": "ID da organização" },
           "taskId": { "type": "string", "description": "ID da tarefa" },
           "authorId": { "type": "string", "description": "ID do autor" },
+          "author": { "description": "Quem escreveu", "oneOf": [{ "$ref": "#/components/schemas/MemberCard" }, { "type": "null" }] },
           "authorType": { "type": "string", "enum": ["human", "ai"], "description": "Tipo do autor" },
           "content": { "type": "string", "description": "Conteúdo do comentário" },
           "mentionedUserIds": { "type": "array", "items": { "type": "string" }, "description": "IDs mencionados" }
