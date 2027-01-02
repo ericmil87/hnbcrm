@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Copiloto
+
+- **Áudio para o Copiloto no Telegram segue a transcrição da conta.** O áudio que você manda para o Copiloto agora usa o mesmo caminho de transcrição configurado na conta, com a mesma reserva quando o serviço principal não responde. Antes, esse áudio tinha um caminho separado.
+
 ### Agenda: a IA deixa de travar em conversas simples
 
 - **Pedido para mais de uma pessoa.** "Para mim e Caio", "quero levar minha irmã comigo amanhã" e "somos 4 amigos… todos já fomos aí" agora são entendidos como grupo. Antes, a IA perguntava de novo e acabava passando para a equipe.
