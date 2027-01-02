@@ -52,12 +52,38 @@ export function transcriptionProblem(status: TranscribeStatus): AttachmentProble
     case "rate_limited":
       return { message: t`Você chegou ao limite de uso por agora. Espere um pouco e tente de novo, ou digite.`, retry: true };
     case "not_found":
+      return { message: t`O áudio expirou antes de ser transcrito. Grave de novo.`, retry: false };
     case "failed":
       return { message: t`Não foi possível transcrever o áudio. Tente de novo ou digite.`, retry: true };
   }
 }
 
-/** Stream error codes that mean the attachment was not processed. */
+/** The upload route said no. `serverMessage` is already translated. */
+export class AttachmentUploadError extends Error {
+  constructor(
+    readonly code: string | undefined,
+    readonly serverMessage: string | undefined
+  ) {
+    super();
+  }
+}
+
+/** A recording that did not get to the server. */
+export function voiceUploadProblem(error: unknown): AttachmentProblem {
+  if (!(error instanceof AttachmentUploadError)) return transcriptionProblem("failed");
+  switch (error.code) {
+    case "attachment_too_large":
+      return transcriptionProblem("too_large");
+    case "attachment_bad_type":
+      return transcriptionProblem("bad_type");
+    case "attachment_rate_limited":
+      return transcriptionProblem("rate_limited");
+    default:
+      return { message: error.serverMessage || transcriptionProblem("failed").message, retry: true };
+  }
+}
+
+/** Stream and upload error codes that mean the attachment was not processed. */
 const ATTACHMENT_ERROR_CODES = [
   "attachment_too_large",
   "attachment_bad_type",

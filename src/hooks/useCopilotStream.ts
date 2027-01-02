@@ -16,11 +16,7 @@ import {
 import { applyStreamEvent, EMPTY_STREAM, type LiveTurn } from "@/lib/copilotTurns";
 import { isAttachmentErrorCode } from "@/lib/copilotAttachments";
 import { tServer } from "@/i18n/serverText";
-
-const SITE_URL = ((import.meta.env.VITE_CONVEX_URL as string) ?? "").replace(
-  ".convex.cloud",
-  ".convex.site"
-);
+import { CONVEX_SITE_URL } from "@/lib/convexSiteUrl";
 
 type CopilotSSEEvent =
   | { type: "thread"; threadId: string }
@@ -161,7 +157,7 @@ export function useCopilotStream(
       try {
         let res: Response | null = null;
         for (let attempt = 0; attempt < 2; attempt++) {
-          res = await fetch(`${SITE_URL}/api/copilot/stream`, {
+          res = await fetch(`${CONVEX_SITE_URL}/api/copilot/stream`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

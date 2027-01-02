@@ -4,13 +4,13 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import {
   COPILOT_VOICE_MAX_SECONDS,
   transcriptionProblem,
+  voiceUploadProblem,
   type AttachmentProblem,
   type TranscribeStatus,
 } from "@/lib/copilotAttachments";
-import { convexErrorOr } from "@/lib/errors";
 
 interface UseCopilotVoiceArgs {
-  upload: (blob: Blob, mimeType: string) => Promise<Id<"_storage">>;
+  upload: (blob: Blob, mimeType: string, kind: "audio") => Promise<Id<"_storage">>;
   transcribe: (storageId: Id<"_storage">) => Promise<{ status: TranscribeStatus; text?: string }>;
   onTranscript: (text: string) => void;
   /** Panel closed: an open microphone is canceled. A finished recording is kept. */
@@ -41,13 +41,14 @@ export function useCopilotVoice({ upload, transcribe, onTranscript, active }: Us
     let failure: AttachmentProblem | null = null;
     let text = "";
     try {
-      const storageId = await upload(recording.blob, recording.format.mimeType);
+      const storageId = await upload(recording.blob, recording.format.mimeType, "audio");
       if (id !== job.current) return;
       const result = await transcribe(storageId);
       text = result.text?.trim() ?? "";
       if (result.status !== "done" || !text) failure = transcriptionProblem(result.status);
     } catch (e) {
-      failure = { message: convexErrorOr(e, transcriptionProblem("failed").message), retry: true };
+      // The action answers with a status; what throws is the upload or the network.
+      failure = voiceUploadProblem(e);
     }
     if (id !== job.current) return;
     setTranscribing(false);

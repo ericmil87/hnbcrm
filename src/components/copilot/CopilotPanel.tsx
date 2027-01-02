@@ -11,13 +11,13 @@ import { useNow } from "@/hooks/useNow";
 import { buildTimeline, findLiveUserId, proposalOutcomes, type TimelineItem } from "@/lib/copilotTurns";
 import {
   appendTranscript,
+  AttachmentUploadError,
   imageSendProblem,
   validateImageFile,
   COPILOT_IMAGE_TYPES,
   type AttachmentProblem,
 } from "@/lib/copilotAttachments";
 import { decidePaste } from "@/lib/composerFiles";
-import { convexErrorOr } from "@/lib/errors";
 import { useFileDropTarget } from "@/hooks/useFileDropTarget";
 import { toolLabel } from "@/lib/copilotToolLabels";
 import { SlideOver } from "@/components/ui/SlideOver";
@@ -250,11 +250,13 @@ export function CopilotPanel(props: CopilotPanelProps) {
     setImageNote("");
     let storageId: Id<"_storage">;
     try {
-      storageId = await upload(file, file.type);
+      storageId = await upload(file, file.type, "image");
     } catch (e) {
       if (id !== draft.current) return;
       setUploading(false);
-      setImageProblem({ message: convexErrorOr(e, imageSendProblem(undefined).message), retry: true });
+      setImageProblem(
+        e instanceof AttachmentUploadError ? imageSendProblem(e.code, e.serverMessage) : imageSendProblem(undefined)
+      );
       return;
     }
     if (id !== draft.current) return;

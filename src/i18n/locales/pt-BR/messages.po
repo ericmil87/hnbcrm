@@ -33522,6 +33522,10 @@ msgstr "O atendente usa estas características para recomendar."
 msgid "O áudio do cliente vira texto para ler, buscar e para a IA entender."
 msgstr "O áudio do cliente vira texto para ler, buscar e para a IA entender."
 
+#: src/lib/copilotAttachments.ts
+msgid "O áudio expirou antes de ser transcrito. Grave de novo."
+msgstr "O áudio expirou antes de ser transcrito. Grave de novo."
+
 #: src/lib/customerNoticeUi.ts
 msgid "O aviso ao cliente ainda não saiu e será cancelado."
 msgstr "O aviso ao cliente ainda não saiu e será cancelado."

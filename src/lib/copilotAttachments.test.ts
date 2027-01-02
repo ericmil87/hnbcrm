@@ -27,7 +27,7 @@ describe("transcriptionProblem", () => {
     ["empty", "nenhuma fala", false],
     ["too_large", "grande demais", false],
     ["bad_type", "formato", false],
-    ["not_found", "Não foi possível transcrever", true],
+    ["not_found", "Grave de novo", false],
     ["unavailable", "indisponível", true],
     ["rate_limited", "limite de uso", true],
     ["failed", "Não foi possível transcrever", true],

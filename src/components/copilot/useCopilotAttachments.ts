@@ -1,26 +1,41 @@
 import { useCallback } from "react";
-import { useAction, useMutation } from "convex/react";
+import { useAction } from "convex/react";
+import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import type { TranscribeStatus } from "@/lib/copilotAttachments";
+import { AttachmentUploadError, type TranscribeStatus } from "@/lib/copilotAttachments";
+import { CONVEX_SITE_URL } from "@/lib/convexSiteUrl";
+import { tServer } from "@/i18n/serverText";
 
 /**
  * The only place that calls the server for attachments (the stream body lives in `useCopilotStream`).
- * An extra "register the upload" step, if the server needs one, goes inside `upload`.
+ * The server deletes an upload 15 minutes later: every send or transcription uploads again.
  */
 export function useCopilotAttachments(organizationId: Id<"organizations">) {
-  const generateUploadUrl = useMutation(api.copilotAttachments.generateUploadUrl);
+  const token = useAuthToken();
   const transcribeVoice = useAction(api.copilotAttachments.transcribeVoice);
 
+  /** Throws `AttachmentUploadError` when the server says why it refused the file. */
   const upload = useCallback(
-    async (blob: Blob, mimeType: string): Promise<Id<"_storage">> => {
-      const url = await generateUploadUrl({ organizationId });
-      const response = await fetch(url, { method: "POST", headers: { "Content-Type": mimeType }, body: blob });
-      if (!response.ok) throw new Error("upload failed");
+    async (blob: Blob, mimeType: string, kind: "audio" | "image"): Promise<Id<"_storage">> => {
+      const query = new URLSearchParams({ organizationId, kind });
+      const response = await fetch(`${CONVEX_SITE_URL}/api/copilot/attachment?${query}`, {
+        method: "POST",
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- HTTP header, not copy
+        headers: { "Content-Type": mimeType, Authorization: `Bearer ${token}` },
+        body: blob,
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+        throw new AttachmentUploadError(
+          typeof data?.code === "string" ? data.code : undefined,
+          typeof data?.error === "string" ? tServer(data.error) : undefined
+        );
+      }
       const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
       return storageId;
     },
-    [organizationId, generateUploadUrl]
+    [organizationId, token]
   );
 
   const transcribe = useCallback(

@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../convex/_generated/dataModel";
 
-const { generateUploadUrl, transcribeVoice, saved } = vi.hoisted(() => ({
-  generateUploadUrl: vi.fn(),
+const { transcribeVoice, saved } = vi.hoisted(() => ({
   transcribeVoice: vi.fn(),
   // `none` is one array: a new one on every render would loop the panel's query cache.
   saved: { messages: [] as Record<string, unknown>[], none: [] as never[] },
@@ -22,8 +20,7 @@ vi.mock("convex/react", () => ({
     if (name === "copilot:listPendingActions" || name === "copilotProposalOutcomes:threadProposals") return saved.none;
     return undefined;
   },
-  useMutation: (ref: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(ref) === "copilotAttachments:generateUploadUrl" ? generateUploadUrl : vi.fn(),
+  useMutation: () => vi.fn(),
   useAction: () => transcribeVoice,
 }));
 vi.mock("@convex-dev/auth/react", () => ({ useAuthToken: () => "token" }));
@@ -63,6 +60,9 @@ const getUserMedia = vi.fn();
 /** Bodies of the stream requests, and what the next one answers. */
 let sent: Record<string, unknown>[] = [];
 let uploads = 0;
+let uploadRequests: { url: string; headers: Record<string, string>; body: unknown }[] = [];
+/** A refusal of the next upload; `null` takes it. */
+let uploadRefusal: (() => Response) | null = null;
 let answer: () => Response;
 
 const sse = (...events: object[]) =>
@@ -77,9 +77,10 @@ beforeEach(() => {
   localStorage.clear();
   sent = [];
   uploads = 0;
+  uploadRequests = [];
+  uploadRefusal = null;
   saved.messages = [];
   answer = () => sse({ type: "done" });
-  generateUploadUrl.mockReset().mockResolvedValue("https://upload.example/u");
   transcribeVoice.mockReset().mockResolvedValue({ status: "done", text: "ligar para a Marta" });
   trackStop.mockReset();
   getUserMedia.mockReset().mockResolvedValue({ getTracks: () => [{ stop: trackStop }] });
@@ -89,8 +90,10 @@ beforeEach(() => {
   URL.revokeObjectURL = () => {};
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init: { body: unknown }) => {
-      if (url === "https://upload.example/u") {
+    vi.fn(async (url: string, init: { body: unknown; headers: Record<string, string> }) => {
+      if (url.includes("/api/copilot/attachment?")) {
+        uploadRequests.push({ url, headers: init.headers, body: init.body });
+        if (uploadRefusal) return uploadRefusal();
         uploads++;
         return new Response(JSON.stringify({ storageId: `st${uploads}` }));
       }
@@ -131,6 +134,8 @@ describe("Copiloto: voz", () => {
     expect(transcribeVoice).toHaveBeenCalledWith({ organizationId: "org1", storageId: "st1" });
     expect(trackStop).toHaveBeenCalled();
     expect(sent).toEqual([]);
+    expect(uploadRequests[0].url).toContain("/api/copilot/attachment?organizationId=org1&kind=audio");
+    expect(uploadRequests[0].headers).toEqual({ "Content-Type": "audio/mp4", Authorization: "Bearer token" });
     // The announcement ends when the person touches the text.
     fireEvent.change(box(), { target: { value: "outra coisa" } });
     expect(status().textContent).toBe("");
@@ -196,7 +201,7 @@ describe("Copiloto: voz", () => {
     ["empty", "Não ouvimos nenhuma fala", false],
     ["too_large", "grande demais", false],
     ["bad_type", "formato deste áudio", false],
-    ["not_found", "Não foi possível transcrever", true],
+    ["not_found", "expirou antes de ser transcrito. Grave de novo", false],
     ["unavailable", "transcrição está indisponível", true],
     ["rate_limited", "limite de uso", true],
     ["failed", "Não foi possível transcrever", true],
@@ -211,6 +216,21 @@ describe("Copiloto: voz", () => {
     fireEvent.click(button("Descartar gravação"));
     expect(screen.queryByTestId("composer-problem")).toBeNull();
     expect(button("Gravar áudio")).toBeEnabled();
+  });
+
+  it.each([
+    [413, "attachment_too_large", "grande demais", false],
+    [415, "attachment_bad_type", "formato deste áudio", false],
+    [429, "attachment_rate_limited", "limite de uso", true],
+    [403, undefined, "O Copiloto está desligado.", true],
+  ])("upload recusado (%s %s)", async (statusCode, code, text, retry) => {
+    uploadRefusal = () => new Response(JSON.stringify({ error: "O Copiloto está desligado.", code }), { status: statusCode });
+    render(ui());
+    await record();
+    await finish();
+    expect(await screen.findByTestId("composer-problem")).toHaveTextContent(text);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" }) !== null).toBe(retry);
+    expect(transcribeVoice).not.toHaveBeenCalled();
   });
 
   it("falhou: a gravação fica para tentar de novo", async () => {
@@ -347,13 +367,20 @@ describe("Copiloto: imagem", () => {
     expect(screen.queryByTestId("composer-problem")).toBeNull();
   });
 
-  it("recusa já no upload mostra o texto do servidor e mantém a imagem", async () => {
-    generateUploadUrl.mockRejectedValue(new ConvexError("O Copiloto está desligado."));
+  it.each([
+    [413, "attachment_too_large", "passa de 5 MB"],
+    [415, "attachment_bad_type", "não é aceito"],
+    [429, "attachment_rate_limited", "limite de anexos"],
+    [403, undefined, "O Copiloto está desligado."],
+  ])("upload recusado (%s %s): mantém a imagem e não envia", async (statusCode, code, text) => {
+    uploadRefusal = () => new Response(JSON.stringify({ error: "O Copiloto está desligado.", code }), { status: statusCode });
     render(ui());
     pick(png());
     await act(async () => fireEvent.click(button("Enviar mensagem")));
-    expect(screen.getByTestId("composer-problem")).toHaveTextContent("O Copiloto está desligado.");
+    expect(await screen.findByTestId("composer-problem")).toHaveTextContent(text);
     expect(screen.getByTestId("image-preview")).toBeInTheDocument();
+    expect(uploadRequests[0].url).toContain("kind=image");
+    expect(uploadRequests[0].headers["Content-Type"]).toBe("image/png");
     expect(sent).toEqual([]);
   });
 

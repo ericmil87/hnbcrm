@@ -33522,6 +33522,10 @@ msgstr "El asistente usa estas características para recomendar."
 msgid "O áudio do cliente vira texto para ler, buscar e para a IA entender."
 msgstr "El audio del cliente se convierte en texto para leer, buscar y para que la IA lo entienda."
 
+#: src/lib/copilotAttachments.ts
+msgid "O áudio expirou antes de ser transcrito. Grave de novo."
+msgstr "El audio venció antes de transcribirse. Graba de nuevo."
+
 #: src/lib/customerNoticeUi.ts
 msgid "O aviso ao cliente ainda não saiu e será cancelado."
 msgstr "El aviso al cliente aún no salió y será cancelado."
