@@ -36,6 +36,7 @@ import {
   supportsVision,
   visionModelOptions,
 } from "./lib/llm/registry";
+import { AiProduct, effectivePlatformOrder } from "./lib/agentRoutes";
 import { seedAttendantCore } from "./lib/attendantSeed";
 import {
   readAgentTexts,
@@ -890,6 +891,37 @@ function providerConfigPinned(
 }
 
 const MODEL_ROLES = ["copilot", "attendant", "classify", "complex"] as const;
+type ModelRole = (typeof MODEL_ROLES)[number];
+
+function parseModelRoles(roles: string[] | undefined): ModelRole[] {
+  if (roles === undefined) return [...MODEL_ROLES];
+  if (roles.length === 0) throw new Error("`roles` vazio: informe ao menos um papel ou omita o argumento");
+  const unknown = roles.filter((r) => !(MODEL_ROLES as readonly string[]).includes(r));
+  if (unknown.length > 0) throw new Error(`Papel desconhecido: ${unknown.join(", ")} (use ${MODEL_ROLES.join(", ")})`);
+  return MODEL_ROLES.filter((r) => roles.includes(r));
+}
+
+/** Produto cuja ordem de provedores vale para cada papel (os demais seguem a da org). */
+const ROLE_PRODUCT: Partial<Record<ModelRole, AiProduct>> = { copilot: "copilot", attendant: "attendant" };
+
+/**
+ * Dos papéis a trocar, os que continuariam com rota PRÓPRIA para um destino que
+ * só existe no OpenRouter: BYO de outro provedor não o serve (`byo`), e a ordem
+ * `opencode-only` tira o OpenRouter da cadeia (`noRoute`).
+ */
+function splitByRoute(
+  aiConfig: Doc<"organizations">["settings"]["aiConfig"],
+  to: string,
+  roles: ModelRole[]
+): { allowed: ModelRole[]; blocked: "byo" | "noRoute" | null } {
+  if (!OPENROUTER_ONLY_MODELS.includes(to)) return { allowed: roles, blocked: null };
+  const pc = aiConfig?.providerConfig;
+  if (pc?.mode === "byo") {
+    return pc.byo?.provider === "openrouter" ? { allowed: roles, blocked: null } : { allowed: [], blocked: "byo" };
+  }
+  const allowed = roles.filter((role) => effectivePlatformOrder(pc, ROLE_PRODUCT[role]) !== "opencode-only");
+  return { allowed, blocked: allowed.length < roles.length ? "noRoute" : null };
+}
 
 /**
  * Núcleo da troca de modelo numa org (compartilhado por `internalReplaceOrgModel`
@@ -902,7 +934,7 @@ async function replaceModelInOrg(
   org: Doc<"organizations">,
   from: string,
   to: string,
-  opts: { dryRun: boolean; onlyStored: boolean }
+  opts: { dryRun: boolean; onlyStored: boolean; roles?: readonly ModelRole[] }
 ): Promise<string[]> {
   const current = org.settings.aiConfig;
   if (!current) return [];
@@ -911,7 +943,7 @@ async function replaceModelInOrg(
   const before = stored ?? { ...DEFAULT_STORED_MODELS };
   const after = { ...before };
   const changed: string[] = [];
-  for (const role of MODEL_ROLES) {
+  for (const role of opts.roles ?? MODEL_ROLES) {
     if (after[role] === from) {
       after[role] = to;
       changed.push(role);
@@ -975,12 +1007,16 @@ export const internalReplaceOrgModel = internalMutation({
  * por chamada; repita com `continueCursor` até `isDone`). `dryRun` default TRUE.
  * Cada org trocada ganha seu `auditLogs`. Devolve só slug + papéis (sem dados
  * pessoais). Org sem modelos gravados usa o padrão do código e não aparece.
- *   npx convex run aiSettings:internalReplaceModelAllOrgs '{"from":"deepseek-v4-flash","to":"deepseek-flash-latest"}'
+ * `roles` restringe os papéis trocados (ausente = todos). Destino só-OpenRouter
+ * não é gravado em org BYO de outro provedor (`skippedByo`) nem no papel cuja
+ * ordem é `opencode-only` (`skippedNoRoute`); os dois contam ORGS.
+ *   npx convex run aiSettings:internalReplaceModelAllOrgs '{"from":"kimi-k2.7-code","to":"deepseek-flash-latest","roles":["copilot"]}'
  */
 export const internalReplaceModelAllOrgs = internalMutation({
   args: {
     from: v.string(),
     to: v.string(),
+    roles: v.optional(v.array(v.string())),
     dryRun: v.optional(v.boolean()),
     cursor: v.optional(v.union(v.string(), v.null())),
     pageSize: v.optional(v.number()),
@@ -989,26 +1025,39 @@ export const internalReplaceModelAllOrgs = internalMutation({
     dryRun: v.boolean(),
     scanned: v.number(),
     affected: v.array(v.object({ slug: v.string(), roles: v.array(v.string()) })),
+    skippedByo: v.number(),
+    skippedNoRoute: v.number(),
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
   handler: async (ctx, args) => {
     assertKnownTargetModel(args.to);
     if (args.from === args.to) throw new Error("`from` e `to` são iguais");
+    const wanted = parseModelRoles(args.roles);
     const dryRun = args.dryRun !== false;
     const pageSize = Math.min(Math.max(Math.floor(args.pageSize ?? 50), 1), 100);
     const page = await ctx.db
       .query("organizations")
       .paginate({ numItems: pageSize, cursor: args.cursor ?? null });
     const affected: { slug: string; roles: string[] }[] = [];
+    let skippedByo = 0;
+    let skippedNoRoute = 0;
     for (const org of page.page) {
-      const roles = await replaceModelInOrg(ctx, org, args.from, args.to, { dryRun, onlyStored: true });
+      const stored = org.settings.aiConfig?.providerConfig?.models;
+      const matching = wanted.filter((role) => stored?.[role] === args.from);
+      if (matching.length === 0) continue;
+      const { allowed, blocked } = splitByRoute(org.settings.aiConfig, args.to, matching);
+      if (blocked === "byo") skippedByo += 1;
+      if (blocked === "noRoute") skippedNoRoute += 1;
+      const roles = await replaceModelInOrg(ctx, org, args.from, args.to, { dryRun, onlyStored: true, roles: allowed });
       if (roles.length > 0) affected.push({ slug: org.slug, roles });
     }
     return {
       dryRun,
       scanned: page.page.length,
       affected,
+      skippedByo,
+      skippedNoRoute,
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };

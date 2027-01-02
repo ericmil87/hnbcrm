@@ -41,7 +41,7 @@ import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { directLeadWriteLimit, proposeLeadBatch } from "./lib/copilotLeadBatch";
 import { leadOutsideAutoEvent } from "./lib/copilotReach";
-import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
+import { proposalIdOf, proposalLabel, validityLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
 import { orgDateCheckLocale, reviewDatedText, type DateReview, type DateReviewingTool } from "./lib/copilotDateReview";
@@ -86,12 +86,14 @@ import {
 } from "./lib/groupCopilotTools";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assignLeadCore, initialAssignmentFields, recordInitialAssignment } from "./lib/leadAssign";
-import { resolvePeriodBound, toolTime, type ToolTime } from "./lib/copilotDates";
+import { dueLabel, resolvePeriodBound, toolTime, type ToolTime } from "./lib/copilotDates";
+import { createTaskCore } from "./lib/taskOps";
 import { safeTimezone } from "./lib/promptDateTime";
 import {
   isAttendantCopilotReadTool,
   isAttendantCopilotWriteTool,
   recordAutoStep,
+  TASK_DESCRIPTION_MAX,
   runAttendantCopilotReadTool,
   runAttendantCopilotWriteTool,
 } from "./lib/copilotAttendantTools";
@@ -153,7 +155,10 @@ async function proposalStates(
   for (const [id, p] of (await batchGet(ctx.db, ids)) as Map<string, Doc<"pendingActions">>) {
     if (p.organizationId !== thread.organizationId || p.requestedBy !== thread.memberId) continue;
     if (p.threadId !== thread._id) continue;
-    states.push([id, { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt }]);
+    states.push([
+      id,
+      { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt, resultMessage: p.resultMessage },
+    ]);
   }
   return states;
 }
@@ -229,6 +234,8 @@ export const getThreadMessages = query({
         toolCalls: v.optional(v.array(v.object({ name: v.string() }))),
         status: v.optional(v.union(v.literal("streaming"), v.literal("done"), v.literal("error"))),
         createdAt: v.number(),
+        // Linhas do assistente do mesmo turno têm o mesmo `turnId` (o `agentRunId`).
+        turnId: v.optional(v.string()),
       })
     )
   ),
@@ -248,6 +255,7 @@ export const getThreadMessages = query({
       toolCalls: m.toolCalls?.map((tc) => ({ name: tc.name })),
       status: m.status,
       createdAt: m.createdAt,
+      turnId: m.agentRunId,
     }));
   },
 });
@@ -1585,7 +1593,8 @@ export const internalRunCopilotWriteTool = internalMutation({
     // Toda proposta passa por aqui: a validade entra num ponto só, para o modelo poder avisar a pessoa.
     const pending = await ctx.db.get(result.pendingActionId as Id<"pendingActions">);
     const org = await ctx.db.get(args.organizationId);
-    return pending ? { ...result, validoAte: clockLabel(pending.expiresAt, safeTimezone(org?.settings.timezone)) } : result;
+    if (!pending) return result;
+    return { ...result, validade: validityLabel(pending.expiresAt, Date.now(), safeTimezone(org?.settings.timezone)) };
   },
 });
 
@@ -1600,6 +1609,9 @@ const DATE_HINT = new RegExp(
 );
 export const mayMentionDate = (text: string): boolean =>
   DATE_HINT.test(text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+
+const DUPLICATE_TASK_WINDOW_MS = 10 * 60 * 1000;
+const LINKED_TASKS_COUNT_CAP = 200;
 
 type WriteToolCtx = {
   organizationId: Id<"organizations">;
@@ -1998,38 +2010,69 @@ async function runWriteTool(
         typeof toolArgs.dueInHours === "number" && toolArgs.dueInHours > 0
           ? Math.min(toolArgs.dueInHours, 24 * 90)
           : undefined;
-      const review = await reviewDates("createTask", title.slice(0, 160));
-      if (review.bounce) return review.bounce;
-      const taskId = await ctx.db.insert("tasks", {
-        organizationId,
-        title: title.slice(0, 160),
-        type: "task",
-        status: "pending",
-        priority: (toolArgs.priority as Doc<"tasks">["priority"]) ?? "medium",
-        dueDate: dueInHours ? now + dueInHours * 60 * 60 * 1000 : undefined,
-        leadId,
-        assignedTo: member._id,
-        createdBy: member._id,
-        searchText: title.toLowerCase(),
-        createdAt: now,
-        updatedAt: now,
-      });
-      if (leadId) {
-        await ctx.db.insert("activities", {
-          organizationId,
-          leadId,
-          type: "task_created",
-          actorId: member._id,
-          actorType: "human",
-          content: `Tarefa criada via Copiloto: ${title}`,
-          metadata: { taskId, via: scope.via ?? "copilot" },
-          createdAt: now,
-        });
+      const type = toolArgs.reminder === true ? "reminder" : "task";
+      if (type === "reminder" && !dueInHours) {
+        return {
+          status: "revisar",
+          message: "Nada foi criado: lembrete precisa de dueInHours (em quantas horas; 0.25 = 15 minutos).",
+        };
       }
+      const taskTitle = title.slice(0, 160);
+      const description =
+        typeof toolArgs.description === "string" ? toolArgs.description.trim().slice(0, TASK_DESCRIPTION_MAX) : "";
+      // Repetição do modelo (ou "muda o lembrete" virando outra tarefa): mesmo título e lead, aberta há pouco.
+      if (toolArgs.allowDuplicate !== true) {
+        const same = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+        const recent = await ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned_and_status", (q) =>
+            q.eq("organizationId", organizationId).eq("assignedTo", member._id).eq("status", "pending")
+          )
+          .order("desc")
+          .take(50);
+        const twin = recent.find(
+          (t) => t.createdAt > now - DUPLICATE_TASK_WINDOW_MS && t.leadId === leadId && same(t.title) === same(taskTitle)
+        );
+        if (twin) {
+          return {
+            status: "ja_existe",
+            taskId: twin._id,
+            message:
+              "Já existe uma tarefa aberta sua com este título, criada há poucos minutos. Para mudar prazo, lembrete ou título use updateTask (número em listMyOpenTasks). Só crie outra se a pessoa pediu duas: chame de novo com allowDuplicate: true.",
+          };
+        }
+      }
+      const review = await reviewDates("createTask", [taskTitle, description].filter(Boolean).join("\n"));
+      if (review.bounce) return review.bounce;
+      const dueDate = dueInHours ? now + Math.round(dueInHours * 60 * 60 * 1000) : undefined;
+      const taskId = await createTaskCore(
+        ctx,
+        member,
+        {
+          organizationId,
+          title: taskTitle,
+          description: description || undefined,
+          type,
+          priority: (toolArgs.priority as Doc<"tasks">["priority"]) ?? "medium",
+          dueDate,
+          leadId,
+          assignedTo: member._id,
+          assigneeIds: [member._id],
+        },
+        now,
+        { extraMetadata: { via: scope.via ?? "copilot" }, activityContent: `Tarefa criada via Copiloto: ${title}` }
+      );
       // D22: no modo automático do Telegram, guarda o passo para o Desfazer.
       const noted = review.warnings.length ? { dateWarnings: review.warnings } : {};
       await recordAutoStep(ctx, scope, "create_task", taskId, noted, { status: "pending" });
-      return { status: "criada", taskId, ...dateNotice(review.warnings) };
+      const org = dueDate ? await ctx.db.get(organizationId) : null;
+      return {
+        status: "criada",
+        taskId,
+        type,
+        ...(dueDate ? { dueDate: dueLabel(dueDate, now, safeTimezone(org?.settings.timezone)) } : {}),
+        ...dateNotice(review.warnings),
+      };
     }
 
     case "createBoard": {
@@ -2356,7 +2399,20 @@ async function runWriteTool(
       // real é confirmPendingAction, disparada por clique humano.
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
-      const preview = `Excluir permanentemente o lead "${oneLine(lead.title) || "sem nome"}" (esta ação não pode ser desfeita)`;
+      // As tarefas sobrevivem à exclusão (`lib/leadCascade.ts`), de quem quer que sejam: o cartão avisa.
+      const linked = await ctx.db
+        .query("tasks")
+        .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+        .take(LINKED_TASKS_COUNT_CAP);
+      const openTasks = linked.filter((t) => t.status === "pending" || t.status === "in_progress").length;
+      const more = linked.length === LINKED_TASKS_COUNT_CAP ? "+" : "";
+      const tasksNote =
+        openTasks === 0
+          ? ""
+          : openTasks === 1 && !more
+            ? " — 1 tarefa aberta ligada a ele continua existindo, sem o vínculo com o lead"
+            : ` — ${openTasks}${more} tarefas abertas ligadas a ele continuam existindo, sem o vínculo com o lead`;
+      const preview = `Excluir permanentemente o lead "${oneLine(lead.title) || "sem nome"}" (esta ação não pode ser desfeita)${tasksNote}`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -2532,7 +2588,7 @@ export const internalExpirePendingAction = internalMutation({
       await ctx.scheduler.runAt(pending.expiresAt, internal.copilot.internalExpirePendingAction, { id: args.id });
       return null;
     }
-    await ctx.db.patch(args.id, { status: "expired" });
+    await ctx.db.patch(args.id, { status: "expired", resolvedAt: pending.expiresAt });
     return null;
   },
 });
@@ -2572,7 +2628,7 @@ export const internalExpireStalePendingActions = internalMutation({
     let expired = 0;
     for (const p of page.page) {
       if (p.status !== "pending" || p.expiresAt > now) continue;
-      if (!dryRun) await ctx.db.patch(p._id, { status: "expired" });
+      if (!dryRun) await ctx.db.patch(p._id, { status: "expired", resolvedAt: p.expiresAt });
       expired++;
       byOrg.set(p.organizationId, (byOrg.get(p.organizationId) ?? 0) + 1);
     }

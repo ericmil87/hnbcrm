@@ -35,3 +35,7 @@ As mutations de tarefa do app (`createTask`, `updateTask`, `completeTask`, `move
 ## Tarefas no Painel e em Relatórios (28/12/2026)
 
 Os cartões "Minhas tarefas", "Tarefas da equipe" e "Tarefas no período" leem `convex/taskReports.ts`; regra, tetos e o que a tarefa não guarda estão em [`dashboard.md`](dashboard.md), seção "Tarefas no Painel e em Relatórios". Mudou o filtro rápido ou o parâmetro de URL da tela de Tarefas (`src/lib/tasksFilters.ts`)? Confira `src/lib/taskReportView.ts` e `lib/taskReport.ts`: os números dos cartões abrem essa tela e têm de dar a mesma lista.
+
+## Criação e edição por um núcleo só (01/2027)
+
+`lib/taskOps.createTaskCore` (app e Copiloto) e `updateTaskFieldsCore` (app, REST e Copiloto) concentram searchText, lembretes, audit e webhook; `internalCreateTask` continua à parte (payload próprio). Prazo novo rearma o lembrete (`reminderTriggered:false`) e descarta `snoozedUntil`, mesmo um que termine depois do prazo novo: antes, um lembrete já disparado e remarcado nunca mais avisava. `triggerReminder` ignora tarefa que deixou de ser `reminder` (há job antigo agendado). O lembrete no prazo vai para o sino e, conforme as preferências, celular e Telegram (pausa e silêncio seguram os dois); não manda e-mail.
