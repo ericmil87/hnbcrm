@@ -27,7 +27,7 @@ const OTHER_TABLES: Record<string, Record<string, string>> = {
   "demoSim.ts": { "conversation._id": "conversations" },
   "lib/conversationTransfer.ts": { "conversation._id": "conversations" },
   "lib/catalogFlagOps.ts": { "flag._id": "catalogItemFlags" },
-  "lib/followUpOps.ts": { "task._id": "tasks" },
+  "lib/followUpOps.ts": { "task._id": "tasks", "returned._id": "tasks" },
   "tasks.ts": { "args.taskId": "tasks", taskId: "tasks", "task._id": "tasks" },
 };
 

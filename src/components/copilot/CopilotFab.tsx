@@ -1,7 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useQuery } from "convex/react";
 import { Sparkles } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import {
   clampAndSnap,
@@ -21,7 +24,11 @@ interface CopilotFabProps {
   onOpen: () => void;
   /** Esconde o botão (ex.: painel aberto). */
   hidden?: boolean;
+  /** Liga o selo com o número de propostas abertas. Sem ele, o botão não assina nada. */
+  organizationId?: Id<"organizations">;
 }
+
+const MAX_BADGE = 9;
 
 type StoredAll = Partial<Record<FabBreakpoint, StoredFabPosition>>;
 
@@ -84,7 +91,9 @@ function currentViewport(): { bp: FabBreakpoint; v: FabViewport } {
   };
 }
 
-export function CopilotFab({ onOpen, hidden = false }: CopilotFabProps) {
+export function CopilotFab({ onOpen, hidden = false, organizationId }: CopilotFabProps) {
+  // Só o número (com teto): a lista traria o texto inteiro de cada cartão.
+  const count = useQuery(api.copilotProposalOutcomes.openCount, organizationId ? { organizationId } : "skip") ?? 0;
   const [pos, setPos] = useState<{ x: number; y: number; side: FabSide } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [active, setActive] = useState(false); // hover/foco
@@ -220,11 +229,32 @@ export function CopilotFab({ onOpen, hidden = false }: CopilotFabProps) {
         pos.side === "right" ? "before:-left-3" : "before:-right-3",
         dragging ? "cursor-grabbing scale-105" : "cursor-pointer transition-transform duration-200",
       )}
-      aria-label={t`Abrir Copiloto`}
+      aria-label={
+        count === 0
+          ? t`Abrir Copiloto`
+          : count === 1
+            ? t`Abrir Copiloto: ${count} proposta para confirmar`
+            : count > MAX_BADGE
+              ? t`Abrir Copiloto: mais de ${MAX_BADGE} propostas esperando`
+              : t`Abrir Copiloto: ${count} propostas para confirmar`
+      }
       aria-description={t`Arraste para reposicionar`}
       title={t`Copiloto — arraste para reposicionar`}
     >
       <Sparkles size={isMobile ? 20 : 22} />
+      {count > 0 && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-micro font-semibold tabular-nums",
+            "bg-badge-unread text-badge-unread-fg ring-2 ring-surface-base",
+            // Lado de dentro da tela: no celular o botão fica recolhido na borda.
+            pos.side === "right" ? "-left-1" : "-right-1",
+          )}
+        >
+          {count > MAX_BADGE ? `${MAX_BADGE}+` : count}
+        </span>
+      )}
     </button>
   );
 }

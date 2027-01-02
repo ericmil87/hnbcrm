@@ -2,8 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 import { setComposerDirty } from "@/lib/pwa/composerDirty";
-import { useQuery, useMutation } from "convex/react";
-import { toast } from "sonner";
+import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { useCopilotStream, toolLabel } from "@/hooks/useCopilotStream";
@@ -11,9 +10,9 @@ import { SlideOver } from "@/components/ui/SlideOver";
 import { Markdown, CopyButton } from "@/components/ui/Markdown";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { ConfigPreview } from "./ConfigPreview";
-import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
+import { ProposalCards } from "./ProposalCards";
+import { useProposals } from "./useProposals";
+import { Sparkles, Plus, Send } from "lucide-react";
 import { track } from "@/lib/analytics";
 
 // Sent to the copilot as the user's own question, so it goes in the user's language.
@@ -42,6 +41,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
     startNewThread,
     discardThread,
   } = useCopilotStream(organizationId);
+  const proposals = useProposals(organizationId, active);
 
   // Painel FECHADO não assina o histórico: a query reativa seria reexecutada a
   // cada mensagem do thread mesmo sem ninguém olhando. Ao reabrir, o último
@@ -104,8 +104,15 @@ export function CopilotPanel(props: CopilotPanelProps) {
     void sendMessage(value);
   };
 
+  /** Nothing left to focus in the cards. On touch, focusing the field would open the keyboard. */
+  const focusPanel = () => {
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    (touch ? scrollRef.current : textareaRef.current)?.focus({ preventScroll: true });
+  };
+
   const handleNewThread = () => {
     setInput("");
+    proposals.clearNotices();
     startNewThread();
   };
 
@@ -126,8 +133,13 @@ export function CopilotPanel(props: CopilotPanelProps) {
 
   const content = (
     <>
+      {/* Inside the dialog: with aria-modal, some screen readers ignore what is outside. It mounts
+          empty with the panel and only then gets text, or nothing would be announced. */}
+      <div role="status" aria-live="polite" className="sr-only">
+        <span key={proposals.announcement.seq}>{proposals.announcement.text}</span>
+      </div>
       {/* Mensagens */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6 space-y-4">
+      <div ref={scrollRef} tabIndex={-1} className="outline-none flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6 space-y-4">
         {!hasConversation ? (
           <EmptyState onPickSuggestion={(s) => handleSend(s)} />
         ) : (
@@ -157,8 +169,8 @@ export function CopilotPanel(props: CopilotPanelProps) {
           </>
         )}
 
-        {/* Confirmações destrutivas pendentes (two-phase): só executam aqui */}
-        <PendingActionsCard organizationId={organizationId} />
+        {/* Propostas abertas (two-phase): só executam aqui */}
+        <ProposalCards proposals={proposals} onFocusLost={focusPanel} />
       </div>
 
       {/* Composer */}
@@ -204,53 +216,6 @@ export function CopilotPanel(props: CopilotPanelProps) {
     >
       {content}
     </SlideOver>
-  );
-}
-
-function PendingActionsCard({ organizationId }: { organizationId: Id<"organizations"> }) {
-  const pending = useQuery(api.copilot.listPendingActions, { organizationId });
-  const confirm = useMutation(api.copilot.confirmPendingAction);
-  const cancel = useMutation(api.copilot.cancelPendingAction);
-
-  if (!pending || pending.length === 0) return null;
-
-  return (
-    <div className="space-y-2">
-      {pending.map((action) => (
-        <div
-          key={action._id}
-          className="rounded-xl border border-semantic-error/40 bg-semantic-error/5 p-4"
-        >
-          <div className="flex items-start gap-2 mb-3">
-            <AlertTriangle size={18} className="text-semantic-error shrink-0 mt-0.5" />
-            <ConfigPreview preview={action.preview} className="min-w-0 flex-1" />
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="danger"
-              onClick={() =>
-                toast.promise(confirm({ pendingActionId: action._id }), {
-                  loading: t`Executando...`,
-                  success: t`Ação executada`,
-                  error: (e) =>
-                    e instanceof Error ? e.message : t`Não foi possível executar a ação.`,
-                })
-              }
-              className="flex-1"
-            >
-              <Trans>Confirmar</Trans>
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => void cancel({ pendingActionId: action._id })}
-              className="flex-1"
-            >
-              <Trans>Cancelar</Trans>
-            </Button>
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 

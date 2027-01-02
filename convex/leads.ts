@@ -6,7 +6,8 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission, isActiveMemberOf, assertAssignableMember } from "./lib/auth";
 import { assertAgentCan } from "./lib/agentSecurity";
-import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
+import { memberPermissions } from "./lib/apiKeyModel";
+import { assertCanEditRecord, isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
 import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
@@ -1852,7 +1853,19 @@ export const bulkMoveLeads = mutation({
     /** Chave do catálogo `lib/lostReasons`; só grava em etapa de perda. */
     lossReasonKey: v.optional(v.string()),
   },
-  returns: v.object({ moved: v.number() }),
+  returns: v.object({
+    moved: v.number(),
+    skipped: v.number(),
+    skippedByReason: v.object({
+      /** O membro só altera os próprios leads e este é de colega. */
+      notAllowed: v.number(),
+      archived: v.number(),
+      sameStage: v.number(),
+      otherBoard: v.number(),
+      /** Inexistente, de outra organização ou fora da carteira (sem distinguir). */
+      notFound: v.number(),
+    }),
+  }),
   handler: async (ctx, args) => {
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
 
@@ -1863,19 +1876,43 @@ export const bulkMoveLeads = mutation({
 
     const now = Date.now();
     let moved = 0;
+    const skippedByReason = { notAllowed: 0, archived: 0, sameStage: 0, otherBoard: 0, notFound: 0 };
     const memberClosures: MemberClosure[] = [];
     const replyScan = newReplyScan();
     const closedReason = args.closedReason?.trim() || undefined;
     const scope = await loadMemberScope(ctx, userMember);
+    const permissions = memberPermissions(userMember);
 
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
-      // Skip leads that don't belong to the org or aren't on the stage's board
-      if (!lead || lead.organizationId !== args.organizationId) continue;
       // Carteira por responsável: fora da carteira = pulado, como o lead de outra org.
-      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
-      if (lead.boardId !== newStage.boardId) continue;
-      if (lead.stageId === args.stageId) continue;
+      if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+        skippedByReason.notFound += 1;
+        continue;
+      }
+      // "Próprio × de colega": a mesma regra de `moveLeadToStage`, sem derrubar o lote.
+      const verdict = recordEditVerdict({
+        member: userMember,
+        permissions,
+        category: "leads",
+        isOwn: isLeadOfMember(lead, userMember._id),
+      });
+      if (!verdict.ok) {
+        skippedByReason.notAllowed += 1;
+        continue;
+      }
+      if (lead.archivedAt !== undefined) {
+        skippedByReason.archived += 1;
+        continue;
+      }
+      if (lead.boardId !== newStage.boardId) {
+        skippedByReason.otherBoard += 1;
+        continue;
+      }
+      if (lead.stageId === args.stageId) {
+        skippedByReason.sameStage += 1;
+        continue;
+      }
 
       // Porta única: um audit + uma activity + um webhook POR LEAD (e
       // lead.won/lead.lost uma vez por fechamento), sem valor.
@@ -1891,14 +1928,14 @@ export const bulkMoveLeads = mutation({
         memberClosures,
         replyScan,
       });
-      if (!result.moved) continue;
-
-      moved += 1;
+      if (result.moved) moved += 1;
+      else skippedByReason.sameStage += 1;
     }
     await scheduleMemberClosures(ctx, { organizationId: args.organizationId, closures: memberClosures, at: now });
     await scheduleLateCredits(ctx, { organizationId: args.organizationId, at: now, items: replyScan.late });
 
-    return { moved };
+    const skipped = Object.values(skippedByReason).reduce((sum, n) => sum + n, 0);
+    return { moved, skipped, skippedByReason };
   },
 });
 

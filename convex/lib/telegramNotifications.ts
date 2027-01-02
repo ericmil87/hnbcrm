@@ -10,7 +10,9 @@
  * "Ver tudo". Never an e-mail address, in any mode.
  */
 import type { NotificationType } from "./notify";
-import { escapeHtml, expandableQuote, maskDigitRuns } from "./telegramFormat";
+import { escapeHtml, expandableQuote, maskDigitRuns, pendingPreviewHtml, splitMessage } from "./telegramFormat";
+import { oneLine, splitMessageCard } from "./pendingPreview";
+import { PENDING_CANCELED_MESSAGE, PENDING_EXPIRED_MESSAGE } from "./copilotRefusals";
 import { notificationTargetPath } from "./notificationTargets";
 import { BELL_ONLY_BODY_TYPES } from "./notificationCopy";
 
@@ -256,22 +258,23 @@ const DISCREET_MAX = 200;
 /** Full-mode customer quote cap (review F1 #13); the rest is "continua no CRM". */
 export const FULL_QUOTE_MAX = 3000;
 
-/** Plain text → safe HTML for this mode (discreet = e-mails out, 200 chars, masked digits). */
-function safe(text: string, discreet: boolean, max?: number): string {
+/** Text for this mode, not escaped yet (discreet = e-mails out, 200 chars, masked digits). */
+function plain(text: string, discreet: boolean, max?: number): string {
   let t = scrub(text, discreet);
   const cap = discreet ? DISCREET_MAX : max;
-  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).trimEnd()}…`;
+  if (cap !== undefined && t.length > cap) t = `${t.slice(0, cap).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`;
   if (discreet) t = maskDigitRuns(t);
-  return escapeHtml(t);
+  return t;
 }
+const safe = (text: string, discreet: boolean, max?: number) => escapeHtml(plain(text, discreet, max));
 
 export function initials(name: string): string {
-  const parts = stripEmails(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  return parts
-    .slice(0, 2)
-    .map((p) => `${p[0]!.toUpperCase()}.`)
-    .join(" ");
+  // First letter (or digit, when the part has no letter) by code point: "🌸" alone is skipped, never cut in half.
+  const letters = stripEmails(name)
+    .split(/\s+/)
+    .map((p) => (p.match(/\p{L}/u) ?? p.match(/\p{N}/u))?.[0])
+    .filter((c) => c !== undefined);
+  return letters.length === 0 ? "?" : letters.slice(0, 2).map((c) => `${c.toUpperCase()}.`).join(" ");
 }
 
 const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -293,10 +296,15 @@ export function redactName(ctx: Pick<CardContext, "discreet" | "lead">, text: st
   return out;
 }
 
-/** `safe` + name redaction; in discreet mode without a known lead, free text is dropped. */
-export function safeText(ctx: CardContext, text: string, max?: number): string {
+/** `safeText` before escaping, for whoever escapes later. */
+export function redactedText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
   if (ctx.discreet && !ctx.lead) return "";
-  return safe(redactName(ctx, text), ctx.discreet, max);
+  return plain(redactName(ctx, text), ctx.discreet, max);
+}
+
+/** `safe` + name redaction; in discreet mode without a known lead, free text is dropped. */
+export function safeText(ctx: Pick<CardContext, "discreet" | "lead">, text: string, max?: number): string {
+  return escapeHtml(redactedText(ctx, text, max));
 }
 
 function leadName(ctx: CardContext): string {
@@ -1028,6 +1036,42 @@ export function buildCountdownCard(
         : [[cb("🔁 Regenerar", "rg", conv), cb("✖ Cancelar envio", "vc", cancelId)]],
     focus: focusOf(ctx),
   };
+}
+
+/** The confirmation card of a Copilot proposal (sent through `splitMessage`: long ones take several messages). */
+export function proposalCardText(tool: string, preview: string): string {
+  return `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`;
+}
+
+type ProposalText = { tool: string; preview: string };
+const proposalTitle = (p: ProposalText) => escapeHtml(oneLine(splitMessageCard(p.preview).header.split("\n")[0]!, 200));
+
+/**
+ * Only the message with the buttons can be edited, so when the card took several
+ * messages the final state says which proposal it was and that the parts above went with it.
+ */
+export function withdrawnPartsNote(p: ProposalText): string {
+  const above = splitMessage(proposalCardText(p.tool, p.preview)).length - 1;
+  if (above === 0) return "";
+  const parts =
+    above === 1
+      ? "A mensagem logo acima fazia parte dela e também não vale mais."
+      : `As ${above} mensagens logo acima faziam parte dela e também não valem mais.`;
+  return `\nProposta: ${proposalTitle(p)}\n${parts}`;
+}
+
+/** What a tap on an already closed proposal answers: its real state, never the verb of the button. */
+export function closedProposalText(
+  p: ProposalText & { status: "executed" | "canceled" | "expired"; executedAt?: number; resultMessage?: string },
+  now: number,
+  timezone: string,
+): string {
+  if (p.status === "executed") {
+    const when = p.executedAt !== undefined ? ` (${formatWhen(p.executedAt, now, timezone)})` : "";
+    const head = `✅ Essa proposta já foi confirmada${when}`;
+    return p.resultMessage ? `${head}.\n${escapeHtml(p.resultMessage)}` : `${head}: ${proposalTitle(p)}`;
+  }
+  return `⚠️ ${p.status === "expired" ? PENDING_EXPIRED_MESSAGE : PENDING_CANCELED_MESSAGE}${withdrawnPartsNote(p)}`;
 }
 
 export type PromptKind = "instruct_ai" | "regenerate" | "reply_customer";

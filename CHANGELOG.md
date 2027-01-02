@@ -10,7 +10,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Nomes das salas legíveis no celular.** Com várias colunas na tela, o nome ocupa até duas linhas, em vez de "Sal…".
 - **O toque marca a hora certa.** Tocar num horário vazio preenche a hora cheia ou a meia hora, em vez de 11:15. Arrastar continua de 15 em 15 minutos.
 - **Horário sugerido para o grupo inteiro.** Quando o grupo não cabe no horário pedido, as sugestões comportam todas as pessoas, e a escolhida é marcada nas salas oferecidas.
-- **Agenda a um toque.** Quem tem o perfil "Só agenda" vê Agenda e Contatos na barra de baixo do celular.
+- **Agenda a um toque.** No celular, quem não vê todos os itens principais, como o perfil "Só agenda", ganha Agenda, Contatos e Tarefas nos lugares vagos da barra de baixo, conforme o que pode acessar.
 - **Outros ajustes.** "Ligar a um contato" não aparece mais com o título "Marcar horário", e a tela Equipe avisa quando a pessoa não tem permissão para vê-la.
 
 ### Equipe
@@ -21,6 +21,82 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Pessoas dentro de leads, conversas, mensagens, repasses, tarefas e comentários vêm em formato curto.** Os campos `assignee`, `creator`, `author`, `sender`, `fromMember`, `toMember` e `acceptedBy` trazem `_id`, `name`, `type`, `role`, `status` e, nos agentes de IA, `agentProfile.kind`. O `email` vem quando a chave tem a permissão de ver a equipe (`team: view`). Os nomes e o lugar desses campos não mudaram.
 - **O que fazer se a sua integração usava outros campos.** Consulte `GET /api/v1/team-members` com uma chave que tenha `team: view` e cruze pelo `_id`. Quem usa só o nome, o papel ou o `_id` não precisa mudar nada. No MCP, a ferramenta equivalente é `crm_list_team`, e não é preciso atualizar o pacote.
+
+## [0.106.0] - 2027-01-01
+
+### Cartões de confirmação do Copiloto mais claros
+
+- **O cartão diz até quando vale e o que vai acontecer.** Cada cartão mostra a hora em que vence ("Vale até 14:15") e, se a proposta vencer, for cancelada ou já tiver sido confirmada em outro lugar (no Telegram, por exemplo), o cartão diz exatamente o que aconteceu. Todo cartão começa com um título em negrito que diz o que vai ser feito, e os da agenda mostram cada informação em uma linha. O botão leva o nome do ato (Enviar, Mover, Gravar, Excluir), e o vermelho, com uma faixa lateral, fica só para o que apaga ou cancela.
+- **Toque duplo não mostra mais erro.** Tocar duas vezes em Confirmar mostrava um erro numa ação que tinha dado certo. Agora os botões travam enquanto a ação é feita, e Cancelar confirma com "Proposta cancelada".
+- **O resultado fica na tela.** O resultado de mover vários leads fica no lugar do cartão até você dispensar, em vez de sumir em 4 segundos. Se uma ação for recusada mas ainda puder ser feita, o cartão continua na tela com o motivo, para você tentar de novo ou cancelar.
+- **Avisos da agenda em destaque.** Marcar em sala fechada ou aprovar sem o comprovante do sinal aparece num bloco de atenção no cartão.
+- **Aviso de quem pediu para não receber em destaque.** Ele aparece num bloco de atenção sempre visível, nunca escondido atrás de "Ver tudo". No cartão, só o título fica em negrito.
+- **Selo no botão do Copiloto.** O botão flutuante mostra quantas propostas esperam por você.
+- **Textos longos do Atendente IA.** O Copiloto escreve até cerca de 5.000 caracteres por vez. Dá para trocar um texto longo por um mais curto; para mudar só uma parte de um texto maior, ele acrescenta um trecho ao conhecimento ou indica Configurações → IA, em vez de tentar e parar no meio.
+- **No Telegram, o cartão diz o que aconteceu.** Se você já confirmou no app, tocar em Cancelar no cartão antigo responde que a proposta já foi confirmada, em vez de "Cancelado". Proposta confirmada, cancelada ou vencida perde os botões no primeiro toque; se o cartão ocupava várias mensagens, ele avisa que as de cima não valem mais. Tocar duas vezes em Confirmar não apaga o resultado: o cartão continua mostrando o que foi feito e quem ficou de fora. A proposta corrigida depois de várias outras agora sempre aparece, e o bot avisa quando há mais propostas do que cabe na conversa.
+- **Desfazer no Telegram segue a mesma permissão da tela.** Quem só pode alterar os próprios leads e tarefas não desfaz mais uma mudança em algo que já passou para um colega. Quando nada pôde ser desfeito, o cartão diz isso com o motivo, e não conta para a pausa do modo automático.
+- **Recusas dizem o próximo passo**, e os cartões falam em "modo automático", "WhatsApp" e "integrações" no lugar de termos técnicos.
+
+### Mover muitos leads pelo Copiloto é um cartão só
+
+- **Um cartão com a lista inteira.** Peça "mova todos os leads parados para Perdido" e o Copiloto mostra um único cartão com cada lead, a etapa em que ele está, quantos vão ser fechados ou reabertos e quem ficou de fora. Quando os leads saem de etapas diferentes, o cartão resume de onde. Nada muda antes de você confirmar. São até 50 leads por cartão; se houver mais, o Copiloto deve dizer quantos ficaram de fora, e você pede o resto em seguida.
+- **A confirmação confere de novo.** Lead que foi apagado, arquivado ou mudou de etapa depois do cartão é pulado, e o resultado diz quantos foram movidos, quem ficou de fora e por quê. O motivo de fechamento só é registrado nos leads que de fato fecham.
+- **O motivo padronizado também vale no lote.** Nas contas com os Relatórios novos, ao mover vários leads para uma etapa de perda o Copiloto grava o mesmo motivo padronizado que os relatórios agrupam, como já faz ao mover um lead só.
+- **Até 5 mudanças diretas por pedido.** Mover, editar ou atribuir leads sem cartão vale para até 5 mudanças em cada pedido. Antes, o Copiloto podia mudar vários, um por um, e parar no meio.
+
+### Para muita gente, o Copiloto usa campanha
+
+- **Até 3 clientes por pedido.** Em cada pedido, o Copiloto prepara mensagem ou aciona o Atendente IA para no máximo 3 clientes diferentes, e propõe uma única publicação em grupo ou ativação de publicação programada. Para mais gente, ele monta um rascunho de campanha com os contatos e indica a tela de Campanhas, onde você revisa e lança com as proteções de sempre. Quem não pode criar campanhas é orientado a pedir a um gerente ou administrador, ou a continuar num novo pedido. Na agenda, cancelar ou remarcar vários horários continua gerando um cartão por horário.
+- **Aviso de quem pediu para não receber.** Antes de propor mensagem a um contato que pediu para não receber, e que não voltou a escrever, o Copiloto avisa e pergunta. Se você quiser enviar mesmo assim, o cartão repete o aviso e o envio fica registrado na auditoria. Vale também quando ele aciona o Atendente IA: sem cartão para você confirmar, a ação é recusada.
+- **O cartão diz o alcance.** Na mensagem para grupo, "184 pessoas no grupo". Na publicação programada, os grupos, os horários, o período e o texto inteiro que será publicado, com aviso quando ele tem variáveis; se a publicação mudar depois do cartão, é preciso pedir de novo.
+- **Modo automático do Telegram só age no cliente do evento.** Ele nunca cria campanha, publica em grupo nem escreve a outro cliente por conta própria, e também não move etapa nem cria tarefa para o lead de outro cliente. O cartão "Resolvi sozinha" diz o que foi feito e em quem ("Movi Marta Luz para Proposta"); no modo discreto, o cliente da conversa aparece só pelas iniciais.
+- **Resposta a cliente não vai mais para um grupo.** Com um grupo em foco no Telegram, "responda ao cliente" podia virar uma mensagem para o grupo inteiro. Agora o Copiloto recusa e usa a publicação em grupo.
+
+### O Copiloto confere as datas
+
+- **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema para corrigir antes de gravar, no máximo uma vez por pedido. Data que não existe no calendário (31/02) também é apontada, e os rascunhos de publicação em grupo e de campanha passam pela mesma conferência. Se o erro continuar: no conhecimento e na persona, o cartão sai com o aviso e você decide; resposta rápida e tarefa são gravadas direto e o Copiloto avisa (no modo automático do Telegram, o aviso da tarefa aparece no cartão "Resolvi sozinha").
+- **Cartão mostra cada data.** Nas mudanças de conhecimento e persona, o cartão lista as datas do texto com o dia da semana e a distância ("31/12/2026 · quinta-feira · daqui a 4 dias").
+- **O Copiloto recebe os próximos dias com o ano**, o que ajuda a evitar data gravada com o ano errado na virada do ano.
+
+### Corrigido
+
+- **Dois avisos seguidos para o Atendente IA não se anulam mais.** Quando você pedia ao Copiloto para acrescentar dois avisos ao que a IA sabe e confirmava os dois, o segundo era recusado porque o texto tinha mudado. Agora cada um entra no fim do texto que existir na hora em que você confirma, mesmo que alguém tenha editado o texto na tela nesse meio-tempo. Um aviso que já está no texto não é gravado de novo, e o limite de 20.000 caracteres é conferido outra vez na confirmação. Trocar o texto inteiro continua sendo recusado se ele mudou depois do pedido.
+- **O Copiloto pode retirar um pedido de confirmação que ele mesmo fez.** Se você desistir ou corrigir um pedido ainda não confirmado, ele retira o cartão antigo daquela conversa, para você não confirmar os dois por engano. Com vários cartões abertos, ele só retira quando consegue apontar qual é o errado; os outros ficam. Ele só cancela: confirmar continua sendo só com você. No Telegram, um cartão já enviado continua na conversa; no primeiro toque ele diz que a proposta foi cancelada e perde os botões.
+- **O Copiloto sabe o que aconteceu com cada pedido de confirmação.** Depois de você confirmar, cancelar ou deixar vencer um cartão, ele continuava dizendo que estava pendente. Agora ele sabe se foi aplicado e quando, se venceu ou se foi cancelado, e até que horas vale um cartão ainda aberto. Também passa a ver a data de cada mensagem sua, para não tratar um pedido antigo como se fosse de hoje. Vale no app e no Telegram; as sugestões aplicadas pelo botão "Aplicar sugestão" do Telegram ainda ficam fora desse registro.
+- **O cartão de confirmação do Copiloto mostra o texto inteiro.** Antes de você confirmar, o cartão cortava o que ia ser gravado no Atendente IA (120 caracteres por linha, 12 linhas), publicado no grupo (160 caracteres) ou enviado ao cliente (500 caracteres, tudo em um parágrafo só). Agora aparece tudo, com as quebras de linha, no app e no Telegram, onde um texto longo chega em mais de uma mensagem com os botões na última. Nas mudanças do Atendente IA, o cartão diz se só acrescenta um trecho ou se troca o texto inteiro, no lugar da contagem de caracteres, e mostra cada linha nova ou removida no lugar em que ela fica.
+- **Cartão comprido começa recolhido.** Um texto longo aparece pelo começo, com o botão "Ver tudo" informando quantas linhas faltam; aberto, ele rola dentro do cartão e os botões Confirmar e Cancelar continuam por perto. Numa mensagem ao cliente ou ao grupo, o que será enviado fica num bloco separado, e uma lista com traços não aparece mais pintada como texto removido.
+- **Sugestão no Telegram mostra o que vai ser feito.** O cartão "Sugiro" trazia só um resumo da IA. Agora mostra também a instrução ou o motivo completo que será usado quando você aplicar, e avisa quando o Atendente IA está respondendo sozinho.
+- **Nome com símbolos de código não esconde outros clientes.** Um cliente ou produto com um nome fora do comum podia esconder os registros seguintes da lista que a IA lê.
+- **Nome de contato não se passa por texto do cartão.** Um lead, uma campanha ou um grupo com quebra de linha no nome não cria mais uma linha falsa no cartão de confirmação.
+- **Copiloto em conversas longas.** Depois de 200 mensagens na mesma conversa, o Copiloto parava de enxergar o que você escrevia e a tela deixava de mostrar as mensagens novas. Agora ele lê sempre as mais recentes, no app e na conversa "Assistente" do Telegram. Na tela aparecem as mais recentes; as mais antigas continuam guardadas.
+- **Confirmações do Copiloto que venceram saem da tela.** Um pedido de confirmação que ninguém respondeu ficava no painel para sempre. Agora ele some sozinho quando vence (15 minutos no Copiloto, 30 nas sugestões do Telegram), e quem tocar em Confirmar depois disso lê "Essa confirmação venceu; peça de novo ao Copiloto", no app e no Telegram.
+- **Recusa do Copiloto em português.** Quando uma ação não pode mais ser confirmada (a configuração mudou, o grupo não existe mais, você perdeu a permissão), o painel mostra o motivo em vez de um erro técnico do servidor. Uma falha ao cancelar também passa a aparecer.
+- **Resposta cortada avisa que foi cortada.** Quando a resposta do Copiloto para no meio por ser longa demais, ela termina com um aviso para você pedir a continuação. Se o corte acontece no meio de uma ação, a ação não é feita e o aviso diz o que fazer (pedir em partes menores ou usar a tela). As respostas também deixam de começar com espaços em branco.
+- **Copiloto não publica em grupo que não aceita mais envio.** Se o número saiu do grupo, ou se os grupos foram desligados nele, depois de o Copiloto propor a mensagem, a confirmação agora é recusada. Antes, a mensagem aparecia como enviada.
+- **Copiloto respeita "só os próprios leads".** Quando um gerente ou administrador está configurado para editar só os próprios leads, o Copiloto também recusa alterar ou mover o lead de um colega, como a tela já fazia. Para atendentes nada muda.
+- **Botões de tarefa do Telegram seguem a mesma permissão da tela.** "Concluir" e "Adiar" agora são recusados para quem não pode editar tarefas e para gerente ou administrador configurado para editar só as próprias, quando a tarefa é de um colega ou está sem responsável. Antes, o botão de um cartão antigo ainda funcionava.
+
+### O Copiloto lê o conhecimento inteiro
+
+- **O Copiloto enxerga o fim dos textos do Atendente IA.** Ele lia só os primeiros 6.000 caracteres da persona e do conhecimento. Como os acréscimos entram no fim, podia responder que um aviso ainda não tinha sido aplicado quando já estava lá. Agora lê o texto inteiro até 20.000 caracteres e, acima disso, o começo e o fim, sabendo que não viu tudo.
+- **Texto grande demais não é mais trocado por inteiro pelo Copiloto.** Acima de 20.000 caracteres ele recusa substituir a persona ou o conhecimento, para não apagar a parte que não leu. A troca continua possível na tela de configurações da IA.
+
+## [0.105.1] - 2027-01-01
+
+### Lead perdido não recebe mais o retorno que a IA tinha agendado
+
+- **Muda para quem usa o Atendente IA com retorno automático:** quando o lead vai para uma etapa de perda, a IA não manda mais o retorno que estava agendado. Antes, um cliente já dado como perdido ainda podia receber o "e aí, conseguiu ver?" dias depois.
+- **Vale também para o que já está agendado:** depois desta versão, retornos marcados em leads que hoje estão perdidos deixam de sair.
+- **Lead ganho não muda:** o retorno continua saindo (cobrar o comprovante, confirmar o horário).
+- **O que acontece com a tarefa:** a que a própria IA criou é cancelada, com um comentário dizendo o motivo. Se uma pessoa criou a tarefa e a entregou à IA, ela volta para a equipe com aviso no sino. O mesmo acontece quando é a própria IA que fecha o lead como perdido logo depois de combinar o retorno, ou combina o retorno com o lead já perdido. Quando é uma pessoa que marca o lead como perdido, o retorno que a IA tinha combinado é cancelado sem aviso, só com o comentário na tarefa.
+- **Lead já perdido:** quando a IA combina um retorno, a tarefa nasce para a equipe, e o botão "IA executa" é recusado com o motivo.
+- **Lead perdido ou arquivado enquanto a IA está escrevendo o retorno:** a mensagem não sai. O rascunho que já está na conversa continua esperando a sua decisão. Reabrir o lead não reativa o retorno encerrado.
+
+### Mover vários leads de uma vez respeita quem pode mexer em quê
+
+- **"Só os próprios leads" vale também no lote.** Quem só pode alterar os próprios leads não move mais, pela seleção na lista do funil, o lead de um colega. Os papéis padrão seguem como antes.
+- **Lead arquivado não é movido no lote.** Restaure antes de mover.
+- O aviso na tela passa a dizer quantos leads foram movidos e quantos não foram. Se nenhum foi, ele diz por quê.
 
 ## [0.105.0] - 2026-12-29
 
@@ -1317,7 +1393,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 - Preferências: coluna "No aparelho" só nos avisos que têm esse canal; "Ocultar prévia" da organização não depende do aparelho do administrador; nota sobre o e-mail de reserva; textos "avisos no aparelho" e "Tela de Início" padronizados; a pausa cita a exceção do pedido de ajuda urgente.
 - O selo do ícone do app segue o mesmo teto (20) do aviso no aparelho. Sair mostra uma tela de espera e não repete o encerramento.
 
-
 ### Busca sem acento
 
 - A busca de Conversas (contatos e mensagens), a pesquisa dentro da conversa e a busca de Contatos não diferenciam mais acentos nem maiúsculas: "antonio" acha "Antônio", "reboucas" acha "Rebouças" e "REBOUÇAS" também.
@@ -1463,7 +1538,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 ### Segurança
 
 - Os e-mails automáticos agora escapam o texto vindo de clientes, formulários e equipe (título do lead, prévia da mensagem, comentários, nomes), e os links dos botões só aceitam https ou caminho do app.
-
 
 ### Navegação e Configurações
 

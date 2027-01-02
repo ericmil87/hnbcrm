@@ -19,7 +19,7 @@ import { activePausedUntil } from "./lib/notificationPolicy";
 import { isOffBusiness } from "./lib/contactRelation";
 import { loadMemberPrefs } from "./lib/notificationPrefs";
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { appUrl } from "./lib/appUrl";
@@ -31,7 +31,7 @@ import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
-import { escapeHtml, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
+import { escapeHtml, htmlToPlainText, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
 import {
   TELEGRAM_FILE_MAX_BYTES,
   downloadTelegramFile,
@@ -44,15 +44,16 @@ import { buildSystemPrompt, resolveCopilotRoutes, runCopilotTurn, type CopilotSe
 import type { CardKeyboard } from "./lib/telegramNotifications";
 import type { AgentToolSpec } from "./lib/agentTools";
 import { orgAiActive } from "./lib/agentSecurity";
+import { replyBlockedByOptOut } from "./lib/restSendGuard";
 import { MAX_IMAGE_BYTES } from "./vision";
 import { wrapUntrusted, wrapUntrustedJson } from "./lib/promptEnvelope";
 import { safeTimezone } from "./lib/promptDateTime";
-import { initials } from "./lib/telegramNotifications";
+import { initials, proposalCardText, redactedText } from "./lib/telegramNotifications";
 import {
   AUTO_TURN_TRIGGERS,
   SUGGEST_TRIGGERS,
   AUTO_ACTIONS_PER_HOUR,
-  STEP_LABELS,
+  autoStepLine,
   SUGGEST_SYSTEM_TEXT,
   UNDO_WINDOW_MS,
   autoActionsLeft,
@@ -62,6 +63,10 @@ import {
   effectiveAssistantMode,
   parseSuggestion,
 } from "./lib/telegramAssistant";
+import { createPendingAction } from "./lib/pendingActionCreate";
+import { messageCard, oneLine } from "./lib/pendingPreview";
+import { attendantModeFor, OPT_OUT_WARNING } from "./lib/copilotAttendantTools";
+import { getLeadRef } from "./lib/leadRef";
 
 /** ≥ 1 s between `sendMessageDraft` calls (D10; editing faster gets 429). */
 export const DRAFT_THROTTLE_MS = 1000;
@@ -98,10 +103,16 @@ export const COPILOT_COPY = {
   photoFailed: (reason: string) => `⚠️ Não consegui ler a imagem: ${escapeHtml(reason)}`,
   photoTooBig: "📦 Essa imagem passa de 5 MB, o máximo que eu leio. Mande uma menor ou pelo CRM.",
   video: "Ainda não envio vídeos pelo Telegram. Mande pelo CRM ou pelo WhatsApp.",
-  pendingCard: (preview: string) => `⚠️ Confirme antes de eu fazer:\n${escapeHtml(preview)}`,
+  pendingCard: proposalCardText,
+  morePending: (n: number) =>
+    n === 1
+      ? "➕ Há mais 1 proposta esperando sua confirmação. Abra o Copiloto no CRM para ver."
+      : `➕ Há mais ${n} propostas esperando sua confirmação. Abra o Copiloto no CRM para ver.`,
   busy: "⏳ Ainda estou terminando a anterior… Mande de novo em instantes.",
 } as const;
 
+/** Confirmation cards per turn; the rest is announced (`morePending`). */
+export const PENDING_CARDS_MAX = 5;
 /** One turn per link at a time (OCC on `telegramLinks.turnLock`); TTL > the 8 min turn cap. */
 export const TURN_LOCK_TTL_MS = 9 * 60 * 1000;
 /** A trigger that finds the lock taken waits and retries (FIFO-ish), up to ~2 min. */
@@ -340,14 +351,20 @@ export const internalCancelRequestedSince = internalQuery({
 
 export const internalPendingActionPreviews = internalQuery({
   args: { ids: v.array(v.id("pendingActions")), organizationId: v.id("organizations") },
-  returns: v.array(v.object({ id: v.id("pendingActions"), preview: v.string() })),
+  returns: v.object({
+    previews: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
+    /** Open proposals beyond the card limit: the caller tells the person where they are. */
+    more: v.number(),
+  }),
   handler: async (ctx, args) => {
-    const out = [];
-    for (const id of args.ids.slice(0, 5)) {
+    const open = [];
+    for (const id of args.ids) {
       const pa = await ctx.db.get(id);
-      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") out.push({ id, preview: pa.preview });
+      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") open.push({ id, tool: pa.tool, preview: pa.preview });
     }
-    return out;
+    // Cut AFTER filtering: a withdrawn proposal must not take the place of its correction.
+    const previews = open.slice(0, PENDING_CARDS_MAX);
+    return { previews, more: open.length - previews.length };
   },
 });
 
@@ -662,18 +679,17 @@ export async function runTelegramTurn(
 /** Each pending action of the turn → a card with Confirmar (`pa:`) · Cancelar (`pc:`). */
 export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: Id<"pendingActions">[]): Promise<void> {
   if (ids.length === 0) return;
-  const previews: { id: Id<"pendingActions">; preview: string }[] = await ctx.runQuery(
-    internal.telegramCopilot.internalPendingActionPreviews,
-    { ids, organizationId: target.organizationId },
-  );
+  const { previews, more }: { previews: { id: Id<"pendingActions">; tool: string; preview: string }[]; more: number } =
+    await ctx.runQuery(internal.telegramCopilot.internalPendingActionPreviews, { ids, organizationId: target.organizationId });
   for (const p of previews) {
     await send(ctx, {
       chatId: target.chatId,
-      text: COPILOT_COPY.pendingCard(p.preview),
+      text: COPILOT_COPY.pendingCard(p.tool, p.preview),
       keyboard: [[{ text: "✅ Confirmar", callback_data: `pa:${p.id}` }, { text: "✖ Cancelar", callback_data: `pc:${p.id}` }]],
       record: { organizationId: target.organizationId, linkId: target.linkId, kind: "copilot" },
     });
   }
+  if (more > 0) await send(ctx, { chatId: target.chatId, text: COPILOT_COPY.morePending(more) });
 }
 
 /**
@@ -871,6 +887,8 @@ export const internalAssistantEvent = internalQuery({
       leadId: v.optional(v.id("leads")),
       handoffId: v.optional(v.id("handoffs")),
       leadLabel: v.string(),
+      discreet: v.boolean(),
+      leadTitle: v.optional(v.string()),
       timezone: v.string(),
       allowedWriteTools: v.array(v.string()),
     }),
@@ -902,8 +920,9 @@ export const internalAssistantEvent = internalQuery({
         .filter(Boolean)
         .join("\n"),
       conversationId: conversation._id,
-      ...(lead ? { leadId: lead._id } : {}),
+      ...(lead ? { leadId: lead._id, leadTitle: lead.title } : {}),
       ...(n.handoffId ? { handoffId: n.handoffId } : {}),
+      discreet,
       leadLabel: discreet ? initials(title) : title,
       timezone: safeTimezone(org.settings.timezone),
       allowedWriteTools: autoWriteTools(link),
@@ -926,6 +945,39 @@ export const internalAutoStepsForRun = internalQuery({
       ...(r.before !== undefined ? { before: r.before } : {}),
       ...(r.after !== undefined ? { after: r.after } : {}),
     }));
+  },
+});
+
+/** The same steps, in the same order, as the lines of the record card ("Movi Marta para Proposta"). */
+export const internalAutoStepLines = internalQuery({
+  args: { runId: v.id("agentRuns") },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("telegramAutoSteps")
+      .withIndex("by_run_id", (q) => q.eq("runId", args.runId))
+      .take(50);
+    if (rows.length === 0) return [];
+    const organizationId = rows[0]!.organizationId;
+    const discreet = (await ctx.db.get(organizationId))?.settings.telegram?.discreet === true;
+    const ofOrg = <T extends { organizationId: Id<"organizations"> }>(doc: T | null) =>
+      doc?.organizationId === organizationId ? doc : null;
+    const lines: string[] = [];
+    for (const row of rows) {
+      const leadStep = ctx.db.normalizeId("leads", row.refId);
+      const taskStep = ctx.db.normalizeId("tasks", row.refId);
+      const handoffStep = ctx.db.normalizeId("handoffs", row.refId);
+      const conversationStep = ctx.db.normalizeId("conversations", row.refId);
+      const task = taskStep ? ofOrg(await ctx.db.get(taskStep)) : null;
+      const handoff = handoffStep ? ofOrg(await ctx.db.get(handoffStep)) : null;
+      const conversation = conversationStep ? ofOrg(await ctx.db.get(conversationStep)) : null;
+      const lead = ofOrg(await getLeadRef(ctx.db, leadStep ?? task?.leadId ?? handoff?.leadId ?? conversation?.leadId));
+      const stageRef = (row.after as { stageId?: unknown } | undefined)?.stageId;
+      const stageId = typeof stageRef === "string" ? ctx.db.normalizeId("stages", stageRef) : null;
+      const stage = stageId ? ofOrg(await ctx.db.get(stageId)) : null;
+      lines.push(autoStepLine({ kind: row.kind, leadTitle: lead?.title, stageName: stage?.name, taskTitle: task?.title }, discreet));
+    }
+    return lines;
   },
 });
 
@@ -983,6 +1035,37 @@ export const internalStoreSuggestion = internalMutation({
   },
 });
 
+const SUGGESTION_EFFECT: Record<Suggestion["tool"], string> = {
+  instructAttendant: "Envia esta instrução ao Atendente IA.",
+  regenerateAiReply: "Pede ao Atendente IA uma nova versão do rascunho, com este motivo.",
+  acceptHandoff: "Aceita o repasse: a conversa passa a ser sua e a IA pausa.",
+};
+
+/** The summary may say something else than what the confirmation uses, so the card shows the effect and the literal text. */
+async function suggestionPreview(
+  ctx: MutationCtx,
+  s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; tool: Suggestion["tool"]; args: Record<string, string>; preview: string },
+  optedOut: boolean,
+): Promise<string> {
+  const header = [
+    oneLine(s.preview, 300) || "Sugestão da assistente",
+    SUGGESTION_EFFECT[s.tool],
+    ...(optedOut ? [OPT_OUT_WARNING] : []),
+  ];
+  const text = s.tool === "instructAttendant" ? s.args.instruction : s.tool === "regenerateAiReply" ? s.args.reason : undefined;
+  if (s.tool === "instructAttendant") {
+    const conversation = await ctx.db.get(s.conversationId);
+    const lead = conversation ? await getLeadRef(ctx.db, conversation.leadId) : null;
+    // D23: only an instruction confirmed from the bot is forced into a draft.
+    if ((await attendantModeFor(ctx.db, s.organizationId, lead)) === "autopilot") {
+      header.push(
+        "O Atendente está em autopilot: confirmada no app, a resposta sai direto ao cliente; confirmada no Telegram, vira rascunho.",
+      );
+    }
+  }
+  return text ? messageCard(header, text).preview : header.join("\n");
+}
+
 /** Suggest mode: the proposed write becomes a pendingAction ("💡 Aplicar sugestão"). */
 export const internalCreateSuggestion = internalMutation({
   args: {
@@ -992,19 +1075,22 @@ export const internalCreateSuggestion = internalMutation({
     conversationId: v.id("conversations"),
     tool: v.union(v.literal("instructAttendant"), v.literal("acceptHandoff"), v.literal("regenerateAiReply")),
     args: v.record(v.string(), v.string()),
+    /** The model's one-line summary: only the card's first line; the effect and the real text come from `tool`/`args`. */
     preview: v.string(),
   },
   returns: v.id("pendingActions"),
   handler: async (ctx, args) => {
     const now = Date.now();
-    return await ctx.db.insert("pendingActions", {
+    // Opt-out: the card carries the warning, so the tap is the person's ack (re-checked on confirm).
+    const conversation = args.tool === "acceptHandoff" ? null : await ctx.db.get(args.conversationId);
+    const optedOut = conversation !== null && (await replyBlockedByOptOut(ctx, conversation));
+    return await createPendingAction(ctx, {
       organizationId: args.organizationId,
       requestedBy: args.memberId,
       ...(args.threadId ? { threadId: args.threadId } : {}),
       tool: args.tool,
-      args: { ...args.args, conversationId: args.conversationId },
-      preview: args.preview,
-      status: "pending",
+      args: { ...args.args, conversationId: args.conversationId, ...(optedOut ? { optOutAck: true } : {}) },
+      preview: await suggestionPreview(ctx, args, optedOut),
       expiresAt: now + SUGGESTION_TTL_MS,
       createdAt: now,
     });
@@ -1017,6 +1103,8 @@ type AssistantEvent = {
   leadId?: Id<"leads">;
   handoffId?: Id<"handoffs">;
   leadLabel: string;
+  discreet: boolean;
+  leadTitle?: string;
   timezone: string;
   allowedWriteTools: string[];
 };
@@ -1024,7 +1112,7 @@ type AssistantEvent = {
 async function deliverCard(
   ctx: ActionCtx,
   notificationId: Id<"notifications">,
-  extra: { preface?: string; suggestion?: { pendingActionId: Id<"pendingActions">; summary: string } } = {},
+  extra: { preface?: string; suggestion?: { pendingActionId: Id<"pendingActions"> } } = {},
 ) {
   await ctx.runAction(internal.telegram.internalDeliverNotification, { notificationId, forceCard: true, ...extra });
 }
@@ -1057,6 +1145,15 @@ async function claimAssistantTurn(
   }
   await deliverCard(ctx, args.notificationId);
   return null;
+}
+
+/**
+ * The model's free text in a discreet org: same treatment as the other texts (initials, 200 chars, masked digits).
+ * Markdown goes first, or "**Marta** Luz" would hide the name from the redaction. Not escaped.
+ */
+function discreetModelText(event: AssistantEvent, text: string): string {
+  const lead = event.leadTitle ? { lead: { id: "", title: event.leadTitle } } : {};
+  return redactedText({ discreet: true, ...lead }, htmlToPlainText(markdownToTelegramHtml(text)));
 }
 
 async function prepareAssistant(ctx: ActionCtx, linkId: Id<"telegramLinks">, notificationId: Id<"notifications">) {
@@ -1120,19 +1217,27 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     { runId: outcome.agentRunId },
   );
   if (steps.length === 0) {
-    const why = outcome.finalText.trim().replace(/\s+/g, " ").slice(0, 300);
+    const said = event.discreet ? discreetModelText(event, outcome.finalText) : outcome.finalText;
+    const why = said.trim().replace(/\s+/g, " ").slice(0, 300);
     await deliverCard(ctx, args.notificationId, { preface: `🤔 Não decidi sozinha${why ? `: ${why}` : "."}` });
     await sendPendingCards(ctx, target, outcome.pendingActionIds);
     return -1;
   }
+  const stepLines: string[] = await ctx.runQuery(internal.telegramCopilot.internalAutoStepLines, { runId: outcome.agentRunId });
   const now = Date.now();
   const time = new Intl.DateTimeFormat("pt-BR", { timeZone: event.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date(now));
-  const contextHtml = outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
+  const contextHtml = event.discreet
+    ? escapeHtml(discreetModelText(event, outcome.finalText.trim()))
+    : outcome.finalText.trim() ? markdownToTelegramHtml(outcome.finalText.trim().slice(0, 800)) : "";
   const text = [
     `🤖 Resolvi sozinha · <b>${escapeHtml(event.leadLabel)}</b> · ${time}`,
     contextHtml,
     "Fiz:",
-    ...steps.map((st) => `• ${escapeHtml(STEP_LABELS[st.kind] ?? st.kind)}`),
+    // Aviso de data do passo (`createTask`): aqui ninguém garante que o texto do modelo o conte.
+    ...steps.flatMap((st, i) => [
+      `• ${stepLines[i] ?? autoStepLine({ kind: st.kind }, false)}`,
+      ...((st.before as { dateWarnings?: string[] } | undefined)?.dateWarnings ?? []).map((w) => `⚠️ ${escapeHtml(w)}`),
+    ]),
   ]
     .filter(Boolean)
     .join("\n");
@@ -1263,6 +1368,6 @@ async function assistantSuggestTurnLocked(ctx: ActionCtx, args: AssistantTurnArg
     args: suggestion.args,
     preview: suggestion.resumo,
   });
-  await deliverCard(ctx, args.notificationId, { suggestion: { pendingActionId, summary: suggestion.resumo } });
+  await deliverCard(ctx, args.notificationId, { suggestion: { pendingActionId } });
   return "done";
 }

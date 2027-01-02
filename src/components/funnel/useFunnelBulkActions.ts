@@ -6,6 +6,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { track } from "@/lib/analytics";
 import { sizeBucket } from "@/lib/analytics/buckets";
 import type { BulkAction } from "@/lib/analytics/events";
+import { bulkMoveNotice, type BulkNotice } from "@/lib/bulkMoveNotice";
 import { t } from "@lingui/core/macro";
 import type { LostReasonKey } from "../../../convex/lib/lostReasons";
 
@@ -51,18 +52,20 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     setSelectedLeadIds(allSelected ? new Set() : new Set(allIds));
   };
 
-  const runBulk = async (
+  const runBulk = async <R,>(
     action: BulkAction,
-    fn: (ids: Id<"leads">[]) => Promise<unknown>,
-    successMsg: (n: number) => string
+    fn: (ids: Id<"leads">[]) => Promise<R>,
+    successMsg: (n: number, result: R) => string | BulkNotice
   ) => {
     const ids = Array.from(selectedLeadIds) as Id<"leads">[];
     if (ids.length === 0) return false;
     try {
-      await fn(ids);
+      const result = await fn(ids);
       const size_bucket = sizeBucket(ids.length);
       if (size_bucket) track("leads_bulk_action", { action, size_bucket });
-      toast.success(successMsg(ids.length));
+      const message = successMsg(ids.length, result);
+      if (typeof message === "string") toast.success(message);
+      else toast[message.tone](message.text);
       clearSelection();
       return true;
     } catch {
@@ -79,7 +82,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     runBulk(
       "move",
       (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId, ...reason }),
-      (n) => (n === 1 ? t`${n} lead movido` : t`${n} leads movidos`)
+      (_, result) => bulkMoveNotice(result)
     );
   // Etapa de perda pede o motivo, e esse diálogo já é a confirmação do lote.
   const handleBulkMove = (stageId: string, isLost: boolean) => {

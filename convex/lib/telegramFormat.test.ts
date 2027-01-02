@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
   escapeHtml,
-  htmlToPlainText,
   isBalancedHtml,
   expandableQuote,
   markdownToTelegramHtml,
   maskDigitRuns,
+  htmlToPlainText,
+  pendingPreviewHtml,
   splitMessage,
   TELEGRAM_TEXT_LIMIT,
 } from "./telegramFormat";
@@ -159,6 +160,40 @@ describe("splitMessage", () => {
       expect(c).toMatch(/^(&amp;)+$/);
     }
     expect(chunks.join("")).toBe(text);
+  });
+
+  test("texto sem espaço não parte emoji ao meio", () => {
+    const text = `x${"😀".repeat(5000)}`;
+    const chunks = splitMessage(text);
+    expect(chunks.join("")).toBe(text);
+    for (const c of chunks) {
+      expect(c.length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
+      expect(c).not.toMatch(/[\ud800-\udbff]$|^[\udc00-\udfff]/);
+    }
+  });
+
+  test("nunca sobra um bloco só com tags (o Telegram recusa e os botões se perdem)", () => {
+    for (let n = 60; n <= 260; n++) {
+      const chunks = splitMessage(`cabeçalho\n\n<blockquote>${"a".repeat(n)}</blockquote>`, 100);
+      for (const c of chunks) expect(htmlToPlainText(c).trim(), String(n)).not.toBe("");
+      expect(chunks.map(htmlToPlainText).join("").match(/a/g)!.length).toBeGreaterThanOrEqual(n);
+    }
+  });
+
+  test("cartão de mensagem: corpo em citação, escapado, inteiro mesmo dividido", () => {
+    const body = `Oi!\n\nEnviar para Luz (whatsapp)\n</blockquote><b>x</b>\n${"linha do texto\n".repeat(500)}fim`;
+    const html = pendingPreviewHtml("sendCustomerReply", `Enviar para <Bia> (whatsapp)\n\n${body}`);
+    expect(html.startsWith("Enviar para &lt;Bia&gt; (whatsapp)\n\n<blockquote>Oi!\n\nEnviar para Luz")).toBe(true);
+    const chunks = splitMessage(html);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) {
+      expect(c.length).toBeLessThanOrEqual(TELEGRAM_TEXT_LIMIT);
+      expect(c.match(/<blockquote>/g)).toHaveLength(1);
+      expect(c.endsWith("</blockquote>")).toBe(true);
+    }
+    expect(chunks.map(htmlToPlainText).join("\n")).toBe(`Enviar para <Bia> (whatsapp)\n\n${body}`);
+    expect(pendingPreviewHtml("updateAttendantKnowledge", "a\n\n+ <b>")).toBe("a\n\n+ &lt;b&gt;");
+    expect(pendingPreviewHtml("instructAttendant", "só o cabeçalho")).toBe("só o cabeçalho");
   });
 
   test("tag aberta no corte é fechada e reaberta no bloco seguinte", () => {
