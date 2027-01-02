@@ -1,57 +1,34 @@
 /**
  * Voice and image for the panel Copilot.
  *
- * Convex storage has no owner, so each `generateUploadUrl` leaves a ticket in
- * `copilotUploads`; a storageId is accepted only once, when it matches an open
- * ticket of that member (blob created after it) and nothing else references it.
- * Only a claimed blob is ever deleted, always through `lib/fileRefs.ts`.
- * Never log transcripts or descriptions.
+ * Bytes come in only through `POST /api/copilot/attachment`
+ * (`copilotAttachmentsHttp.ts`), which stores them and records the owner in
+ * `copilotUploads`. A `storageId` is accepted only with a row of that member
+ * and organization, not used before. Blobs are deleted through `lib/fileRefs.ts`
+ * after use, and in any case by the expiry scheduled at upload; the row goes
+ * away only once the blob is gone. Never log transcripts or descriptions.
  */
-import { ConvexError, v } from "convex/values";
-import { action, internalMutation, internalQuery, mutation } from "./_generated/server";
+import { v } from "convex/values";
+import { action, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth } from "./lib/auth";
 import { monthKeyUtc } from "./lib/aiSpend";
 import { deleteOrphanBlob, isStorageReferenced } from "./lib/fileRefs";
 import { evaluateFixedWindow } from "./lib/onboardingBudget";
-import { ATTACHMENT_ERROR_MESSAGES, MAX_VOICE_BYTES, VOICE_MIME, baseMime, copilotGateError } from "./lib/copilotAttachments";
+import { copilotGateError } from "./lib/copilotAttachments";
 import { voicePrompt } from "./lib/voiceVocabulary";
-import { MAX_IMAGE_BYTES, SUPPORTED_MIME } from "./vision";
 
 const HOUR_MS = 60 * 60 * 1000;
-/** Attachments processed per member per hour (voice + image). */
+/** Uploads per member per hour (voice + image). */
 export const ATTACHMENTS_PER_HOUR = 30;
-/** Upload URLs per member per hour (bounds blobs that are never used). */
-export const UPLOAD_URLS_PER_HOUR = 60;
-const TICKET_TTL_MS = HOUR_MS;
+/** An upload is discarded this long after it arrives, used or not. */
+export const UPLOAD_TTL_MS = 15 * 60 * 1000;
+/** A claim this recent may still be running (Convex action limit): expiry waits. */
+const CLAIM_GRACE_MS = 10 * 60 * 1000;
+const DISCARD_ATTEMPTS = 5;
 
-export const generateUploadUrl = mutation({
-  args: { organizationId: v.id("organizations") },
-  returns: v.string(),
-  handler: async (ctx, args) => {
-    const member = await requireAuth(ctx, args.organizationId);
-    const org = await ctx.db.get(args.organizationId);
-    if (!org) throw new Error("Organização não encontrada");
-    const refusal = copilotGateError(org);
-    if (refusal) throw new ConvexError(refusal);
-    const now = Date.now();
-    const mine = () =>
-      ctx.db.query("copilotUploads").withIndex("by_organization_and_member", (q) =>
-        q.eq("organizationId", args.organizationId).eq("memberId", member._id)
-      );
-    // Newest first: the oldest beyond the window are dropped as the member keeps using it.
-    const rows = await mine().order("desc").take(UPLOAD_URLS_PER_HOUR + 20);
-    if (rows.filter((r) => r._creationTime > now - HOUR_MS).length >= UPLOAD_URLS_PER_HOUR) {
-      throw new ConvexError(ATTACHMENT_ERROR_MESSAGES.attachment_rate_limited);
-    }
-    for (const row of rows) {
-      if (row._creationTime < now - 2 * HOUR_MS) await ctx.db.delete(row._id);
-    }
-    await ctx.db.insert("copilotUploads", { organizationId: args.organizationId, memberId: member._id });
-    return await ctx.storage.generateUploadUrl();
-  },
-});
+const kindValidator = v.union(v.literal("audio"), v.literal("image"));
 
 /** Session of the caller plus the panel gate (reported, not thrown, so the blob can still be discarded). */
 export const internalGate = internalQuery({
@@ -60,29 +37,80 @@ export const internalGate = internalQuery({
     memberId: v.id("teamMembers"),
     memberName: v.string(),
     orgName: v.string(),
-    refused: v.boolean(),
+    refusal: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    return { memberId: member._id, memberName: member.name, orgName: org.name, refused: copilotGateError(org) !== null };
+    return { memberId: member._id, memberName: member.name, orgName: org.name, refusal: copilotGateError(org) };
+  },
+});
+
+/** One slot of the member's hourly limit, taken before the body is read. */
+export const internalTakeUploadSlot = internalMutation({
+  args: { memberId: v.id("teamMembers") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const key = `copilotAttachment:${args.memberId}:1h`;
+    const window = await ctx.db
+      .query("onboardingRateLimits")
+      .withIndex("by_key", (q) => q.eq("key", key))
+      .unique();
+    const rate = evaluateFixedWindow(window, Date.now(), { windowMs: HOUR_MS, limit: ATTACHMENTS_PER_HOUR });
+    if (!rate.allowed) return false;
+    if (window) await ctx.db.patch(window._id, rate.next);
+    else await ctx.db.insert("onboardingRateLimits", { key, ...rate.next });
+    return true;
+  },
+});
+
+export const internalRecordUpload = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    storageId: v.id("_storage"),
+    kind: kindValidator,
+    mimeType: v.string(),
+    size: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const uploadId = await ctx.db.insert("copilotUploads", args);
+    await ctx.scheduler.runAfter(UPLOAD_TTL_MS, internal.copilotAttachments.internalExpireUpload, {
+      uploadId,
+      attempt: 0,
+    });
+    return null;
   },
 });
 
 const claimValidator = v.union(
   v.object({ status: v.literal("ok"), storageId: v.id("_storage"), size: v.number(), mimeType: v.string() }),
-  v.object({
-    status: v.union(v.literal("not_found"), v.literal("rate_limited"), v.literal("bad_type"), v.literal("too_large")),
-  })
+  v.object({ status: v.union(v.literal("not_found"), v.literal("bad_type")) })
 );
 export type UploadClaim =
   | { status: "ok"; storageId: Id<"_storage">; size: number; mimeType: string }
-  | { status: "not_found" | "rate_limited" | "bad_type" | "too_large" };
+  | { status: "not_found" | "bad_type" };
+
+const uploadByStorageId = (ctx: MutationCtx, storageId: Id<"_storage">) =>
+  ctx.db
+    .query("copilotUploads")
+    .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
+    .first();
+
+/** Deletes the blob and then its row; `false` (row kept) while the blob is still there. */
+async function discard(ctx: MutationCtx, row: Doc<"copilotUploads">): Promise<boolean> {
+  await deleteOrphanBlob(ctx, row.storageId);
+  const left = await ctx.db.system.get(row.storageId);
+  // Referenced by `files` = no longer ours to delete.
+  if (left && !(await isStorageReferenced(ctx, row.storageId))) return false;
+  await ctx.db.delete(row._id);
+  return true;
+}
 
 /**
- * Takes ownership of an uploaded blob, once. Type and size come from `_storage`.
- * Any refusal of an owned blob deletes it; `ok` leaves the delete to the caller.
+ * Takes the member's own upload, once. `ok` leaves the delete to the caller.
  * The caller proves `memberId` belongs to `organizationId`.
  */
 export const internalClaimUpload = internalMutation({
@@ -90,53 +118,29 @@ export const internalClaimUpload = internalMutation({
     organizationId: v.id("organizations"),
     memberId: v.id("teamMembers"),
     storageId: v.string(),
-    kind: v.union(v.literal("audio"), v.literal("image")),
+    kind: kindValidator,
   },
   returns: claimValidator,
   handler: async (ctx, args): Promise<UploadClaim> => {
     const storageId = ctx.db.system.normalizeId("_storage", args.storageId);
-    const blob = storageId ? await ctx.db.system.get(storageId) : null;
-    if (!storageId || !blob || (await isStorageReferenced(ctx, storageId))) return { status: "not_found" };
-    const claimed = await ctx.db
-      .query("copilotUploads")
-      .withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
-      .first();
-    if (claimed) return { status: "not_found" };
-    const now = Date.now();
-    const tickets = await ctx.db
-      .query("copilotUploads")
-      .withIndex("by_organization_and_member", (q) =>
-        q
-          .eq("organizationId", args.organizationId)
-          .eq("memberId", args.memberId)
-          .gte("_creationTime", now - TICKET_TTL_MS)
-          .lte("_creationTime", blob._creationTime)
-      )
-      .order("desc")
-      .take(UPLOAD_URLS_PER_HOUR);
-    const ticket = tickets.find((t) => t.storageId === undefined);
-    if (!ticket) return { status: "not_found" };
-    await ctx.db.patch(ticket._id, { storageId });
-
-    const refuse = async (status: "rate_limited" | "bad_type" | "too_large"): Promise<UploadClaim> => {
-      await deleteOrphanBlob(ctx, storageId);
-      return { status };
-    };
-    const key = `copilotAttachment:${args.memberId}:1h`;
-    const window = await ctx.db
-      .query("onboardingRateLimits")
-      .withIndex("by_key", (q) => q.eq("key", key))
-      .unique();
-    const rate = evaluateFixedWindow(window, now, { windowMs: HOUR_MS, limit: ATTACHMENTS_PER_HOUR });
-    if (!rate.allowed) return await refuse("rate_limited");
-    if (window) await ctx.db.patch(window._id, rate.next);
-    else await ctx.db.insert("onboardingRateLimits", { key, ...rate.next });
-
-    const mimeType = baseMime(blob.contentType);
-    const allowed = args.kind === "audio" ? VOICE_MIME : SUPPORTED_MIME;
-    if (!allowed.includes(mimeType)) return await refuse("bad_type");
-    if (blob.size > (args.kind === "audio" ? MAX_VOICE_BYTES : MAX_IMAGE_BYTES)) return await refuse("too_large");
-    return { status: "ok", storageId, size: blob.size, mimeType };
+    const row = storageId ? await uploadByStorageId(ctx, storageId) : null;
+    if (
+      !storageId ||
+      !row ||
+      row.organizationId !== args.organizationId ||
+      row.memberId !== args.memberId ||
+      row.usedAt !== undefined ||
+      !(await ctx.db.system.get(storageId)) ||
+      (await isStorageReferenced(ctx, storageId))
+    ) {
+      return { status: "not_found" };
+    }
+    if (row.kind !== args.kind) {
+      await discard(ctx, row);
+      return { status: "bad_type" };
+    }
+    await ctx.db.patch(row._id, { usedAt: Date.now() });
+    return { status: "ok", storageId, size: row.size, mimeType: row.mimeType };
   },
 });
 
@@ -144,7 +148,28 @@ export const internalDiscardUpload = internalMutation({
   args: { storageId: v.id("_storage") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await deleteOrphanBlob(ctx, args.storageId);
+    const row = await uploadByStorageId(ctx, args.storageId);
+    if (row) await discard(ctx, row);
+    return null;
+  },
+});
+
+/** Safety net scheduled at upload: never used, action died mid-way or the delete failed. */
+export const internalExpireUpload = internalMutation({
+  args: { uploadId: v.id("copilotUploads"), attempt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.uploadId);
+    if (!row) return null;
+    const running = row.usedAt !== undefined && Date.now() - row.usedAt < CLAIM_GRACE_MS;
+    if (!running && (await discard(ctx, row))) return null;
+    const attempt = running ? args.attempt : args.attempt + 1;
+    if (attempt < DISCARD_ATTEMPTS) {
+      await ctx.scheduler.runAfter(UPLOAD_TTL_MS, internal.copilotAttachments.internalExpireUpload, {
+        uploadId: row._id,
+        attempt,
+      });
+    }
     return null;
   },
 });
@@ -159,7 +184,11 @@ type VoiceStatus =
   | "rate_limited"
   | "failed";
 
-/** Voice → text for the person to review in the input box. It never enters a turn here. */
+/**
+ * Voice → text for the person to review in the input box. It never enters a turn
+ * here. `rate_limited` and `too_large` stay in the contract, but the upload route
+ * is what enforces both.
+ */
 export const transcribeVoice = action({
   args: { organizationId: v.id("organizations"), storageId: v.id("_storage") },
   returns: v.object({
@@ -176,7 +205,7 @@ export const transcribeVoice = action({
     text: v.optional(v.string()),
   }),
   handler: async (ctx, args): Promise<{ status: VoiceStatus; text?: string }> => {
-    const gate: { memberId: Id<"teamMembers">; memberName: string; orgName: string; refused: boolean } =
+    const gate: { memberId: Id<"teamMembers">; memberName: string; orgName: string; refusal: string | null } =
       await ctx.runQuery(internal.copilotAttachments.internalGate, { organizationId: args.organizationId });
     const claim: UploadClaim = await ctx.runMutation(internal.copilotAttachments.internalClaimUpload, {
       organizationId: args.organizationId,
@@ -186,7 +215,7 @@ export const transcribeVoice = action({
     });
     if (claim.status !== "ok") return { status: claim.status };
     try {
-      if (gate.refused) return { status: "unavailable" };
+      if (gate.refusal) return { status: "unavailable" };
       const spend: { blocked: boolean } = await ctx.runQuery(internal.aiSpend.internalSpendGate, {
         organizationId: args.organizationId,
         month: monthKeyUtc(Date.now()),

@@ -12,7 +12,7 @@ import { v, Infer } from "convex/values";
 import { internalMutation, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
+import { deleteBlobIfUnreferenced, deleteOrphanBlob } from "./lib/fileRefs";
 import { deletePushSubscription } from "./lib/pushStore";
 import { normalizeEmail } from "./lib/emailAddress";
 import { parsePlatformAdminEmails } from "./lib/platformAdmin";
@@ -279,6 +279,8 @@ async function purgeSome(
       if (careful) {
         if (table === "files") {
           await deleteBlobIfUnreferenced(ctx, row as unknown as Doc<"files">);
+        } else if (table === "copilotUploads") {
+          await deleteOrphanBlob(ctx, (row as unknown as Doc<"copilotUploads">).storageId);
         } else {
           const other = (row as { resultStorageId?: Id<"_storage"> }).resultStorageId;
           if (other) {

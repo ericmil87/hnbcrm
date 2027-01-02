@@ -5228,12 +5228,16 @@ const applicationTables = {
     createdAt: v.number(),
   }).index("by_thread_and_created", ["threadId", "createdAt"]),
 
-  // Ownership ticket of a panel Copilot upload (Convex storage has no owner);
-  // `storageId` is set when the upload is claimed (`copilotAttachments.ts`).
+  // Owner of a panel Copilot upload (Convex storage has none); written by the
+  // upload route, removed once the blob is gone (`copilotAttachments.ts`).
   copilotUploads: defineTable({
     organizationId: v.id("organizations"),
     memberId: v.id("teamMembers"),
-    storageId: v.optional(v.id("_storage")),
+    storageId: v.id("_storage"),
+    kind: v.union(v.literal("audio"), v.literal("image")),
+    mimeType: v.string(),
+    size: v.number(),
+    usedAt: v.optional(v.number()),
   })
     .index("by_organization_and_member", ["organizationId", "memberId"])
     .index("by_storage_id", ["storageId"]),

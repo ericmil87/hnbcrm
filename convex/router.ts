@@ -41,6 +41,7 @@ import {
   deletionStatusPage as metaDeletionStatusPage,
 } from "./metaMessaging";
 import { copilotStream } from "./copilotHttp";
+import { copilotAttachmentUpload } from "./copilotAttachmentsHttp";
 import { handleOnboardingStream, onboardingStreamPreflight } from "./onboardingHttp";
 import { telegramWebhook } from "./telegramHttp";
 import { asaasWebhook } from "./billingHttp";
@@ -107,6 +108,28 @@ http.route({
 });
 http.route({
   path: "/api/copilot/stream",
+  method: "OPTIONS",
+  handler: httpAction(async () => {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }),
+});
+
+// Upload of a panel Copilot attachment (raw bytes, same auth as the stream).
+http.route({
+  path: "/api/copilot/attachment",
+  method: "POST",
+  handler: copilotAttachmentUpload,
+});
+http.route({
+  path: "/api/copilot/attachment",
   method: "OPTIONS",
   handler: httpAction(async () => {
     return new Response(null, {

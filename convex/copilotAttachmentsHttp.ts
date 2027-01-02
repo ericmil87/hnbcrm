@@ -1,0 +1,81 @@
+/**
+ * `POST /api/copilot/attachment?organizationId=<id>&kind=audio|image`: the only
+ * way bytes become a panel Copilot attachment. Body = raw file, `Content-Type`
+ * = its mime, `Authorization: Bearer <Convex auth JWT>` (like the stream).
+ * Gates and rate limit run before the body is read; size, header mime and file
+ * signature before it is stored. Answers `{storageId}`.
+ */
+import { httpAction } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
+import {
+  ATTACHMENT_ERROR_MESSAGES,
+  AttachmentErrorCode,
+  MAX_VOICE_BYTES,
+  acceptedMime,
+} from "./lib/copilotAttachments";
+import { MAX_IMAGE_BYTES } from "./vision";
+
+export const copilotAttachmentUpload = httpAction(async (ctx, request) => {
+  const respond = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN || "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      },
+    });
+  const fail = (status: number, code: AttachmentErrorCode) =>
+    respond(status, { error: ATTACHMENT_ERROR_MESSAGES[code], code });
+
+  const params = new URL(request.url).searchParams;
+  const organizationId = params.get("organizationId") as Id<"organizations"> | null;
+  const kind = params.get("kind");
+  if (!organizationId || (kind !== "audio" && kind !== "image")) {
+    return respond(400, { error: "organizationId e kind (audio ou image) são obrigatórios" });
+  }
+
+  let gate: { memberId: Id<"teamMembers">; refusal: string | null };
+  try {
+    gate = await ctx.runQuery(internal.copilotAttachments.internalGate, { organizationId });
+  } catch (e) {
+    return respond(401, { error: e instanceof Error ? e.message : "Não autenticado" });
+  }
+  if (gate.refusal) return respond(403, { error: gate.refusal });
+
+  try {
+    const allowed: boolean = await ctx.runMutation(internal.copilotAttachments.internalTakeUploadSlot, {
+      memberId: gate.memberId,
+    });
+    if (!allowed) return fail(429, "attachment_rate_limited");
+
+    const maxBytes = kind === "audio" ? MAX_VOICE_BYTES : MAX_IMAGE_BYTES;
+    if (Number(request.headers.get("Content-Length") ?? 0) > maxBytes) return fail(413, "attachment_too_large");
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.byteLength > maxBytes) return fail(413, "attachment_too_large");
+    const mimeType = acceptedMime(kind, request.headers.get("Content-Type"), bytes);
+    if (!mimeType) return fail(415, "attachment_bad_type");
+
+    const storageId = await ctx.storage.store(new Blob([bytes], { type: mimeType }));
+    try {
+      await ctx.runMutation(internal.copilotAttachments.internalRecordUpload, {
+        organizationId,
+        memberId: gate.memberId,
+        storageId,
+        kind,
+        mimeType,
+        size: bytes.byteLength,
+      });
+    } catch (e) {
+      // No row, so nothing would ever collect it.
+      await ctx.storage.delete(storageId);
+      throw e;
+    }
+    return respond(200, { storageId });
+  } catch {
+    console.warn("[copilot] anexo do painel: falha no upload");
+    return fail(500, "attachment_failed");
+  }
+});

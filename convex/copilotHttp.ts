@@ -59,9 +59,7 @@ class AttachmentError extends Error {
 
 const CLAIM_ERRORS: Record<Exclude<UploadClaim["status"], "ok">, AttachmentErrorCode> = {
   not_found: "attachment_not_found",
-  rate_limited: "attachment_rate_limited",
   bad_type: "attachment_bad_type",
-  too_large: "attachment_too_large",
 };
 
 /** A request refused before the stream still must not leave the member's upload behind. */
@@ -163,6 +161,16 @@ export const copilotStream = httpAction(async (ctx, request) => {
   // `purpose`: só "setup" é reconhecido; qualquer outro valor = sem purpose.
   const isSetup = body.purpose === "setup";
 
+  /** An unexpected failure before the stream must not leave the upload behind. */
+  const discardOnThrow = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work;
+    } catch (e) {
+      if (attachmentId && organizationId) await discardAttachment(ctx, organizationId, attachmentId);
+      throw e;
+    }
+  };
+
   // Autenticação + gate de ativação — a auth do request propaga pro runQuery.
   let session: CopilotSession;
   try {
@@ -188,12 +196,14 @@ export const copilotStream = httpAction(async (ctx, request) => {
   // para o cliente descartar a thread e reenviar numa nova.
   if (body.threadId) {
     // Sem catch: falha real vira 5xx (o dono não pode perder a thread por erro transitório).
-    const owned = await ctx.runQuery(internal.copilot.internalThreadOwnedBy, {
+    const owned = await discardOnThrow(ctx.runQuery(internal.copilot.internalThreadOwnedBy, {
       threadId: String(body.threadId),
       organizationId,
       memberId: session.member._id,
-    });
+    }));
     if (!owned) {
+      // O anexo NÃO é descartado aqui, de propósito: o cliente reenvia o mesmo `storageId` numa
+      // conversa nova. Se não reenviar, o descarte agendado no upload apaga.
       return new Response(
         JSON.stringify({
           error: "Essa conversa não pertence a esta conta.",
@@ -206,10 +216,10 @@ export const copilotStream = httpAction(async (ctx, request) => {
 
   // Teto de gastos em R$ em `block` (v0.69): copiloto suspenso até virar o mês,
   // com o motivo na tela (403 legível — nunca silêncio).
-  const spendGate = await ctx.runQuery(internal.aiSpend.internalSpendGate, {
+  const spendGate = await discardOnThrow(ctx.runQuery(internal.aiSpend.internalSpendGate, {
     organizationId,
     month: monthKeyUtc(Date.now()), now: Date.now(),
-  });
+  }));
   if (spendGate.blocked) {
     if (attachmentId) await discardAttachment(ctx, organizationId, attachmentId);
     return new Response(JSON.stringify({ error: spendGate.readOnly ? READ_ONLY_AI_MESSAGE : SPEND_CAP_BLOCKED_MESSAGE }), {
@@ -240,9 +250,9 @@ export const copilotStream = httpAction(async (ctx, request) => {
   // só manda `purpose`; nunca texto de contexto.
   let contextBlock: string | undefined;
   if (isSetup) {
-    const setup = await ctx.runQuery(internal.onboarding.internalGetSetupContext, {
+    const setup = await discardOnThrow(ctx.runQuery(internal.onboarding.internalGetSetupContext, {
       organizationId,
-    });
+    }));
     if (setup) contextBlock = buildSetupContextBlock(setup);
   }
 
