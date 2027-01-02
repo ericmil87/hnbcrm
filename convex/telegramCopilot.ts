@@ -452,9 +452,15 @@ async function transcribeVoice(ctx: ActionCtx, target: RunTarget, media: MediaAr
     return null;
   }
   try {
-    const res: { status: "done" | "failed"; text?: string } = await ctx.runAction(
-      internal.transcription.internalTranscribeStoredAudio,
-      { storageId: stored.storageId, size: stored.size, prompt: voicePrompt(target.orgName, target.memberName) },
+    // `target` vem de `internalGetCopilotRun`: vínculo vivo e membro desta organização.
+    const res: { status: string; text?: string } = await ctx.runAction(
+      internal.transcription.internalTranscribeMemberVoice,
+      {
+        organizationId: target.organizationId,
+        storageId: stored.storageId,
+        size: stored.size,
+        prompt: voicePrompt(target.orgName, target.memberName),
+      },
     );
     if (res.status !== "done" || !res.text?.trim()) {
       await send(ctx, { chatId: target.chatId, text: COPILOT_COPY.voiceFailed });

@@ -18,18 +18,23 @@ describe("v0.78.1 — fontes", () => {
     expect(body).not.toMatch(/\.filter\(\s*\(?q\b/);
   });
 
-  test("só o caminho do Telegram passa prompt ao Whisper; o inbound não", () => {
+  test("só a voz do membro passa prompt ao Whisper; o inbound e o onboarding não", () => {
     const transcription = src("transcription.ts");
-    const calls = [...transcription.matchAll(/callWhisper\(([^)]*)\)/g)].map((m) => m[1]!);
-    // definition + autoTranscribe (3 args) + internalTranscribeStoredAudio (prompt)
-    const withPrompt = calls.filter((c) => c.includes("prompt") && !c.includes("serviceUrl: string"));
-    expect(withPrompt).toHaveLength(1);
-    // The inbound/team path (runTranscription → callWhisper) never sends a prompt
-    // (it only passes the size-based timeout as the 4th argument).
-    const inbound = transcription.slice(transcription.indexOf("async function runTranscription("));
-    const inboundCall = inbound.slice(inbound.indexOf("callWhisper("), inbound.indexOf("});", inbound.indexOf("callWhisper(")));
-    expect(inboundCall).toMatch(/^callWhisper\(serviceUrl!?, serviceToken, audioUrl, \{ timeoutMs\s*$/);
-    expect(inboundCall).not.toContain("prompt");
-    expect(src("telegramCopilot.ts")).toMatch(/internalTranscribeStoredAudio,\s*\{[^}]*prompt: voicePrompt\(/);
+    const calls = [...transcription.matchAll(/callWhisper\(([^)]*)\)/g)]
+      .map((m) => m[1]!)
+      .filter((c) => !c.includes("serviceUrl: string"));
+    // runEngines (prompt vindo do pedido) + internalTranscribeStoredAudio (sem prompt).
+    expect(calls).toHaveLength(2);
+    expect(calls.filter((c) => c.includes("prompt"))).toEqual([
+      "serviceUrl!, serviceToken, audioUrl, { timeoutMs, prompt: req.prompt }",
+    ]);
+    // O pedido do áudio de conversa (runTranscription → runEngines) nunca leva prompt.
+    const inbound = transcription.slice(
+      transcription.indexOf("async function runTranscription("),
+      transcription.indexOf("type EngineRequest")
+    );
+    expect(inbound).toContain("runEngines(");
+    expect(inbound).not.toContain("prompt");
+    expect(src("telegramCopilot.ts")).toMatch(/internalTranscribeMemberVoice,\s*\{[^}]*prompt: voicePrompt\(/);
   });
 });
