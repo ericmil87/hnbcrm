@@ -526,8 +526,32 @@ describe("resposta que nomeia UMA pessoa", () => {
     expect(after(SAID[0], "É só para o seu filho?", "sim")).toBe(false);
     expect(after(SAID[0], "É só para o seu filho?", "não")).toBe(true);
   });
-  test("a marca da pergunta, com outras palavras: 'só ele' vale", () => {
-    for (const texto of ["só ele", "só um", "só nosso filho"]) expect(after(SAID[0], "E nesse caso, como fica?", texto), texto).toBe(false);
+  test("a pergunta não é sobre quem vai ser atendido: com ou sem a marca, o grupo fica", () => {
+    for (const texto of ["só ele", "só um", "só nosso filho"]) expect(after(SAID[0], "E nesse caso, como fica?", texto), texto).toBe(2);
+  });
+  const GROUPS = ["Eu e minha irmã queremos marcar segunda", "Somos 2, queremos marcar segunda", "Quero marcar pra mim e pro meu marido"];
+  test.each<[string, string[]]>([
+    ["Quem vai pagar o sinal?", ["só ela", "só ele", "só meu marido"]],
+    ["Alguma de vocês tem alergia ou restrição?", ["só ela", "só minha irmã", "uma só"]],
+    ["Alguma de vocês duas tem alergia?", ["só ela", "uma só"]],
+    ["Quantas pessoas têm alergia?", ["só ela", "uma só", "uma"]],
+    ["Só ela tem alergia?", ["sim", "só ela"]],
+    ["Alguém está gestante?", ["só ela"]],
+    ["Quem é o contato principal?", ["só ela", "a Lívia"]],
+    ["Vocês querem na mesma sala?", ["uma só"]],
+    ["Vocês duas querem na mesma sala?", ["uma só"]],
+    ["Quem vai atender vocês pode ser a Lívia?", ["só ela"]],
+    ["Quem vai ser atendida primeiro?", ["minha irmã", "só ela", "a Lívia"]],
+    ["Quem vai ser atendida com a Lívia?", ["minha irmã", "só ela"]],
+    ["Quem vai ser o paciente do cadastro?", ["o Davi", "só ele"]],
+    ["Quem é o paciente novo?", ["o Davi", "só ele"]],
+    ["Pra quem é o recibo?", ["só ela", "meu marido"]],
+    ["Quantas pessoas vão? Quem vai pagar o sinal?", ["só ela", "só meu marido"]],
+  ])("grupo de verdade, pergunta de outro assunto: %s", (question, answers) => {
+    for (const said of GROUPS) for (const texto of answers) for (const asked of [true, false]) expect(after(said, question, texto, asked), `${said} / ${texto} / ${asked}`).toBe(2);
+  });
+  test.each(["Pra quem é o horário?", "Quem vai ser atendida nesse horário?", "É só para ela?", "Só ele vai ser atendido?", "Quem vai ser o paciente?"])("continua valendo: %s", (question) => {
+    for (const texto of ["só ele", "nosso filho", "só o Davi"]) expect(after(SAID[0], question, texto), texto).toBe(false);
   });
 
   const REAL = "Eu e meu marido queremos ir";

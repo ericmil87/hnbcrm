@@ -480,16 +480,23 @@ const ASKS_COUNT = /\bquant[oa]s\s+(?:pessoas|vao|sao|serao|vem)\b/;
 /** Pergunta de outro assunto (visita anterior): o "não" dela não fala de quantas pessoas vão. */
 const ASKS_VISIT = /\b(?:primeira\s+vez|antes|ja\s+(?:\w+\s+)?(?:veio|vieram|foi|foram|fez|fizeram|conhec\w+)|alguma\s+vez)\b/;
 
-/** "Quem vai ser atendido?", "pra quem é?": a resposta é a pessoa. "Por quem/com quem" é o profissional. */
-const ASKS_WHO = /(?<!\b(?:por|com)\s+)\bquem\s+(?:vai|vem|sera|seria|eh)\b(?:\s+[a-z]+){0,2}?\s+(?:atendid\w*|(?:o|a)\s+(?:paciente|cliente))\b|\b(?:pra|para)\s+quem\s+(?:eh|e|sera|seria|vai\s+ser)\b/;
-/** "É só para o seu filho (ou para mais alguém)?": a pergunta já nomeia uma pessoa só. */
-const ASKS_SINGLE = new RegExp(`\\b(?:so|apenas|somente)\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:o|a)\\s+)?(?:(?:seu|sua)\\s+${KIN}|ele|ela)\\b`);
+/** O que a pergunta pode trazer depois de "quem vai ser atendido": só o horário. "Primeiro", "com a Lívia", "do cadastro" são outra pergunta. */
+const WHO_END = "(?=\\W*$|\\s+(?:(?:nesse|neste)\\s+(?:horario|dia)|nessa\\s+(?:hora|sessao|consulta)|hoje|amanha|(?:na\\s+|no\\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo))\\W*$)";
+/** "Quem vai ser atendido?", "pra quem é o horário?": a resposta é a pessoa. "Por quem/com quem" é o profissional. */
+const ASKS_WHO = new RegExp(
+  `(?<!\\b(?:por|com)\\s+)\\bquem\\s+(?:vai|vem|sera|seria|eh)\\b(?:\\s+[a-z]+){0,2}?\\s+(?:atendid\\w*|(?:o|a)\\s+(?:paciente|cliente))${WHO_END}|\\b(?:pra|para)\\s+quem\\s+(?:eh|e|sera|seria|vai\\s+ser)(?:\\s+(?:o|a|esse|essa)\\s+(?:horario|atendimento|consulta|sessao|vaga))?${WHO_END}`
+);
+/** "É só para o seu filho (ou para mais alguém)?": a pergunta já nomeia uma pessoa só. "Só ela tem alergia?" não é isso. */
+const SINGLE_NAMED = `(?:(?:(?:o|a)\\s+)?(?:seu|sua)\\s+${KIN}|ele|ela)`;
+const ASKS_SINGLE = new RegExp(`\\b(?:so|apenas|somente)\\s+(?:(?:para|pra|pro)\\s+(?:o\\s+|a\\s+)?${SINGLE_NAMED}(?=\\W*$|\\s*,?\\s*ou\\b|\\s+(?:nesse|neste)\\s+horario\\b)|${SINGLE_NAMED}\\s+(?:que\\s+)?vai\\s+ser\\s+atendid\\w*${WHO_END})`);
+/** Fala de gente, mas não de quem vai ser atendido: "uma só" e "só ela" respondem outra coisa. */
+const ASKS_OTHER_TOPIC = /\b(?:alerg\w+|restric\w+|gestantes?|gravid\w+|pag(?:a|ar|am|arem|amento)|(?:mesma|qual|que)\s+sala|cadastro|contato|responsavel|primeir[oa](?!\s+vez)|pacientes?\s+nov[oa]s?)\b/;
 
 type PartyQuestion = { others: boolean; alone: boolean; count: boolean; who: boolean; single: boolean; mixed: boolean };
 /** A fala da IA/equipe pergunta quantas pessoas vão? `mixed` = há outra pergunta junto: "sim" e "não" soltos não provam nada. */
 function partyQuestionOf(text: string): PartyQuestion | null {
   const asks = sentencesOf(text).filter((p) => p.includes("?")).map((p) => norm(withEh(p)));
-  const about = asks.filter((p) => !ASKS_VISIT.test(p) && (ASKS_OTHERS.test(p) || ASKS_ALONE.test(p) || ASKS_COUNT.test(p) || ASKS_WHO.test(p) || ASKS_SINGLE.test(p)));
+  const about = asks.filter((p) => !ASKS_VISIT.test(p) && !ASKS_OTHER_TOPIC.test(p) && (ASKS_OTHERS.test(p) || ASKS_ALONE.test(p) || ASKS_COUNT.test(p) || ASKS_WHO.test(p) || ASKS_SINGLE.test(p)));
   if (about.length === 0) return null;
   const has = (re: RegExp) => about.some((p) => re.test(p));
   const single = has(ASKS_SINGLE);
@@ -539,9 +546,7 @@ function joining(text: string, earlier: string): number {
 }
 /** Só a pessoa, como resposta a "vai mais alguém?": "minha irmã", "sim, meu marido". */
 const ANSWER_WHO = new RegExp(`^\\W*(?:(?:sim|vai|isso|so)\\W+)*(?:(?:a|o)\\s+)?${WHO}\\W*$`);
-/** "Só ele", "nosso filho", "é só pra ela" como resposta a "quantas pessoas vão ser atendidas?": quem marca não é quem vai. */
 const ONE_OTHER = `(?:ele|ela|(?:o\\s+|a\\s+)?(?:minha|meu|nosso|nossa)\\s+${KIN})\\W*$`;
-const ANSWER_ONLY_OTHER = new RegExp(`^\\W*(?:(?:nao|sim|eh|vai|ser|entao)\\W+)*(?:(?:so|apenas|somente)\\s+)?(?:(?:pra|para|pro)\\s+)?${ONE_OTHER}`);
 /** A outras perguntas ("mais alguém vai com você?"), "só ele" é quem vai junto: só vale com "só pra". */
 const ANSWER_ONLY_FOR = new RegExp(`^\\W*(?:(?:nao|sim|eh|vai|ser|entao)\\W+)*(?:so|apenas|somente)\\s+(?:pra|para|pro)\\s+${ONE_OTHER}`);
 
@@ -561,10 +566,9 @@ const MORE_THAN_ONE = new RegExp(
 /** "A gente só acompanha", "eu só levo": quem fala não é atendido. A oração inteira sai antes da leitura. */
 const ONLY_ESCORTS = /\bacompanh\w*|\b(?:so|apenas)\s+(?:vou\s+|vamos\s+)?(?:lev\w+|busc\w+|esper\w+)\b/;
 /**
- * A resposta nomeia UMA pessoa e mais ninguém? `strict` = a pergunta não era (só) sobre quem vai: bastam "só um", "só ele", "só nosso filho";
- * nome e "uma" soltos podem ser o da reserva ou a hora. Oração que não fala de gente ("pode ser às 10h") não conta nem a favor nem contra.
+ * A resposta nomeia UMA pessoa e mais ninguém? Só vale quando a pergunta era sobre quem ou quantas vão ser atendidas. Oração que não fala de gente ("pode ser às 10h") não conta nem a favor nem contra.
  */
-function namesOnePerson(raw: string, strict: boolean): boolean {
+function namesOnePerson(raw: string): boolean {
   const clauses = withEh(raw)
     .split(/[,.;:!?\n]+/)
     .map((x) => x.trim())
@@ -581,14 +585,13 @@ function namesOnePerson(raw: string, strict: boolean): boolean {
     if (MORE_THAN_ONE.test(n)) return false;
     const only = /\b(?:so|apenas|somente)\b/.test(n);
     if (SOLO_COUNT.test(n)) {
-      if (!strict || only) counts.add(n);
+      counts.add(n);
       continue;
     }
     const who = SOLO_WHO.exec(n);
     const name = SOLO_NAME.exec(clause);
     if (who) {
       const [, , ele, owner, relative, child, article, word] = who;
-      if (strict && (!only || word !== undefined)) continue;
       if (ele) pronoun = true;
       if (relative) kin.add(relative);
       if (child) children.add(child);
@@ -599,7 +602,7 @@ function namesOnePerson(raw: string, strict: boolean): boolean {
       }
       const female = article ?? (owner ? (/^(?:minha|nossa)$/.test(owner) ? "a" : "o") : undefined);
       if (female) genders.add(female);
-    } else if (name && !strict && new RegExp(`${SOLO_LEAD}(?:(?:so|apenas|somente)\\s+)?(?:(?:para\\s+o|para|pra)\\s+)?${norm(name[0]).replace(/[^a-z\s]/g, "")}${SOLO_TAIL}`).test(n)) {
+    } else if (name && new RegExp(`${SOLO_LEAD}(?:(?:so|apenas|somente)\\s+)?(?:(?:para\\s+o|para|pra)\\s+)?${norm(name[0]).replace(/[^a-z\s]/g, "")}${SOLO_TAIL}`).test(n)) {
       names.add(norm(name[0]));
       if (name[1]) genders.add(name[1]);
     }
@@ -608,8 +611,6 @@ function namesOnePerson(raw: string, strict: boolean): boolean {
   if (counts.size > 1 || kin.size > 1 || children.size > 1 || names.size > 1 || genders.size > 1) return false;
   return counts.size + kin.size + children.size + names.size > 0 || pronoun;
 }
-/** Escolha de hora ou de profissional, cadastro, pagamento: "só um" e "só ela" respondem outra coisa. */
-const ASKS_CHOICE = /\b(?:prefere|prefer\w*|com\s+(?:o|a|quem)|horario|qual|quais|dia|nome|cadastro|pagamento|responsavel)\b/;
 const ANSWER_ONE = /^\W*(?:uma|um)(?:\s+(?:so|mesmo|pessoa))+\W*$/;
 
 /** "Eu mesma", "pra mim", "pode marcar pra mim": como resposta à pergunta de quantas pessoas, é só ele. */
@@ -634,7 +635,6 @@ function saidOnlyMe(text: string, asked: string): boolean {
   const n = norm(withEh(text));
   const q = norm(withEh(asked));
   const aboutPeople = ASKS_OTHERS.test(q) || ASKS_ALONE.test(q) || ASKS_COUNT.test(q);
-  if (!ASKS_CHOICE.test(q) && !HOUR_CITED.test(asked) && namesOnePerson(text, true)) return true;
   return ANSWER_ALONE.test(n) || (aboutPeople && evidenceAtOffer(text) === null && (ANSWER_ME.test(n) || FOR_ME.test(n)));
 }
 
@@ -644,10 +644,10 @@ function partyAnswer(raw: string, clean: string, q: PartyQuestion): number | boo
   const onlyAlone = q.alone && !q.others && !q.count;
   const no = SAYS_NO.test(n);
   if (NOT_ALONE.test(n) || (onlyAlone && NOT_ONLY_ME.test(n))) return true;
-  if (saysAloneNow(raw) || ANSWER_ONE.test(n) || (q.count ? ANSWER_ONLY_OTHER : ANSWER_ONLY_FOR).test(n)) return false;
+  if (saysAloneNow(raw) || ANSWER_ONE.test(n) || ANSWER_ONLY_FOR.test(n)) return false;
   const count = groupCountAnswer(raw);
   if (typeof count === "number" && count >= 2) return count;
-  if ((q.count || q.who || q.single) && groupEvidence(raw) !== "certo" && namesOnePerson(raw, q.mixed)) return false;
+  if ((q.count || q.who || q.single) && !q.mixed && groupEvidence(raw) !== "certo" && namesOnePerson(raw)) return false; // com outra pergunta junto, "só ela" pode ser a resposta dela
   if (count === "grupo" && !no) return true;
   const evidence = evidenceAtOffer(q.count ? raw : clean);
   if (evidence === "certo") return sizeIn(raw);
