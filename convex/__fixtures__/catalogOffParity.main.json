@@ -2566,6 +2566,7 @@
       "get channelConfigs",
       "query messages.by_conversation_and_created",
       "query messages.by_conversation_and_created",
+      "get aiFollowUps",
       "insert messages",
       "get messages",
       "write conversations",

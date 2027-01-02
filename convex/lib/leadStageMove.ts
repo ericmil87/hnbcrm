@@ -14,6 +14,7 @@
  *    campos de fechamento = reabrir);
  *  - `stageEnteredAt` (instante em que o lead entrou na etapa atual);
  *  - audit + activity com o `actorType` real (humano, IA, API, automação);
+ *  - na perda, o encerramento dos retornos do Atendente IA ainda agendados;
  *  - webhooks: `lead.stage_changed` (agora com `closedType`) e, UMA vez por
  *    fechamento, `lead.won` / `lead.lost`.
  *
@@ -27,6 +28,7 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
+import { endFollowUpsOfLostLead } from "./followUpOps";
 import { foldForSearch } from "./searchFold";
 import { LOST_REASON_TEXT } from "./lostReasonText";
 import { isLostReasonKey, LOST_REASON_KEYS, type LostReasonKey } from "./lostReasons";
@@ -289,6 +291,12 @@ export async function moveLeadToStageCore(
     creditOverride: late ? undefined : ledger.fields.closedOwnerId,
   });
   if (late) late.closure = lateClosure[0];
+
+  // Quando quem perde é a IA, nada é encerrado aqui: o retorno pode ter sido
+  // prometido (ou estar rodando) neste mesmo turno. O disparo decide depois.
+  if (plan.closureEvent === "lost" && actor.type !== "ai") {
+    await endFollowUpsOfLostLead(ctx, lead._id);
+  }
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {
