@@ -766,7 +766,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "listMyOpenTasks",
     description:
-      "Lista as suas tarefas abertas (até 20), numeradas, com prazo e lead. Use o número em completeTask/snoozeTask.",
+      "Lista as suas tarefas abertas (até 20, mais as criadas agora), numeradas, com prazo e lead. Use o número em completeTask/snoozeTask/updateTask.",
     parameters: schema({}, []),
     permission: { category: "tasks", level: "view_own" },
     audience: "copilot",
@@ -916,11 +916,19 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "createTask",
-    description: "Cria uma tarefa ou lembrete (opcionalmente ligada a um lead).",
+    description:
+      'Cria uma tarefa ou um lembrete para você (opcionalmente ligado a um lead). Para "me lembre de X em N minutos/horas", use reminder: true com dueInHours: o lembrete avisa você na hora marcada no sino do app e, se você ativou esses avisos, no celular e no Telegram (pausa e horário de silêncio seguram esses dois). Tarefa comum (reminder ausente) não avisa na hora. Para mudar uma tarefa que já existe, use updateTask: não crie outra.',
     parameters: schema(
       {
         title: { type: "string" },
-        dueInHours: { type: "number" },
+        description: { type: "string", description: "Detalhes da tarefa (opcional)." },
+        dueInHours: {
+          type: "number",
+          description:
+            "Prazo em horas a partir de agora; aceita fração (0.5 = 30 minutos, 0.25 = 15 minutos). Obrigatório quando reminder é true.",
+        },
+        reminder: { type: "boolean", description: "true = lembrete: avisa você na hora do prazo." },
+        allowDuplicate: { type: "boolean", description: "Só true quando a pessoa pediu claramente uma segunda tarefa igual." },
         leadId: { type: "string" },
         priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
       },
@@ -929,7 +937,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "taskId", "instruction", "avisosDeData", "message"],
+    resultFields: ["status", "taskId", "type", "dueDate", "instruction", "avisosDeData", "message"],
   },
   {
     name: "createBoard",
@@ -995,7 +1003,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "deleteLead",
     description:
-      "PROPÕE a exclusão de um lead. A exclusão NÃO acontece agora: gera uma confirmação que o usuário precisa aprovar.",
+      "PROPÕE a exclusão de um lead. A exclusão NÃO acontece agora: gera uma confirmação que o usuário precisa aprovar. Conversas, mensagens e documentos do lead saem junto; tarefas ligadas a ele continuam, sem o vínculo.",
     parameters: schema({ leadId: { type: "string" } }, ["leadId"]),
     permission: { category: "leads", level: "full" },
     audience: "copilot",
@@ -1275,6 +1283,33 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     audience: "copilot",
     effect: "write",
     resultFields: ["status", "message", "title", "snoozedUntil"],
+  },
+  {
+    name: "updateTask",
+    description:
+      "Altera uma das suas tarefas abertas pelo número mostrado em listMyOpenTasks: título, descrição, prioridade, prazo, lembrete na hora ou lembrete antecipado. Passe só o que muda. Use esta ferramenta quando a pessoa pedir para mudar uma tarefa que já existe; nunca crie outra igual. Não troca o responsável.",
+    parameters: schema(
+      {
+        taskNumber: { type: "number", description: "Número da tarefa na lista de listMyOpenTasks" },
+        title: { type: "string" },
+        description: { type: "string" },
+        priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
+        dueInHours: { type: "number", description: "Novo prazo em horas a partir de agora; aceita fração (0.25 = 15 minutos)." },
+        reminder: { type: "boolean", description: "true = vira lembrete e avisa você na hora do prazo; false = volta a ser tarefa comum." },
+        reminderMinutesBefore: {
+          type: "number",
+          description: "Lembrete antecipado, em minutos antes do prazo (10, 30, 60, 180, 1440 ou 2880); 0 desliga.",
+        },
+      },
+      ["taskNumber"]
+    ),
+    permission: { category: "tasks", level: "edit_own" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: [
+      "status", "message", "taskNumber", "title", "type", "priority", "dueDate", "reminderMinutesBefore",
+      "instruction", "avisosDeData", "error",
+    ],
   },
   {
     name: "sendCustomerReply",

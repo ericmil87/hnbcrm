@@ -714,7 +714,7 @@ describe("modo automático do Telegram", () => {
     instructAttendant: ["instruction", "leadId"],
     regenerateAiReply: ["leadId", "reason"],
     moveLead: ["leadId", "reason", "stageName"],
-    createTask: ["dueInHours", "leadId", "priority", "title"],
+    createTask: ["allowDuplicate", "description", "dueInHours", "leadId", "priority", "reminder", "title"],
   };
 
   test("toda ferramenta do modo automático está nesta suíte, com os parâmetros conferidos um a um", () => {

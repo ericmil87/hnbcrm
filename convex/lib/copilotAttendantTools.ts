@@ -20,7 +20,8 @@ import { Doc, Id } from "../_generated/dataModel";
 import { acceptHandoffCore, rejectHandoffWithInstructionCore } from "../handoffs";
 import { requestAiDraftCore, returnToAiCore } from "../attendant";
 import { internalSendMessageCore } from "../conversations";
-import { applyTaskCompletion, snoozeTaskCore } from "./taskOps";
+import { applyTaskCompletion, snoozeTaskCore, updateTaskFieldsCore } from "./taskOps";
+import { orgDateCheckLocale, reviewDatedText } from "./copilotDateReview";
 import { syncFollowUpForTask } from "./followUpOps";
 import { getLeadRef } from "./leadRef";
 import { otherHumanHolder } from "./conversationHolder";
@@ -30,7 +31,7 @@ import { replyBlockedByOptOut } from "./restSendGuard";
 import { channelLabel, formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { safeTimezone } from "./promptDateTime";
-import { toolTime } from "./copilotDates";
+import { dueLabel, toolTime } from "./copilotDates";
 import { atLocal } from "./executiveReport";
 import { docReadOf } from "./pdfRead";
 import { SCOPE_ALL, type MemberScope } from "./memberScope";
@@ -84,6 +85,7 @@ const WRITE_TOOLS = [
   "acceptHandoff",
   "completeTask",
   "snoozeTask",
+  "updateTask",
   "sendCustomerReply",
 ] as const;
 /** pendingActions tools executed by `executeAttendantPendingAction`. */
@@ -98,6 +100,13 @@ const REPLY_MAX = 4096;
 const HISTORY_SIZE = 20;
 const TEXT_MAX = 300;
 const OPEN_TASKS_SHOWN = 20;
+const OPEN_TASKS_READ = 100;
+const NEW_TASKS_READ = 50;
+const TASK_TITLE_MAX = 160;
+export const TASK_DESCRIPTION_MAX = 2000;
+/** As antecedências do seletor da tela (`ReminderSelect`); 0 desliga. */
+const PRE_DUE_MINUTES = [0, 10, 30, 60, 180, 1440, 2880];
+const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 /** Linha do cabeçalho do cartão: com ela à vista, o clique em Confirmar é o aceite (`args.optOutAck` na proposta). */
 export const OPT_OUT_WARNING = "Atenção: este contato pediu para não receber mensagens. Só confirme se quiser falar com ele mesmo assim.";
 const NO_OTHER_TOOL = "Não use outra ferramenta para falar com este contato.";
@@ -184,12 +193,24 @@ async function pendingDraftOf(db: Db, conversationId: Id<"conversations">) {
   return recent.find((m) => (m.metadata?.aiDraft as { status?: string } | undefined)?.status === "pending") ?? null;
 }
 
-/** Open tasks of the member, in the order shown by `listMyOpenTasks` (due first, then undated). */
+/** O prazo que a tarefa tinha no início do turno: mudar o prazo no meio do turno não pode renumerar a lista. */
+async function dueAsOf(db: Db, task: Doc<"tasks">, turnStartedAt: number): Promise<number | undefined> {
+  if (task.updatedAt < turnStartedAt) return task.dueDate;
+  const audits = await db
+    .query("auditLogs")
+    .withIndex("by_entity", (q) => q.eq("entityType", "task").eq("entityId", task._id))
+    .order("desc")
+    .take(20);
+  const first = audits.reverse().find((a) => a.createdAt >= turnStartedAt && a.changes?.after?.dueDate !== undefined);
+  return first ? (first.changes?.before?.dueDate as number | undefined) : task.dueDate;
+}
+
 /**
- * The member's open tasks, numbered by due date. With `turnStartedAt` the list
- * is the one AS OF the turn start (ai-pipeline ordinal rule): tasks created
- * later are left out and tasks completed during the turn stay in place, so
- * `completeTask(1)` then `completeTask(2)` hits the original #2.
+ * The member's open tasks, numbered by due date (due first, then undated); the order shown by `listMyOpenTasks`.
+ * With `turnStartedAt` the numbers of the tasks that existed at turn start are frozen (ai-pipeline ordinal rule):
+ * tasks completed during the turn stay in place and a due date changed during the turn keeps the old position, so
+ * `completeTask(1)` then `completeTask(2)` hits the original #2. Tasks created during the turn come AFTER them, in
+ * creation order with the next numbers, outside the cap of 20.
  */
 export async function myOpenTasks(
   db: Db,
@@ -197,16 +218,22 @@ export async function myOpenTasks(
   memberId: Id<"teamMembers">,
   turnStartedAt?: number,
 ) {
+  const open = (status: "pending" | "in_progress", created: "before" | "after") =>
+    db
+      .query("tasks")
+      .withIndex("by_organization_and_assigned_and_status", (q) => {
+        const own = q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status);
+        if (turnStartedAt === undefined) return own;
+        return created === "before" ? own.lte("_creationTime", turnStartedAt) : own.gt("_creationTime", turnStartedAt);
+      })
+      // Mais novas primeiro: acima do teto de leitura, quem sobra são as recentes.
+      .order("desc")
+      .take(created === "before" ? OPEN_TASKS_READ : NEW_TASKS_READ);
   const rows: Doc<"tasks">[] = [];
+  const added: Doc<"tasks">[] = [];
   for (const status of ["pending", "in_progress"] as const) {
-    rows.push(
-      ...(await db
-        .query("tasks")
-        .withIndex("by_organization_and_assigned_and_status", (q) =>
-          q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status),
-        )
-        .take(100)),
-    );
+    rows.push(...(await open(status, "before")));
+    if (turnStartedAt !== undefined) added.push(...(await open(status, "after")));
   }
   if (turnStartedAt !== undefined) {
     const doneDuringTurn = await db
@@ -215,13 +242,19 @@ export async function myOpenTasks(
         q.eq("organizationId", organizationId).gte("completedAt", turnStartedAt),
       )
       .take(50);
-    rows.push(...doneDuringTurn.filter((t) => t.assignedTo === memberId && t.status === "completed"));
-    const asOfStart = rows.filter((t) => t._creationTime <= turnStartedAt);
-    rows.length = 0;
-    rows.push(...asOfStart);
+    for (const t of doneDuringTurn) {
+      if (t.assignedTo !== memberId || t.status !== "completed") continue;
+      (t._creationTime <= turnStartedAt ? rows : added).push(t);
+    }
   }
-  rows.sort((a, b) => (a.dueDate ?? Number.MAX_SAFE_INTEGER) - (b.dueDate ?? Number.MAX_SAFE_INTEGER) || a._creationTime - b._creationTime);
-  return rows.slice(0, OPEN_TASKS_SHOWN);
+  const due = new Map<Id<"tasks">, number>();
+  for (const t of rows) {
+    const at = turnStartedAt === undefined ? t.dueDate : await dueAsOf(db, t, turnStartedAt);
+    due.set(t._id, at ?? Number.MAX_SAFE_INTEGER);
+  }
+  rows.sort((a, b) => due.get(a._id)! - due.get(b._id)! || a._creationTime - b._creationTime);
+  added.sort((a, b) => a._creationTime - b._creationTime);
+  return [...rows.slice(0, OPEN_TASKS_SHOWN), ...added];
 }
 
 function cut(text: string, max = TEXT_MAX): string {
@@ -273,8 +306,11 @@ export async function runAttendantCopilotReadTool(
         number: i + 1,
         title: t.title,
         dueDate: at(t.dueDate),
+        dueLabel: t.dueDate ? dueLabel(t.dueDate, now, tz) : null,
         createdAt: at(t.createdAt),
         status: t.status,
+        type: t.type,
+        reminderMinutesBefore: t.reminderMinutesBefore || null,
         leadTitle: lead && leadVisible && lead.organizationId === scope.organizationId ? lead.title : null,
       });
     }
@@ -415,6 +451,92 @@ async function proposal(
   return { status: "confirmacao_necessaria", pendingActionId, preview: card.summary };
 }
 
+/** `updateTask`: só o que veio muda, na tarefa própria já resolvida pelo número. */
+async function updateMyTask(
+  ctx: MutationCtx,
+  scope: AttendantToolScope,
+  task: Doc<"tasks">,
+  taskNumber: number,
+  args: Record<string, unknown>,
+  now: number,
+): Promise<Record<string, unknown>> {
+  const title = typeof args.title === "string" ? args.title.trim().slice(0, TASK_TITLE_MAX) : "";
+  const description = typeof args.description === "string" ? args.description.trim().slice(0, TASK_DESCRIPTION_MAX) : "";
+  const priority = TASK_PRIORITIES.find((p) => p === args.priority);
+  if (args.priority !== undefined && !priority) return { error: "priority deve ser low, medium, high ou urgent" };
+  const hours = args.dueInHours;
+  if (hours !== undefined && !(typeof hours === "number" && hours > 0)) return { error: "dueInHours deve ser maior que zero" };
+  const dueDate = typeof hours === "number" ? now + Math.round(Math.min(hours, 24 * 90) * 60 * 60 * 1000) : undefined;
+  const before = args.reminderMinutesBefore;
+  if (before !== undefined && !(typeof before === "number" && PRE_DUE_MINUTES.includes(before))) {
+    return { error: `reminderMinutesBefore deve ser um destes: ${PRE_DUE_MINUTES.join(", ")}` };
+  }
+  const type = args.reminder === true ? "reminder" : args.reminder === false ? "task" : undefined;
+
+  const due = dueDate ?? task.dueDate;
+  if (type === "reminder" && !(due && due > now)) {
+    return { status: "revisar", message: "Nada foi alterado: lembrete precisa de um prazo no futuro. Passe dueInHours." };
+  }
+  if (typeof before === "number" && before > 0 && !due) {
+    return { status: "revisar", message: "Nada foi alterado: lembrete antecipado precisa de prazo. Passe dueInHours." };
+  }
+  if (!title && !description && !priority && dueDate === undefined && before === undefined && !type) {
+    return { error: "Diga o que mudar na tarefa." };
+  }
+
+  let warnings: string[] = [];
+  if (title || description) {
+    const org = await ctx.db.get(scope.organizationId);
+    const review = await reviewDatedText(ctx, {
+      tool: "updateTask",
+      text: [title, description].filter(Boolean).join("\n"),
+      // O que já estava na tarefa não é cobrado de novo.
+      replaced: [title && task.title, description && task.description].filter(Boolean).join("\n"),
+      timezone: org?.settings.timezone ?? "",
+      locale: await orgDateCheckLocale(ctx, scope.organizationId),
+      now,
+      threadId: scope.threadId,
+      turnStartedAt: scope.turnStartedAt,
+    });
+    if (review.bounce) return review.bounce;
+    warnings = review.warnings;
+  }
+
+  const applied = await updateTaskFieldsCore(
+    ctx,
+    task,
+    scope.member,
+    {
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {}),
+      priority,
+      dueDate,
+      // 0 = desligado; não regrava 0 sobre "nunca teve".
+      reminderMinutesBefore: before === 0 && !task.reminderMinutesBefore ? undefined : (before as number | undefined),
+      type,
+    },
+    now,
+    { via: scope.via ?? "copilot" },
+  );
+  if (applied) await syncFollowUpForTask(ctx, task._id);
+
+  const fresh = (await ctx.db.get(task._id))!;
+  const org = await ctx.db.get(scope.organizationId);
+  return {
+    status: applied ? "ok" : "sem_mudanca",
+    message: applied ? "Tarefa atualizada" : "A tarefa já estava assim; nada mudou.",
+    taskNumber,
+    title: fresh.title,
+    type: fresh.type,
+    priority: fresh.priority,
+    ...(fresh.dueDate ? { dueDate: dueLabel(fresh.dueDate, now, safeTimezone(org?.settings.timezone)) } : {}),
+    reminderMinutesBefore: fresh.reminderMinutesBefore || null,
+    ...(warnings.length
+      ? { avisosDeData: warnings, message: "Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData." }
+      : {}),
+  };
+}
+
 const leadLabel = (lead: Doc<"leads"> | null) => oneLine(lead?.title ?? "") || "o contato";
 
 export async function runAttendantCopilotWriteTool(
@@ -425,13 +547,14 @@ export async function runAttendantCopilotWriteTool(
 ): Promise<Record<string, unknown>> {
   const via = scope.via ?? "copilot";
 
-  if (name === "completeTask" || name === "snoozeTask") {
+  if (name === "completeTask" || name === "snoozeTask" || name === "updateTask") {
     const n = typeof args.taskNumber === "number" ? Math.floor(args.taskNumber) : NaN;
     const tasks = await myOpenTasks(ctx.db, scope.organizationId, scope.member._id, scope.turnStartedAt);
     const task = Number.isFinite(n) && n >= 1 ? tasks[n - 1] : undefined;
     if (!task) return { error: "Tarefa não encontrada: use o número mostrado em listMyOpenTasks." };
     if (task.status === "completed") return { error: `A tarefa ${n} já foi concluída neste turno.` };
     const now = Date.now();
+    if (name === "updateTask") return await updateMyTask(ctx, scope, task, n, args, now);
     if (name === "completeTask") {
       await applyTaskCompletion(ctx, task, scope.member, now, undefined, via);
       await syncFollowUpForTask(ctx, task._id);

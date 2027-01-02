@@ -16,6 +16,7 @@ import { createNotification, filterMembersOfOrg, orgTimeZone } from "./notify";
 import { notificationCopy } from "./notificationCopy";
 import { appUrl as resolveAppUrl } from "./appUrl";
 import { scheduleWebhookEvent } from "./webhookDispatch";
+import { buildTaskSearchText } from "./taskSearchText";
 
 /** Espaçamento entre tasks numa coluna do kanban (inserir no meio sem renumerar). */
 export const ORDER_STEP = 1000;
@@ -176,6 +177,210 @@ export async function scheduleDueReminder(
   await ctx.scheduler.runAfter(Math.max(0, dueDate - now), internal.tasks.triggerReminder, {
     taskId: task._id,
   });
+}
+
+// ── Criação e edição (núcleos) ──
+
+// searchText inclui nomes de labels + nome do projeto (resolvidos na escrita).
+export async function resolveTaskSearchExtras(
+  ctx: QueryCtx | MutationCtx,
+  opts: { labelIds?: Id<"taskLabels">[]; projectId?: Id<"taskProjects"> }
+): Promise<{ labelNames: string[]; projectName?: string }> {
+  const labels = await Promise.all((opts.labelIds ?? []).map((id) => ctx.db.get(id)));
+  const project = opts.projectId ? await ctx.db.get(opts.projectId) : null;
+  return {
+    labelNames: labels.filter((l): l is Doc<"taskLabels"> => l != null).map((l) => l.name),
+    projectName: project?.name,
+  };
+}
+
+export type NewTaskFields = Omit<
+  Doc<"tasks">,
+  "_id" | "_creationTime" | "status" | "searchText" | "createdBy" | "createdAt" | "updatedAt"
+>;
+
+/**
+ * Nova tarefa pendente (app e Copiloto): linha, lembretes, audit, activity do lead, webhook
+ * `task.created` e aviso de atribuição. Quem chama já autorizou o ator e validou os vínculos.
+ */
+export async function createTaskCore(
+  ctx: MutationCtx,
+  actor: Doc<"teamMembers">,
+  fields: NewTaskFields,
+  now: number,
+  opts?: { extraMetadata?: Record<string, unknown>; activityContent?: string }
+): Promise<Id<"tasks">> {
+  const { organizationId, title, type, priority, dueDate, leadId, assignedTo, assigneeIds, projectId, columnId } = fields;
+  const searchExtras = await resolveTaskSearchExtras(ctx, { labelIds: fields.labelIds, projectId });
+  const taskId = await ctx.db.insert("tasks", {
+    ...fields,
+    status: "pending",
+    createdBy: actor._id,
+    searchText: buildTaskSearchText({
+      title,
+      description: fields.description,
+      tags: fields.tags,
+      labelNames: searchExtras.labelNames,
+      projectName: searchExtras.projectName,
+    }),
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  await scheduleDueReminder(ctx, { _id: taskId, type, status: "pending" }, dueDate, now);
+  await schedulePreDueReminder(ctx, taskId, dueDate, fields.reminderMinutesBefore);
+
+  const actorType = actor.type === "ai" ? "ai" : "human";
+  await ctx.db.insert("auditLogs", {
+    organizationId,
+    entityType: "task",
+    entityId: taskId,
+    action: "create",
+    actorId: actor._id,
+    actorType,
+    metadata: { title, type, ...(opts?.extraMetadata ?? {}) },
+    description: buildAuditDescription({ action: "create", entityType: "task", metadata: { title } }),
+    severity: "medium",
+    createdAt: now,
+  });
+
+  if (leadId) {
+    await ctx.db.insert("activities", {
+      organizationId,
+      leadId,
+      type: "task_created",
+      actorId: actor._id,
+      actorType,
+      content: opts?.activityContent ?? `Task "${title}" created`,
+      metadata: { taskId, type, ...(opts?.extraMetadata ?? {}) },
+      createdAt: now,
+    });
+  }
+
+  await scheduleWebhookEvent(ctx, {
+    organizationId,
+    event: "task.created",
+    payload: { taskId, title, type, priority, dueDate, assignedTo, assigneeIds, projectId, columnId },
+  });
+
+  // Notificação (in-app + e-mail) para cada responsável, exceto o ator
+  await notifyNewAssignees(ctx, {
+    task: { _id: taskId, title, dueDate, organizationId },
+    assignees: assigneeIds ?? [],
+    previousAssignees: [],
+    actor,
+  });
+
+  return taskId;
+}
+
+/** Campos simples, diffados aqui. A ordem é a das chaves em `changes` (auditoria e webhook). */
+const SIMPLE_TASK_FIELDS = [
+  "title", "description", "priority", "activityType", "dueDate", "status", "tags", "recurrence",
+  "reminderMinutesBefore", "checklist", "type",
+] as const;
+export type TaskFieldsPatch = Partial<Pick<Doc<"tasks">, (typeof SIMPLE_TASK_FIELDS)[number]>>;
+
+/**
+ * Edição de tarefa (app, REST e Copiloto): diff, searchText, lembretes, patch, audit e webhook
+ * `task.updated`. `validated` são mudanças que quem chama já conferiu (vínculos, responsáveis,
+ * projeto). Sem mudança devolve `null` e não grava nada. Quem chama já autorizou o ator e roda
+ * `syncFollowUpForTask` depois (como em `snoozeTaskCore`).
+ *
+ * Prazo novo rearma o lembrete (`reminderTriggered:false`) e descarta o adiamento, mesmo um que
+ * termine DEPOIS do prazo novo: o prazo é a decisão mais recente, e o adiamento antigo calaria o
+ * aviso na hora prometida. `reminderTriggered`/`snoozedUntil` não entram em `changes`.
+ */
+export async function updateTaskFieldsCore(
+  ctx: MutationCtx,
+  task: Doc<"tasks">,
+  actor: Doc<"teamMembers">,
+  patch: TaskFieldsPatch,
+  now: number,
+  extraMetadata?: Record<string, unknown>,
+  validated?: { changes: Record<string, any>; before: Record<string, any> }
+): Promise<Record<string, any> | null> {
+  const changes: Record<string, any> = {};
+  const before: Record<string, any> = {};
+  for (const field of SIMPLE_TASK_FIELDS) {
+    const value = patch[field];
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(task[field])) {
+      changes[field] = value;
+      before[field] = task[field];
+    }
+  }
+  Object.assign(changes, validated?.changes);
+  Object.assign(before, validated?.before);
+  if (Object.keys(changes).length === 0) return null;
+
+  // Rebuild searchText if title/description/tags/labels/project changed
+  if (changes.title || changes.description || changes.tags || changes.labelIds || "projectId" in changes) {
+    const searchExtras = await resolveTaskSearchExtras(ctx, {
+      labelIds: changes.labelIds ?? task.labelIds,
+      projectId: "projectId" in changes ? changes.projectId : task.projectId,
+    });
+    changes.searchText = buildTaskSearchText({
+      title: changes.title ?? task.title,
+      description: changes.description ?? task.description,
+      tags: changes.tags ?? task.tags,
+      labelNames: searchExtras.labelNames,
+      projectName: searchExtras.projectName,
+    });
+  }
+
+  const dueChanged = "dueDate" in changes;
+  const preDueChanged = dueChanged || "reminderMinutesBefore" in changes;
+  if (preDueChanged) changes.preDueReminderSentAt = undefined;
+
+  await ctx.db.patch(task._id, {
+    ...changes,
+    ...(dueChanged ? { reminderTriggered: false, snoozedUntil: undefined } : {}),
+    ...(changes.type === "reminder" ? { reminderTriggered: false } : {}),
+    updatedAt: now,
+  });
+
+  if (preDueChanged) {
+    await schedulePreDueReminder(
+      ctx,
+      task._id,
+      changes.dueDate ?? task.dueDate,
+      changes.reminderMinutesBefore ?? task.reminderMinutesBefore
+    );
+  }
+  // Prazo novo ou virou lembrete: agenda o disparo (o cron de resgate roda só de hora em hora).
+  if (dueChanged || "type" in changes) {
+    const dueDate: number | undefined = changes.dueDate ?? task.dueDate;
+    // Virou lembrete com adiamento vigente: o disparo é no fim do adiamento.
+    const fireAt = !dueChanged && dueDate && task.snoozedUntil && task.snoozedUntil > dueDate ? task.snoozedUntil : dueDate;
+    await scheduleDueReminder(
+      ctx,
+      { _id: task._id, type: changes.type ?? task.type, status: changes.status ?? task.status },
+      fireAt,
+      now
+    );
+  }
+
+  await ctx.db.insert("auditLogs", {
+    organizationId: task.organizationId,
+    entityType: "task",
+    entityId: task._id,
+    action: "update",
+    actorId: actor._id,
+    actorType: actor.type === "ai" ? "ai" : "human",
+    changes: { before, after: changes },
+    metadata: { title: task.title, ...(extraMetadata ?? {}) },
+    description: buildAuditDescription({ action: "update", entityType: "task", metadata: { title: task.title }, changes: { before, after: changes } }),
+    severity: "low",
+    createdAt: now,
+  });
+
+  await scheduleWebhookEvent(ctx, {
+    organizationId: task.organizationId,
+    event: "task.updated",
+    payload: { taskId: task._id, changes },
+  });
+
+  return changes;
 }
 
 // ── Recorrência (núcleo ÚNICO) ──

@@ -375,7 +375,7 @@ describe("escritas diretas", () => {
     const reply = await run("createQuickReply", { shortcut: "oi", content: "Olá! Como posso ajudar?" });
     const task = await run("createTask", { title: "Ligar para a Luz" });
     expect(reply).toEqual({ status: "criada", quickReplyId: expect.any(String) });
-    expect(task).toEqual({ status: "criada", taskId: expect.any(String) });
+    expect(task).toEqual({ status: "criada", taskId: expect.any(String), type: "task" });
   });
 
   test("o idioma do Atendente vale para a resposta rápida", async () => {
