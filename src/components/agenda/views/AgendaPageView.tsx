@@ -107,10 +107,11 @@ const AppointmentDetailPanel = lazy(() =>
 
 const DAY_MS = 86_400_000;
 
+type BookingPlace = Pick<DayResource, "_id" | "kind" | "name">;
 type Booking =
-  | { stage: "quick"; date: LocalDate; minute: number; resource?: DayResource }
-  | { stage: "pick"; date: LocalDate; minute?: number; resource?: DayResource }
-  | { stage: "sheet"; date: LocalDate; minute?: number; resource?: DayResource; who: PickedClient };
+  | { stage: "quick"; date: LocalDate; minute?: number; resource?: BookingPlace }
+  | { stage: "pick"; date: LocalDate; minute?: number; resource?: BookingPlace }
+  | { stage: "sheet"; date: LocalDate; minute?: number; resource?: BookingPlace; who: PickedClient };
 
 function ContentSkeleton() {
   return (
@@ -430,13 +431,14 @@ export function AgendaPageView() {
     );
   };
 
-  // Marcação rápida (opção da org): o horário vazio da grade abre a folha curta, inclusive num horário que já passou (quem chegou na porta).
+  // Marcação rápida (opção da org): o horário vazio da grade e o "+" abrem a folha curta, inclusive num horário que já passou (quem chegou na
+  // porta). Sem horário tocado, a folha sugere dia e hora (`quickStart`) e já vem com a sala escolhida na tela.
   const quickOn = config?.settings.quickBooking === true;
   const bookingDate = isPast ? today : date;
-  const startBooking = (opts: { minute?: number; resource?: DayResource; date?: LocalDate } = {}) => {
+  const startBooking = (opts: { minute?: number; resource?: BookingPlace; date?: LocalDate } = {}) => {
     const { date: on, ...rest } = opts;
-    if (quickOn && rest.minute !== undefined) {
-      setBooking({ stage: "quick", date: on ?? date, minute: rest.minute, ...(rest.resource ? { resource: rest.resource } : {}) });
+    if (quickOn && !setupIncomplete) {
+      setBooking({ stage: "quick", date: on ?? date, minute: rest.minute, resource: rest.resource ?? (rest.minute === undefined ? placeOnScreen() : undefined) });
       return;
     }
     const target = on ?? bookingDate;
@@ -446,14 +448,15 @@ export function AgendaPageView() {
   const clearNova = novaState.set;
   const novaInFlight = novaState.isInFlight();
   const canEditNow = access.canEdit;
-  const permsLoading = access.isLoading;
+  // A configuração decide qual folha abre: espera por ela (quem não vê a agenda nunca a recebe).
+  const novaWaiting = access.isLoading || (access.canView && config === undefined);
   useEffect(() => {
-    if (!novaRequested || novaInFlight || permsLoading) return;
+    if (!novaRequested || novaInFlight || novaWaiting) return;
     // Sem `agenda:edit` o atalho não faz nada (o Painel nem o mostra); o parâmetro só é limpo.
     if (canEditNow) startBooking();
     clearNova(false, { history: "replace", preventScrollReset: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [novaRequested, permsLoading]);
+  }, [novaRequested, novaWaiting]);
   const onColumnAction = (resource: DayResource, action: ColumnAction) => {
     if (action === "book") startBooking({ resource });
     else {
@@ -506,6 +509,16 @@ export function AgendaPageView() {
   const columnKeys = grid?.columns.map((c) => c.key) ?? [];
   const allColumns = canShowAllColumns(columnKeys.length) && prefs.allColumns === true;
   const activeColumn = mobileColumn && columnKeys.includes(mobileColumn) ? mobileColumn : (columnKeys[0] ?? null);
+
+  /**
+   * O lugar que a pessoa ESCOLHEU ver: o filtro da Semana ou a ficha tocada no celular. A primeira coluna, que aparece sem ninguém escolher, não
+   * conta: prenderia a marcação a uma sala cheia com outra livre. "Todas" e as outras visões = nenhum.
+   */
+  const placeOnScreen = (): BookingPlace | undefined => {
+    if (week) return activeResources.find((r) => r._id === weekFilter);
+    if (view !== "dia" || !isMobile || allColumns) return undefined;
+    return grid?.columns.find((c) => c.key === mobileColumn)?.resource ?? undefined;
+  };
 
   const bookingContext = (b: Booking) => bookingContextParts(shortDateLabel(b.date), b.resource?.name, b.minute);
   const periodText = periodLabel(date, view, isMobile);
@@ -689,18 +702,18 @@ export function AgendaPageView() {
           <QuickBookSheet
             organizationId={organizationId}
             dateLabel={shortDateLabel}
+            view={view}
             date={booking.date}
             minute={booking.minute}
-            resource={booking.resource}
+            now={now}
+            resourceId={booking.resource?._id}
             resources={activeResources}
+            closures={config?.closures ?? []}
             services={activeServices}
             preferredServiceId={config?.settings.humanConfirm?.defaultServiceId}
             tz={tz}
             onClose={() => setBooking(null)}
-            onMore={() => {
-              const past = booking.date < today;
-              setBooking({ stage: "pick", date: past ? today : booking.date, minute: past ? undefined : booking.minute, resource: booking.resource });
-            }}
+            onMore={(at) => setBooking({ stage: "pick", ...at })}
             onOpenAppointment={(id) => {
               setBooking(null);
               openAppointment(id);
@@ -970,7 +983,7 @@ export function AgendaPageView() {
         <AgendaColorLegend scheme={color} resources={activeResources} services={activeServices} />
       )}
 
-      {canBookDay && (
+      {canBookSlot && (
         <button
           type="button"
           onClick={() => startBooking()}

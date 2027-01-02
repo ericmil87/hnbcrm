@@ -97,10 +97,17 @@ export function homeWithoutDashboard(
 
 export const MAX_MOBILE_PRIMARY = 4;
 
-/** Divide os visíveis em barra inferior (máx. 4) e "Mais". */
+/**
+ * Quem ocupa as vagas que sobram na barra, nesta ordem. Só telas de uso diário: configuração e gestão (Formulários, Equipe,
+ * Auditoria, Configurações...) ficam sempre em "Mais", assim como rótulo que não cabe em 375 px ("Produtos e serviços").
+ */
+const MOBILE_FILL_ORDER: readonly Tab[] = ["calendar", "contacts", "tasks"];
+
+/** Divide os visíveis em barra inferior (máx. 4) e "Mais". Os primários vêm primeiro; as vagas livres seguem `MOBILE_FILL_ORDER`. */
 export function splitMobile(items: ReadonlyArray<NavItemDef>): { primary: NavItemDef[]; more: NavItemDef[] } {
   const wanted = items.filter((i) => i.mobile === "primary");
-  const primary = wanted.slice(0, MAX_MOBILE_PRIMARY);
+  const fill = MOBILE_FILL_ORDER.flatMap((id) => items.filter((i) => i.id === id && i.mobile !== "primary"));
+  const primary = [...wanted, ...fill].slice(0, MAX_MOBILE_PRIMARY);
   const more = items.filter((i) => !primary.includes(i));
   return { primary, more };
 }

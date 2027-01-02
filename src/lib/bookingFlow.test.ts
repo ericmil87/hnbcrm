@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
+import { MAX_PARTY_SIZE } from "../../convex/lib/schedParty";
 import { computeDayAvailability } from "../../convex/lib/schedAvailability";
 import { scoreCandidate, DEFAULT_WEIGHTS } from "../../convex/lib/schedScore";
 import { atLocalMinutes } from "../../convex/lib/schedTime";
@@ -819,6 +820,25 @@ describe("grupo que pode ficar em salas diferentes (splitParty)", () => {
     const s0 = stateWith(pickedFromOffered(read(raw("together", ["Um"]))));
     expect(bookingReducer(s0, { type: "addCompanion" }).slot!.partyPlacement).toBeUndefined();
     expect(bookingReducer(s0, { type: "setCompanion", index: 0, name: "Lia" }).slot!.partyPlacement).toBe("together");
+  });
+  it("alternativa da recusa para o grupo: marca com o lugar dela, com ou sem a opção de dividir", () => {
+    const alts = readAlternatives([raw("together", ["Um"]), { ...raw("split", ["Dois", "Tres"]), startTime: at(16), endTime: at(17) }, { ...raw("", ["Um"]), startTime: at(18), endTime: at(19) }], { tz: "America/Sao_Paulo", now: 0 });
+    const pick = (i: number) => bookingReducer(stateWith(null), { type: "pickSlot", slot: pickedFromOffered(alts[i]) });
+    const pin = { resourceIds: ["dois"], allowResourceFallback: false, companions: [{ guestName: "Davi" }] };
+    expect(args(pick(0), true)).toMatchObject({ ...pin, startTime: at(14), requireTogether: true });
+    for (const split of [true, false]) {
+      expect(args(pick(1), split)).toMatchObject({ ...pin, startTime: at(16) });
+      expect(args(pick(1), split)).not.toHaveProperty("requireTogether");
+    }
+    // Serviço que não divide não traz `partyPlacement`: o lugar vai do mesmo jeito.
+    expect(args(pick(2), false)).toMatchObject({ ...pin, startTime: at(18) });
+  });
+  it("a prévia diz quantas pessoas são (nome em branco conta); sozinho, ao marcar e ao remarcar, não", () => {
+    const build = (companions: string[], over: object = {}) => buildBookArgs({ organizationId: "org", state: stateWith(picked(), companions), who: { contactId: "c1" }, mode: "preview", ...over })!;
+    expect([["Davi"], ["", "", ""]].map((c) => build(c).partySize)).toEqual([2, MAX_PARTY_SIZE]);
+    expect(build([])).not.toHaveProperty("partySize");
+    expect(build(["Davi"], { rescheduleAppointmentId: "appt1" })).not.toHaveProperty("partySize");
+    expect(build(["Davi"], { mode: "commit" })).not.toHaveProperty("partySize");
   });
   it("duas salas de uma pessoa já permitem grupo; sem a opção, não", () => {
     const rooms = ["a", "b"].map((_id) => ({ _id, name: _id, kind: "room", capacity: 1 }));

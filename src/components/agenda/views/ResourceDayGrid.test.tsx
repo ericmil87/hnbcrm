@@ -75,7 +75,7 @@ describe("ResourceDayGrid: ocupado anônimo (view_own)", () => {
 });
 
 describe("ResourceDayGrid: cliques", () => {
-  it("vazio abre marcar horário com o recurso da coluna e o minuto (15 em 15)", () => {
+  it("vazio abre marcar horário com o recurso da coluna e o minuto (de 30 em 30)", () => {
     const h = setup(build());
     fireEvent.click(screen.getByRole("group", { name: "Sala2" }), { clientY: 130 });
     expect(h.onSlotClick).toHaveBeenCalledWith(expect.objectContaining({ _id: "sala2" }), 600);
@@ -270,5 +270,60 @@ describe("ResourceDayGrid: colunas lado a lado no celular", () => {
     fireEvent.click(screen.getByRole("group", { name: "Sala1" }), { clientY: 120 });
     expect(h.onSlotClick).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Marcar horário em/ })).toBeNull();
+  });
+});
+
+describe("ResourceDayGrid: nomes no celular", () => {
+  const rooms = (names: string[]) => build(dayInput({ resources: names.map((name, i) => res(`r${i}`, "room", { name })) }));
+  const narrowSetup = (names: string[], width?: number) => {
+    const spy = width === undefined ? null : vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    const model = rooms(names);
+    setup(model, { visibleKeys: model.columns.map((c) => c.key) });
+    spy?.mockRestore();
+  };
+  const shown = () => [...document.querySelectorAll("p > span[aria-hidden='true']")].map((e) => e.textContent);
+
+  it("nome em duas linhas, completo no título e para o leitor de tela, com o menu de 44 px embaixo", () => {
+    narrowSetup(["Sala Azul", "Sala Verde", "Sala 3"]);
+    expect(shown()).toEqual(["Sala Azul", "Sala Verde", "Sala 3"]);
+    const name = screen.getByText("Sala Verde", { selector: "span[aria-hidden]" });
+    expect(name.className).toContain("line-clamp-2");
+    expect(name.className).not.toContain("truncate");
+    expect(screen.getByTitle("Sala Verde")).toHaveClass("flex-col");
+    const menu = screen.getByRole("button", { name: "Opções de Sala Verde" });
+    expect(menu.className).toContain("coarse:h-11");
+    expect(menu.className).toContain("coarse:w-11");
+  });
+
+  it("5 colunas estreitas: tira o começo comum e guarda o nome completo", () => {
+    const names = [1, 2, 3, 4, 5].map((n) => `Consultório ${n}`);
+    narrowSetup(names, 60);
+    expect(shown()).toEqual(["1", "2", "3", "4", "5"]);
+    expect(screen.getByTitle("Consultório 4")).toHaveTextContent("Consultório 4");
+    expect(screen.getByRole("button", { name: "Opções de Consultório 4" })).toBeInTheDocument();
+  });
+});
+
+describe("ResourceDayGrid: hora do toque", () => {
+  // 60 px por hora e janela começando à meia-noite do modelo: y = (minuto - início) em px.
+  const tapAt = (model: ReturnType<typeof build>, minute: number) => {
+    const h = setup(model);
+    fireEvent.click(screen.getByRole("group", { name: "Sala1" }), { clientY: minute - model.window.startHour * 60 });
+    return h.onSlotClick.mock.calls[0][1];
+  };
+
+  it("metade de cima do quadrado = hora cheia; metade de baixo = meia hora", () => {
+    expect(tapAt(build(), 11 * 60 + 20)).toBe(660);
+  });
+  it("metade de baixo", () => {
+    expect(tapAt(build(), 11 * 60 + 40)).toBe(690);
+  });
+  it("coluna que abre 09:15 não recebe 09:00", () => {
+    const d = dayInput({ resources: [res("sala1", "room", { open: [{ start: at(9, 15), end: at(18) }] })] });
+    expect(tapAt(build(d), 9 * 60 + 20)).toBe(555);
+  });
+  it("logo depois de um agendamento que acabou 11:10, vale 11:10", () => {
+    const d = dayInput({ appointments: [appt(["sala1"], at(10), at(11, 10))] });
+    expect(tapAt(build(d), 11 * 60 + 20)).toBe(670);
   });
 });

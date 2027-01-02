@@ -8917,6 +8917,7 @@ msgstr "Automações"
 msgid "Automática (pelo meu ramo)"
 msgstr "Automática (pelo meu ramo)"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/notifications/TelegramCard.tsx
 #: src/components/settings/attendant/FollowUpForm.tsx
 #: src/lib/agendaExceptionsCopy.ts
@@ -9765,6 +9766,10 @@ msgstr "Cadastre ou importe {many} para enviar por aqui."
 #: src/components/settings/CatalogSettingsPanel.tsx
 msgid "Cadastre ou importe o que você vende, com preço fixo, a partir de um valor ou sob consulta. Desligar esconde a tela e mantém os dados."
 msgstr "Cadastre ou importe o que você vende, com preço fixo, a partir de um valor ou sob consulta. Desligar esconde a tela e mantém os dados."
+
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Cadastre pelo botão de novo contato e ligue este horário a ele."
+msgstr "Cadastre pelo botão de novo contato e ligue este horário a ele."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Cadastre pelo botão de novo contato e siga direto para o horário."
@@ -14458,6 +14463,10 @@ msgstr "Criar Contato"
 msgid "Criar e continuar"
 msgstr "Criar e continuar"
 
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Criar e ligar"
+msgstr "Criar e ligar"
+
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 msgid "Criar Experimento"
 msgstr "Criar Experimento"
@@ -16221,6 +16230,7 @@ msgid "dia"
 msgstr "dia"
 
 #: src/components/agenda/views/AgendaDayList.tsx
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/calendar/CalendarHeader.tsx
 #: src/components/cards/tasks/TasksPeriodCard.tsx
 #: src/components/cards/tasks/TasksPeriodCard.tsx
@@ -24385,6 +24395,10 @@ msgstr "Informe o código recebido por e-mail."
 msgid "Informe o dia e a hora."
 msgstr "Informe o dia e a hora."
 
+#: src/lib/agendaQuickBook.ts
+msgid "Informe o dia."
+msgstr "Informe o dia."
+
 #: src/lib/webhookUi.ts
 msgid "Informe o endereço do webhook."
 msgstr "Informe o endereço do webhook."
@@ -25811,6 +25825,7 @@ msgid "Ligar a IA, modo de atendimento e ajustes do atendente"
 msgstr "Ligar a IA, modo de atendimento e ajustes do atendente"
 
 #: src/components/agenda/detail/AppointmentExtras.tsx
+#: src/components/agenda/views/ClientPickerSheet.tsx
 msgid "Ligar a um contato"
 msgstr "Ligar a um contato"
 
@@ -42539,6 +42554,10 @@ msgstr "Sala criada"
 msgid "Sala fechada"
 msgstr "Sala fechada"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Sala ou profissional"
+msgstr "Sala ou profissional"
+
 #: src/lib/bookingCopy.ts
 msgid "Sala ou profissional trocado"
 msgstr "Sala ou profissional trocado"
@@ -43186,6 +43205,7 @@ msgstr "Sem a regra (em ordem de horário)"
 
 #: src/components/CampaignsPage.tsx
 #: src/components/groups/GroupsPage.tsx
+#: src/components/TeamPage.tsx
 msgid "Sem acesso"
 msgstr "Sem acesso"
 
@@ -44726,6 +44746,10 @@ msgstr "Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pe
 #: src/components/inbox/ConversationLanguageChip.tsx
 msgid "Só neste aparelho."
 msgstr "Só neste aparelho."
+
+#: src/components/agenda/views/ClientPickerSheet.tsx
+msgid "Só o essencial para ligar. Você completa o cadastro depois em Contatos."
+msgstr "Só o essencial para ligar. Você completa o cadastro depois em Contatos."
 
 #: src/lib/agendaNewContact.ts
 msgid "Só o essencial para marcar. Você completa o cadastro depois em Contatos."
@@ -49805,6 +49829,10 @@ msgstr "Você não tem permissão para importar {many}. Peça a quem gerencia a 
 #: src/lib/bookingCopy.ts
 msgid "Você não tem permissão para marcar horário"
 msgstr "Você não tem permissão para marcar horário"
+
+#: src/components/TeamPage.tsx
+msgid "Você não tem permissão para ver a equipe. Peça a um administrador."
+msgstr "Você não tem permissão para ver a equipe. Peça a um administrador."
 
 #: src/components/CampaignsPage.tsx
 msgid "Você não tem permissão para ver campanhas. Peça a um administrador."

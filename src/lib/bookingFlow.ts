@@ -435,13 +435,15 @@ export interface BookArgs {
   companions?: Array<{ guestName: string }>;
   /** O horário escolhido dizia "juntos": se a sala lotou, o servidor recusa em vez de separar o grupo. */
   requireTogether?: true;
+  /** Só na prévia de horário novo: as alternativas da recusa servem para o grupo inteiro. */
+  partySize?: number;
   /** Só na prévia: simula a REMARCAÇÃO desse agendamento (o servidor usa o contato e o serviço dele). */
   rescheduleAppointmentId?: Id<"schedAppointments">;
   /** Agendamento de ORIGEM ("Marcar de novo", prévia de remarcar): sem `conversationId`, o servidor herda a conversa dele (mesmo contato). */
   fromAppointmentId?: Id<"schedAppointments">;
 }
 
-/** Argumentos de `bookAppointment` e `previewBooking` (a prévia ignora `companions`/`idempotencyKey`). */
+/** Argumentos de `bookAppointment` e `previewBooking` (a prévia não leva `companions`/`idempotencyKey`, só quantas pessoas são: `partySize`). */
 export function buildBookArgs(input: {
   organizationId: string;
   state: BookingState;
@@ -479,6 +481,8 @@ export function buildBookArgs(input: {
     ...(commit ? { idempotencyKey: state.idempotencyKey } : {}),
     ...(commit && companions.length > 0 ? { companions: companions.map((guestName) => ({ guestName })) } : {}),
     ...(commit && companions.length > 0 && state.slot.partyPlacement === "together" ? { requireTogether: true as const } : {}),
+    // As mesmas pessoas da busca (`partySizeOf`): nesta hora os nomes ainda podem estar em branco.
+    ...(!commit && !input.rescheduleAppointmentId && partySizeOf(state) > 1 ? { partySize: partySizeOf(state) } : {}),
     ...(!commit && input.rescheduleAppointmentId ? { rescheduleAppointmentId: input.rescheduleAppointmentId as Id<"schedAppointments"> } : {}),
     ...(from ? { fromAppointmentId: from as Id<"schedAppointments"> } : {}),
   };

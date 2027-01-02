@@ -4,7 +4,7 @@ import type { QuickForm } from "@/lib/agendaQuickBook";
 import { QuickBookView, type QuickBookViewProps } from "./QuickBookSheet";
 import { UnlinkedView } from "./UnlinkedSection";
 
-const form: QuickForm = { name: "Lia", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: "s1", variantKey: "", time: "10:00" };
+const form: QuickForm = { name: "Lia", contactId: null, people: 1, others: [], deposit: "", notes: "", serviceId: "s1", variantKey: "", date: "2026-06-16", time: "10:00", resourceId: "" };
 const service = { _id: "s1", name: "Sessão", durationMin: 60 };
 function setup(over: Partial<QuickBookViewProps> = {}) {
   const h = { onChange: vi.fn(), onSubmit: vi.fn(), onMore: vi.fn(), onPickAlternative: vi.fn() };
@@ -46,6 +46,21 @@ describe("QuickBookView", () => {
     expect(screen.getByText(/Sala 2 não atende este serviço/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Abrir o horário existente" }));
     expect(onOpenExisting).toHaveBeenCalled();
+  });
+  it("dia, hora e sala mudam na própria folha", () => {
+    const places = [{ _id: "r1", name: "Sala 1", kind: "room" }, { _id: "r2", name: "Sala 2", kind: "room" }];
+    const h = setup({ places, form: { ...form, resourceId: "r1" } });
+    fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-06-18" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "11:30" } });
+    expect(screen.getByLabelText("Sala")).toHaveValue("r1");
+    fireEvent.change(screen.getByLabelText("Sala"), { target: { value: "" } });
+    expect(h.onChange.mock.calls).toEqual([[{ date: "2026-06-18" }], [{ time: "11:30" }], [{ resourceId: "" }]]);
+  });
+  it("uma sala só, ou grupo: não há sala a escolher", () => {
+    const places = [{ _id: "r1", name: "Sala 1", kind: "room" }, { _id: "r2", name: "Sala 2", kind: "room" }];
+    setup({ places: places.slice(0, 1) });
+    setup({ places, form: { ...form, people: 2 } });
+    expect(screen.queryByLabelText("Sala")).toBeNull();
   });
   it("bloqueio: sem forçar", () => {
     setup({ failure: { violations: [{ code: "CAPACITY_EXCEEDED", severity: "block", message: "cheia" }], alternatives: [], accept: [] } });

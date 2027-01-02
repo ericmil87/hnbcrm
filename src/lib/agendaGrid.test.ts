@@ -18,6 +18,8 @@ import {
   isOnList,
   layoutLanes,
   minuteFromOffset,
+  shortColumnLabels,
+  tapMinuteFromOffset,
   nowLineTop,
   toInternalItems,
   type DayInput,
@@ -450,4 +452,54 @@ describe("acima da capacidade por grupo de sobreposição", () => {
   function dayInput2(appointments: GridAppointment[]) {
     return day({ appointments });
   }
+});
+
+describe("tapMinuteFromOffset", () => {
+  const tap = (y: number, bounds?: Parameters<typeof tapMinuteFromOffset>[4]) => tapMinuteFromOffset(y, 8, 18, 60, bounds);
+
+  it("metade de cima = hora cheia, metade de baixo = meia hora", () => {
+    expect(tap(180)).toBe(660);
+    expect(tap(195)).toBe(660);
+    expect(tap(209)).toBe(660);
+    expect(tap(210)).toBe(690);
+    expect(tap(239)).toBe(690);
+  });
+
+  it("segue a altura da hora e respeita as pontas da janela", () => {
+    expect(tapMinuteFromOffset(52, 8, 18, 40)).toBe(540);
+    expect(tap(-5)).toBe(480);
+    expect(tap(99999)).toBe(1050);
+  });
+
+  it("não devolve horário antes da abertura quando o toque é depois dela", () => {
+    const bounds = { openStarts: [555] };
+    expect(tap(80, bounds)).toBe(555);
+    expect(tap(65, bounds)).toBe(540);
+    expect(tap(100, bounds)).toBe(570);
+  });
+
+  it("horário cheio que acabou no ponto tocado empurra para o fim dele", () => {
+    const busy = [{ startMin: 600, endMin: 670 }];
+    expect(tap(200, { busy, seats: 1 })).toBe(670);
+    expect(tap(200, { busy, seats: 2 })).toBe(660);
+    expect(tap(200, { busy })).toBe(660);
+    expect(tap(185, { busy, seats: 1 })).toBe(660);
+  });
+});
+
+describe("shortColumnLabels", () => {
+  it("mantém os nomes que cabem em duas linhas", () => {
+    expect(shortColumnLabels(["Sala 1", "Sala 2", "Sala 3"], 8)).toEqual(["Sala 1", "Sala 2", "Sala 3"]);
+    expect(shortColumnLabels(["Sala Azul", "Sala Verde"], 8)).toEqual(["Sala Azul", "Sala Verde"]);
+  });
+
+  it("tira o começo comum quando o nome não cabe", () => {
+    expect(shortColumnLabels(["Consultório 1", "Consultório 2", "Maca"], 8)).toEqual(["1", "2", "Maca"]);
+    expect(shortColumnLabels(["Sala de atendimento Ipê", "Sala de atendimento Cedro"], 8)).toEqual(["Ipê", "Cedro"]);
+  });
+
+  it("não mexe em nomes distintos nem cria repetidos", () => {
+    expect(shortColumnLabels(["Fisioterapia", "Acupuntura"], 7)).toEqual(["Fisioterapia", "Acupuntura"]);
+    expect(shortColumnLabels(["Consultório Azul", "Consultório Rosa", "Azul"], 8)).toEqual(["Consultório Azul", "Rosa", "Azul"]);
+  });
 });

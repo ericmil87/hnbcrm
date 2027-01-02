@@ -2,6 +2,17 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Agenda: mais rápida no dia a dia
+
+- **O "+" abre a marcação rápida.** Com a marcação rápida ligada, o "+" e os outros botões "Marcar horário" abrem a folha curta no dia que está na tela, com a hora sugerida. Dia, hora e sala podem ser trocados ali mesmo.
+- **Nomes das salas legíveis no celular.** Com várias colunas na tela, o nome ocupa até duas linhas, em vez de "Sal…".
+- **O toque marca a hora certa.** Tocar num horário vazio preenche a hora cheia ou a meia hora, em vez de 11:15. Arrastar continua de 15 em 15 minutos.
+- **Horário sugerido para o grupo inteiro.** Quando o grupo não cabe no horário pedido, as sugestões comportam todas as pessoas, e a escolhida é marcada nas salas oferecidas.
+- **Agenda a um toque.** No celular, quem não vê todos os itens principais, como o perfil "Só agenda", ganha Agenda, Contatos e Tarefas nos lugares vagos da barra de baixo, conforme o que pode acessar.
+- **Outros ajustes.** "Ligar a um contato" não aparece mais com o título "Marcar horário", e a tela Equipe avisa quando a pessoa não tem permissão para vê-la.
+
 ## [0.107.0] - 2027-01-02
 
 ### Conversa do Copiloto mais calma
@@ -1403,7 +1414,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 - Preferências: coluna "No aparelho" só nos avisos que têm esse canal; "Ocultar prévia" da organização não depende do aparelho do administrador; nota sobre o e-mail de reserva; textos "avisos no aparelho" e "Tela de Início" padronizados; a pausa cita a exceção do pedido de ajuda urgente.
 - O selo do ícone do app segue o mesmo teto (20) do aviso no aparelho. Sair mostra uma tela de espera e não repete o encerramento.
 
-
 ### Busca sem acento
 
 - A busca de Conversas (contatos e mensagens), a pesquisa dentro da conversa e a busca de Contatos não diferenciam mais acentos nem maiúsculas: "antonio" acha "Antônio", "reboucas" acha "Rebouças" e "REBOUÇAS" também.
@@ -1549,7 +1559,6 @@ _Landing e preços novas, configuração por conversa (`/comecar`), entrada por 
 ### Segurança
 
 - Os e-mails automáticos agora escapam o texto vindo de clientes, formulários e equipe (título do lead, prévia da mensagem, comentários, nomes), e os links dos botões só aceitam https ou caminho do app.
-
 
 ### Navegação e Configurações
 

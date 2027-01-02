@@ -52,7 +52,7 @@ interface BottomTabBarViewProps {
 const BADGE_PILL =
   "min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-badge-unread text-badge-unread-fg text-micro font-semibold leading-none tabular-nums";
 
-/** Barra inferior pura: 4 primários + "Mais" (folha por grupos). */
+/** Barra inferior pura: até 4 itens (`splitMobile`) + "Mais" (folha por grupos). */
 export function BottomTabBarView({
   items,
   activeTab,

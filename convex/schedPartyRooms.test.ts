@@ -10,6 +10,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as S from "./scheduling";
+import * as M from "./schedulingMutations";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { type AgendaSeed, identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { AI_NOW, type AiSeed, customerSpoke, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
@@ -311,6 +312,180 @@ describe("o que a busca mostrou é o que fica marcado", () => {
     const ids = await book(s, at(10), 2, extra);
     expect((await book(s, at(10), 2, extra)).sort()).toEqual([...ids].sort());
     await expect(book(s, at(10), 2, { ...extra, resourceIds: [s.people[0]] })).rejects.toThrow();
+  });
+});
+
+describe("recusa de grupo: as alternativas servem para o grupo inteiro", () => {
+  type Alt = { startTime: number; resourceIds: Id<"schedResources">[]; resourceNames: string[]; partyPlacement?: "together" | "split" };
+  const patchService = (s: Seed, patch: Partial<Doc<"schedServices">>) => t.run((ctx) => ctx.db.patch(s.serviceId, patch));
+  /** Serviço só na Um (duas vagas). */
+  const onlyUm = (s: Seed) => patchService(s, { requirements: [{ role: "Sala", kind: "room", resourceIds: [s.um] }] });
+  const addRoom = (s: Seed, label: string, extra: Partial<Doc<"schedResources">> = {}) =>
+    t.run((ctx) => ctx.db.insert("schedResources", { organizationId: s.orgId, kind: "room", name: label, capacity: 1, weekly: DAYS, sortOrder: 5, active: true, createdAt: NOW, updatedAt: NOW, ...extra }));
+  /** Tenta marcar, exige a recusa e devolve as alternativas; nada do grupo pode ficar na agenda. */
+  async function refused(s: Seed, startTime: number, size: number, extra: Extra = {}): Promise<Alt[]> {
+    const before = (await allocations()).length;
+    const error = await book(s, startTime, size, extra).then(() => null, (e: { data: unknown }) => e);
+    expect(error).not.toBeNull();
+    const data = (typeof error!.data === "string" ? JSON.parse(error!.data) : error!.data) as { code: string; alternatives: Alt[] };
+    expect(data.code).toBe("sched_rules");
+    expect(await allocations()).toHaveLength(before);
+    return data.alternatives;
+  }
+  const starts = (alts: Alt[]) => alts.map((x) => x.startTime);
+  /** Aceita a alternativa como a tela: o plano dela, fixado. */
+  const acceptAlt = (s: Seed, a: Alt, size: number) =>
+    book(s, a.startTime, size, { resourceIds: a.resourceIds, allowResourceFallback: false, ...(a.partyPlacement === "together" ? { requireTogether: true } : {}) });
+
+  test("com uma vaga só em 10h e 11h, o casal recebe só horário com duas; quem vem só recebe como antes", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    await book(s, at(10));
+    await book(s, at(11));
+    const alts = await refused(s, at(10), 2);
+    expect(starts(alts)).toEqual([at(9), at(12), at(12, 30)]);
+    for (const a of alts) {
+      const ids = await acceptAlt(s, a, 2);
+      expect(await roomsOf(s, ids)).toEqual(["um", "um"]);
+      await as(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: ids });
+    }
+    // uma pessoa: horário com uma vaga continua valendo
+    await book(s, at(10));
+    expect(starts(await refused(s, at(10), 1))).toEqual([at(9), at(11), at(11, 30)]);
+  });
+
+  test("a pessoa marcada e desfeita na tentativa não esconde horário vizinho", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    await book(s, at(10));
+    // 11h encosta no outro cliente e cruza com a tentativa das 10h30
+    expect(starts(await refused(s, at(10, 30), 2))).toEqual([at(9), at(11), at(11, 30)]);
+  });
+
+  test("sala só do mesmo grupo: horário com um estranho dentro não é sugerido", async () => {
+    const s = await seed({ split: false });
+    await onlyUm(s);
+    await book(s, at(10));
+    await book(s, at(14));
+    for (const hour of [10, 14]) {
+      const alts = await refused(s, at(hour), 2);
+      expect(alts).toHaveLength(3);
+      for (const a of alts) for (const busy of [10, 14]) expect(Math.abs(a.startTime - at(busy))).toBeGreaterThanOrEqual(60 * 60_000);
+      const ids = await acceptAlt(s, alts[1], 2);
+      expect(await roomsOf(s, ids)).toEqual(["um", "um"]);
+      await as(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: ids });
+    }
+  });
+
+  test("nenhum horário comporta todos: lista vazia", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    for (let h = 9; h < 18; h++) await book(s, at(h));
+    expect(await refused(s, at(10), 2)).toEqual([]);
+    expect(await refused(s, at(10), 3)).toEqual([]);
+  });
+
+  test("serviço que divide: diz se é junto ou separado e fica marcado assim; quem exigiu juntos não recebe separado", async () => {
+    const s = await seed();
+    const pin = (id: Id<"schedResources">) => ({ resourceIds: [id], allowResourceFallback: false });
+    // 10h: só a Três livre. 11h: a Um com alguém, Dois e Três livres.
+    await book(s, at(10), 1, pin(s.um));
+    await book(s, at(10), 1, pin(s.dois));
+    await book(s, at(11), 1, pin(s.um));
+    const alts = await refused(s, at(10), 2);
+    expect(alts.map((a) => [a.startTime, a.partyPlacement])).toEqual([[at(9), "together"], [at(11), "split"], [at(11, 30), "split"]]);
+    expect(alts[1].resourceNames).toEqual(["Sala Dois", "Sala Tres"]);
+    expect(await roomsOf(s, await acceptAlt(s, alts[1], 2))).toEqual(["dois", "tres"]);
+    expect(await roomsOf(s, await acceptAlt(s, alts[0], 2))).toEqual(["um", "um"]);
+    const together = await refused(s, at(11), 2, { requireTogether: true });
+    expect(together.map((a) => [a.startTime, a.partyPlacement])).toEqual([[at(12), "together"], [at(12, 30), "together"], [at(13), "together"]]);
+  });
+
+  test("serviço que não divide, só com salas simples: a porta separa, e a alternativa diz isso", async () => {
+    const s = await seed({ split: false });
+    await patchService(s, { requirements: [{ role: "Sala", kind: "room", resourceIds: [s.dois, s.tres] }] });
+    await book(s, at(10));
+    await book(s, at(11));
+    const alts = await refused(s, at(10), 2);
+    expect(alts.map((a) => [a.startTime, a.partyPlacement])).toEqual([[at(9), "split"], [at(12), "split"], [at(12, 30), "split"]]);
+    expect(await roomsOf(s, await acceptAlt(s, alts[1], 2))).toEqual(["dois", "tres"]);
+    expect(await refused(s, at(10), 2, { requireTogether: true })).toEqual([]);
+  });
+
+  test("um profissional por pessoa: horário com um só livre não é sugerido", async () => {
+    const s = await seed({ shared: false, split: false, staff: 2 });
+    await book(s, at(10));
+    await book(s, at(11));
+    const alts = await refused(s, at(10), 2);
+    expect(starts(alts)).toEqual([at(9), at(12), at(12, 30)]);
+    expect(await acceptAlt(s, alts[1], 2)).toHaveLength(2);
+  });
+
+  test("com folga no serviço, a alternativa do grupo entra sem aviso", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    await patchService(s, { bufferAfterMin: 15 });
+    await book(s, at(10));
+    const alts = await refused(s, at(10), 2);
+    expect(starts(alts)).not.toContain(at(11));
+    for (const a of alts) await acceptAlt(s, a, 2).then((ids) => as(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: ids }));
+  });
+
+  test("lê todas as salas: a única dupla livre pode ser a última de muitas", async () => {
+    const s = await seed({ shared: false });
+    for (let i = 0; i < 14; i++) await addRoom(s, `Sala X${i}`, { sortOrder: 5, kind: "room", tags: ["pequena"] });
+    await t.run((ctx) => ctx.db.patch(s.um, { sortOrder: 99 }));
+    await book(s, at(10), 1, { resourceIds: [s.um], allowResourceFallback: false });
+    const alts = await refused(s, at(10), 2, { requireTogether: true });
+    expect(alts).toHaveLength(3);
+    for (const a of alts) expect(a.resourceIds).toEqual([s.um]);
+  });
+
+  test("link público e IA: mesma regra, sem nome de sala e com a antecedência da origem", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    await book(s, at(10));
+    await book(s, at(11));
+    const agentMemberId = await t.run((ctx) => ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "Agente", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW }));
+    for (const who of [
+      { actor: { type: "system" as const, via: "public_link" as const }, origin: "public" as const },
+      { actor: { type: "ai" as const, memberId: agentMemberId, conversationId: s.conversationId }, origin: "ai" as const },
+    ]) {
+      await patchService(s, { publicBookable: true, aiBookable: true });
+      const ask = async (startTime: number) =>
+        await t.mutation(internal.schedulingMutations.internalBookParty, {
+          organizationId: s.orgId, serviceId: s.serviceId, startTime, contactId: await contact(s, "Bia"), companions: [{ guestName: "Davi" }], ...who,
+        });
+      const no = await ask(at(10));
+      expect(no.ok).toBe(false);
+      assertMatchesReturns(no, M.internalBookParty);
+      expect(starts(no.alternatives)).toEqual([at(9), at(12), at(12, 30)]);
+      expect(no.alternatives.every((a) => a.resourceNames.length === 0)).toBe(true);
+      const yes = await ask(no.alternatives[1].startTime);
+      expect(yes.ok).toBe(true);
+      await t.run(async (ctx) => {
+        for (const id of yes.appointmentIds) {
+          for (const row of await ctx.db.query("schedAllocations").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).collect()) await ctx.db.delete(row._id);
+          await ctx.db.delete(id);
+        }
+      });
+    }
+  });
+
+  test("prévia com `partySize`: alternativas para o grupo; sem ele, as de uma pessoa", async () => {
+    const s = await seed({ shared: false, split: false });
+    await onlyUm(s);
+    await book(s, at(10));
+    await book(s, at(10));
+    await book(s, at(11));
+    const preview = (partySize?: number) =>
+      as(s).mutation(api.schedulingMutations.previewBooking, { organizationId: s.orgId, serviceId: s.serviceId, startTime: at(10), contactId: s.contactId, ...(partySize ? { partySize } : {}) });
+    const group = await preview(2);
+    assertMatchesReturns(group, M.previewBooking);
+    expect(starts(group.alternatives)).toEqual([at(9), at(12), at(12, 30)]);
+    expect(starts((await preview()).alternatives)).toEqual([at(9), at(11), at(11, 30)]);
+    expect((await preview(1)).alternatives).toEqual((await preview()).alternatives);
+    await expect(preview(5)).rejects.toThrow("de 1 a 4");
   });
 });
 

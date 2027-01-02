@@ -1,4 +1,4 @@
-import { AGENDA_ONLY_PERMISSIONS, hasPermission, type PermissionCategory } from "../../convex/lib/permissions";
+import { AGENDA_ONLY_PERMISSIONS, DEFAULT_PERMISSIONS, hasPermission, type PermissionCategory, type Permissions } from "../../convex/lib/permissions";
 import { describe, expect, it } from "vitest";
 import { NAV_GROUPS, NAV_ITEMS, badgeA11yText, formatBadgeCount, groupNavItems, shellPageTitle, moreSheetSections, splitMobile, homeWithoutDashboard, visibleNavItems } from "./nav";
 import { TAB_ROUTES, activeTabForPath } from "./routes";
@@ -87,9 +87,33 @@ describe("splitMobile", () => {
     expect(primary.length + more.length).toBe(14);
   });
 
-  it("item primário sem permissão não puxa outro para a barra", () => {
-    const { primary } = splitMobile(visibleNavItems((c) => c !== "inbox", {}));
-    expect(primary.map((i) => i.id)).toEqual(["dashboard", "board"]);
+  const as = (perms: Permissions) => (c: PermissionCategory, l: string) => hasPermission(perms, c, l);
+  const allModules = { central: true, catalog: true };
+
+  it("vaga livre: Agenda, Contatos e Tarefas, depois dos primários; o promovido sai do Mais", () => {
+    const { primary, more } = splitMobile(visibleNavItems((c) => c !== "inbox", allModules));
+    expect(primary.map((i) => i.id)).toEqual(["dashboard", "board", "calendar", "contacts"]);
+    expect(more.map((i) => i.id)).not.toContain("calendar");
+    expect(more.map((i) => i.id)).not.toContain("contacts");
+  });
+
+  it("perfil Só agenda: Agenda e Contatos na barra, nada sobra para o Mais", () => {
+    const { primary, more } = splitMobile(visibleNavItems(as(AGENDA_ONLY_PERMISSIONS), allModules));
+    expect(primary.map((i) => i.id)).toEqual(["calendar", "contacts"]);
+    expect(more).toEqual([]);
+  });
+
+  it("configuração, gestão e Produtos e serviços nunca sobem para a barra", () => {
+    const admin = ["settings", "team", "auditLogs", "reports", "campaigns", "catalog"];
+    const { primary } = splitMobile(visibleNavItems((c) => admin.includes(c), allModules));
+    expect(primary.map((i) => i.id)).toEqual(["dashboard"]);
+  });
+
+  it("papéis padrão continuam com a mesma barra de antes", () => {
+    for (const [role, perms] of Object.entries(DEFAULT_PERMISSIONS)) {
+      const { primary } = splitMobile(visibleNavItems(as(perms), allModules));
+      expect(primary.map((i) => i.id), role).toEqual(["dashboard", "inbox", "handoffs", "board"]);
+    }
   });
 });
 
@@ -133,7 +157,7 @@ describe("moreSheetSections", () => {
   });
 
   it("sem Organização não funde nada", () => {
-    const { more } = splitMobile(visibleNavItems((c) => c === "contacts", {}));
+    const more = visibleNavItems((c) => c === "contacts", {});
     expect(moreSheetSections(more).map((s) => s.id)).toEqual(["atendimento"]);
   });
 });
