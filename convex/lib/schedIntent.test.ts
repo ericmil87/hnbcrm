@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, mentionsGroup, saysAloneNow, talksAboutOwnBooking, groupEvidence, partySignalOf, withoutOfferHour } from "./schedIntent";
+import { customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, mentionsGroup, saysAloneNow, talksAboutOwnBooking, groupEvidence, partySignalOf, periodOnlyAnswer, statedPartySize, withoutOfferHour } from "./schedIntent";
 
 /**
  * Rodada de melhorias da Agenda v2: grupo citado pelo NOME ou pronome. Medido com modelo real (lote final, F-C-amiga-pilates, 1 de 2): "Queria
@@ -417,7 +417,16 @@ describe("desistiu do grupo", () => {
   ])("segue grupo: %s / %s", (question, text) => expect([2, true]).toContain(after(question, text)));
   test("lista na resposta conta todos", () => expect(after(COUNT, "pra mim, minha sogra e minha tia")).toBe(3));
   test("'vai mais alguém?' → 'só meu marido': ele vai", () => expect(after("Vai mais alguém?", "só meu marido")).toBe(true));
-  test("a recusa mandou perguntar e a IA usou outras palavras", () => expect(after("E nesse caso, como fica?", "pode marcar pra mim", { asked: true })).toBe(false));
+  test.each<[string, string]>([
+    ["É para você e sua cunhada, certo? No nome de quem fica a reserva?", "eu mesma"],
+    ["Quem vai ser a responsável pelo pagamento?", "eu mesma"],
+    ["Qual o nome completo para o cadastro?", "pode marcar pra mim, Lívia Prado"],
+    ["E nesse caso, como fica?", "pode marcar pra mim"],
+  ])("a IA perguntou outra coisa: %s / %s", (question, text) => {
+    expect(after(question, text)).toBe(2);
+    expect(after(question, text, { asked: true })).toBe(2);
+  });
+  test("a recusa mandou perguntar com outras palavras: o 'não' seco nega", () => expect(after("E nesse caso, como fica?", "não", { asked: true })).toBe(false));
 });
 
 describe("grupo que não existe", () => {
@@ -442,6 +451,46 @@ describe("grupo que não existe", () => {
     "eu e minha irmã resolvemos marcar juntas",
     "Queria marcar, eu e minha prima conversamos e ela também quer",
     "Quero marcar só eu e minha irmã",
+    "Quero marcar um corte. Minha sobrinha também quer ver se dá pra cortar",
+    "Minha sobrinha também quer ver se consegue fazer a unha junto, quero marcar",
+    "Quero marcar uma sessão, minha sogra também precisa ver essa dor no joelho",
     "Quero marcar um horário, meu marido também quer saber se tem vaga pra ele",
   ])("continua grupo: %s", (text) => expect(mentionsGroup(text)).toBe(true));
+});
+
+describe("'nós dois' com verbo de atender", () => {
+  test.each([
+    ["vou com minha esposa, dá pra atender nós dois?", 2],
+    ["tem como encaixar nós três na quinta?", 3],
+    ["vocês atendem nós duas juntas?", 2],
+    ["minha irmã vai comigo, conseguem atender as duas juntas?", 2],
+    ["vou com meu cunhado, cabe os dois?", 2],
+    ["Eu e minha noiva queremos ir", 2],
+  ] as const)("%s", (texto, size) => expect(partySignalOf([{ de: "cliente", texto }])).toBe(size));
+  test.each(["vocês atendem nos dois endereços?", "atendem os dois serviços?", "podem atender às duas?", "consegue me atender as duas?", "nós dois já conversamos por telefone"])("não é grupo: %s", (text) =>
+    expect(mentionsGroup(text)).toBe(false)
+  );
+});
+
+describe("statedPartySize: tamanho certo para a busca que veio sem `people`", () => {
+  const size = (...lines: string[]) => statedPartySize(lines.map((x) => (x.startsWith("IA: ") ? { de: "ia", texto: x.slice(4) } : { de: "cliente", texto: x })), 2);
+  test("número certo e mesmo horário", () => expect(size("Eu e minha noiva queremos ir")).toBe(2));
+  test.each(["Eu e minha noiva queremos ir, um depois do outro", "Somos 2, em horários diferentes", "pra nós duas, uma em seguida da outra", "Queremos ir, eu e minha noiva, em dias separados"])("separados não: %s", (text) =>
+    expect(size(text)).toBeUndefined()
+  );
+  test("dúvida, grupo sem número e maior que o teto ficam com a pergunta ou o repasse", () => {
+    for (const signal of ["duvida", "casal", true, false, undefined, 5] as const) expect(statedPartySize([{ de: "cliente", texto: "oi" }], signal)).toBeUndefined();
+  });
+});
+
+describe("periodOnlyAnswer: o cliente só disse o turno", () => {
+  const OFFER = { de: "ia", texto: "Tenho segunda às 14h ou às 16h. Qual prefere?" };
+  const said = (...texts: string[]) => periodOnlyAnswer([OFFER, ...texts.map((texto) => ({ de: "cliente", texto }))]);
+  test.each([["Tarde", "tarde"], ["à tarde", "tarde"], ["Pode ser de tarde, por favor", "tarde"], ["prefiro pela manhã", "manha"], ["De noite é melhor", "noite"], ["Tarde 🙏", "tarde"]])("%s → %s", (text, period) => expect(said(text)).toBe(period));
+  test.each(["De tarde\nJá fui cliente aí, sim", "À tarde. É minha primeira vez", "não, nunca fui. Tarde"])("com a resposta de outra pergunta junto: %s", (text) => expect(said(text)).toBe("tarde"));
+  test.each(["De tarde\nJá fui às 15h da outra vez", "à tarde, já sou cliente, quero o primeiro", "Tarde. Qual é o valor?"])("o resto não é neutro: %s", (text) => expect(said(text)).toBeUndefined());
+  test("em duas mensagens", () => expect(said("oi", "à tarde", "obrigada")).toBe("tarde"));
+  test.each(["tarde, às 14h", "o primeiro da tarde", "qualquer um da tarde", "à tarde, o primeiro que tiver", "amanhã", "fim da tarde", "pode ser o das 14h", "segunda à tarde", "boa tarde", "sim"])("não é só o turno: %s", (text) => expect(said(text)).toBeUndefined());
+  test("já perguntado: repetir o turno não recusa de novo", () =>
+    expect(periodOnlyAnswer([OFFER, { de: "cliente", texto: "Tarde" }, OFFER, { de: "cliente", texto: "tarde mesmo" }])).toBeUndefined());
 });

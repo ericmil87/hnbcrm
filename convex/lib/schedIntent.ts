@@ -120,7 +120,7 @@ const BRING_KIN_SLOT = new RegExp(`\\b(?:quero|queria|gostaria de|vou)\\s+(?:lev
 const ORDINAL = /(?<![\p{L}\d])\d+\s*(?:[ªº°](?:\s*-?\s*feira)?|a?\s*-?\s*feira)(?!\p{L})/giu;
 /** "Meu marido também quer saber o preço": ele quer informação, não horário. */
 const WANTS_INFO =
-  /(?<!\p{L})(?:minha|meu)\s+\p{L}+\s+(?:tamb[eé]m\s+)?(?:quer(?:ia)?|gostaria\s+de|precisa|pediu\s+(?:pra|para))\s+(?:tamb[eé]m\s+)?(?:saber|conhecer|entender|perguntar|ver|tirar|falar|conversar|receber)(?!\p{L})[^.!?;,\n]*/giu;
+  /(?<!\p{L})(?:minha|meu)\s+\p{L}+\s+(?:tamb[eé]m\s+)?(?:quer(?:ia)?|gostaria\s+de|pediu\s+(?:pra|para))\s+(?:tamb[eé]m\s+)?(?:saber|conhecer|entender|perguntar|tirar|falar|conversar|receber)(?!\p{L})[^.!?;,\n]*/giu;
 const INFO_IS_SLOT = /hor[aá]rio|vaga|marca|agenda|(?:pra|para)\s+el[ea]/i;
 /** "Eu e meu marido conversamos e resolvi marcar": o que os dois fizeram ou gostam, não quem vai. */
 const WE_TALKED =
@@ -145,6 +145,10 @@ const PAST = /\b(?:fui|fomos|foi|estive|estivemos|semana passada|mes passado|ont
 /** "nós dois" só com verbo de marcar e sem passado ("nós dois já conversamos por telefone" não é grupo). */
 const NOS_N = /\bnos\s+(?:duas|dois|tres|quatro)\b/;
 const NOS_N_BOOK = /\b(?:marcar|agendar|horario|vaga)\b/;
+/** "Dá pra atender nós dois?", "cabe os dois?": o número FECHA a oração ("atendem nos dois endereços" é lugar); "as duas" só com gente ao lado (sem crase é hora). */
+const ATTEND_US = new RegExp(
+  `\\b(?:atend\\w+|cabe\\w*|encaix\\w+|receb\\w+)\\s+(?:(?:a\\s+)?nos\\s+${NUM}|os\\s+(?:dois|tres|quatro)|as\\s+(?:duas|tres|quatro)\\s+(?:juntas|ao\\s+mesmo\\s+tempo))\\b(?=\\s*(?:$|[.!?,;\\n]|juntos?\\b|juntas?\\b|(?:ao|no)\\s+mesmo\\b|hoje\\b|amanha\\b|(?:na\\s+|no\\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)\\b))`
+);
 const NOS_N_PAST = /\bja\b|\b(?:conversamos|falamos|fizemos|viemos|tivemos|vimos|combinamos|marcamos|agendamos)\b/;
 /** "Só pra mim", "só eu", "a sessão é só minha", "apenas eu": negação explícita vence qualquer menção a outra pessoa. */
 const ONLY_ME = new RegExp(
@@ -209,7 +213,7 @@ export function groupEvidence(text: string): GroupEvidence | null {
   const booking = BOOKING_INTENT.test(n);
   const unserved = notServed(n);
   const sentences = sentencesOf(raw).map((p) => ({ n: norm(p), asks: p.includes("?") }));
-  if (GRUPO_COUNT.test(n) || COUNT_FOR.test(n) || PRA_N_PEOPLE.test(n) || sentences.some((p) => !p.asks && COUNT_ALONE.test(p.n))) return "certo";
+  if (GRUPO_COUNT.test(n) || COUNT_FOR.test(n) || ATTEND_US.test(n) || PRA_N_PEOPLE.test(n) || sentences.some((p) => !p.asks && COUNT_ALONE.test(p.n))) return "certo";
   if (OTHER_TOO.test(n) && !unserved) return "certo";
   const services = COUNT_SERVICES.test(n);
   if (ME_AND_KIN_TOGETHER.test(n) || ((booking || services) && beneficiaryCount(n) >= 2) || (services && WITH_KIN.test(n) && !unserved)) return "certo";
@@ -538,10 +542,12 @@ const sizeIn = (text: string): number | true => {
   return m ? (COUNT_WORD[m[1]] ?? Number(m[1])) : true;
 };
 
-/** A recusa mandou perguntar com outras palavras: "não", "eu mesma" ou "pode marcar pra mim" negam o grupo. */
-function saidOnlyMe(text: string): boolean {
+/** A recusa mandou perguntar com outras palavras: "não" nega o grupo; "eu mesma" e "pra mim", só se a fala da IA era sobre quem vai. */
+function saidOnlyMe(text: string, asked: string): boolean {
   const n = norm(withEh(text));
-  return ANSWER_ALONE.test(n) || (evidenceAtOffer(text) === null && (ANSWER_ME.test(n) || FOR_ME.test(n)));
+  const q = norm(withEh(asked));
+  const aboutPeople = ASKS_OTHERS.test(q) || ASKS_ALONE.test(q) || ASKS_COUNT.test(q);
+  return ANSWER_ALONE.test(n) || (aboutPeople && evidenceAtOffer(text) === null && (ANSWER_ME.test(n) || FOR_ME.test(n)));
 }
 
 /** Resposta do cliente à pergunta de quantas pessoas. `undefined` = não respondeu nada sobre isso. */
@@ -557,7 +563,7 @@ function partyAnswer(raw: string, clean: string, q: PartyQuestion): number | boo
   const evidence = evidenceAtOffer(q.count ? raw : clean);
   if (evidence === "certo") return sizeIn(raw);
   if (OTHER_SERVED.test(n) && !notServed(n)) return true;
-  if (evidence === null && !ANSWER_WHO.test(n) && (ANSWER_ME.test(n) || (!q.mixed && FOR_ME.test(n)))) return false;
+  if (evidence === null && !ANSWER_WHO.test(n) && !q.mixed && (ANSWER_ME.test(n) || FOR_ME.test(n))) return false;
   if (no) return q.mixed && ANSWER_ALONE.test(n) ? undefined : onlyAlone;
   if (evidence === "duvida" || (q.others && ANSWER_WHO.test(n))) return true; // perguntado se vai mais alguém, disse quem vai
   if (!q.mixed && SAYS_YES.test(n) && q.others !== q.alone) return q.others;
@@ -597,7 +603,7 @@ export function partySignalOf(history: ReadonlyArray<{ de: string; texto: string
     }
     if (opts.asked && asked && now !== undefined && now !== false) {
       // A recusa mandou perguntar e a IA usou outras palavras: "não" seco (fora da pergunta de visita) nega; a dúvida acaba de qualquer jeito.
-      if (asked.includes("?") && !ASKS_VISIT.test(norm(asked)) && saidOnlyMe(burst.join(" "))) now = false;
+      if (asked.includes("?") && !ASKS_VISIT.test(norm(asked)) && saidOnlyMe(burst.join(" "), asked)) now = false;
       else if (open) now = undefined;
     }
     const stated: boolean = typeof now === "number" || now === true;
@@ -623,6 +629,42 @@ export function partySignalOf(history: ReadonlyArray<{ de: string; texto: string
     }
   }
   return now;
+}
+
+/** Um depois do outro, em dias ou horários diferentes: não é busca para todos no mesmo horário (a equipe organiza). */
+const APART = /\b(?:depois|seguida|sequencia|apos)\s+(?:um\s+|uma\s+)?(?:d[oa]\s+)?(?:outr[oa])\b|\bem\s+(?:seguida|sequencia)\b|\b(?:horarios?|dias?)\s+(?:diferentes?|separad\w+|distint\w+)\b|\bseparad[oa]s?\b|\bcada\s+um\w?\b/;
+/** O tamanho do grupo dito com CERTEZA, para a busca que veio sem `people`. O resto (dúvida, sem número, acima do teto) segue com a recusa. */
+export function statedPartySize(history: ReadonlyArray<{ de: string; texto: string }>, signal: PartySignal, max = 4): number | undefined {
+  if (typeof signal !== "number" || signal < 2 || signal > max) return undefined;
+  return history.some((m) => m.de === "cliente" && APART.test(norm(m.texto))) ? undefined : signal;
+}
+
+const PERIOD_ONLY =
+  /^(?:(?:oi|ola|sim|ok|entao|pode|ser|seria|prefiro|quero|queria|melhor|acho|que|eh|so|para|pra|pela|na|no|parte|periodo|turno|a|de|da)\s+)*(manha|tarde|noite|tardinha)(?:\s+(?:eh|seria|fica|melhor|perfeito|otimo|bom|por|favor|pfv|entao|mesmo|obrigad[oa]|pra|para|mim|pode|ser))*$/;
+/** Resposta a "já veio aqui?", que costuma vir junto: não escolhe horário. */
+const CAME_BEFORE = /^(?:(?:sim|nao)\s*)?(?:(?:eu\s+)?ja\s+(?:sou|fui|vim|fiz|conheco)(?:\s+[a-z]+){0,4}|(?:eu\s+)?nunca\s+(?:fui|vim|fiz)(?:\s+[a-z]+){0,3}|(?:eh\s+)?(?:a\s+)?(?:minha\s+)?primeira\s+vez|sou\s+(?:cliente|paciente|nov[oa])(?:\s+[a-z]+){0,2}|sim|nao)$/;
+const PICKS = /\b(?:primeir[oa](?!\s+vez)|segund[oa]|ultim[oa]|qualquer|esse|essa|aquele|horario|hora)\b/;
+const periodOf = (texts: readonly string[]): "manha" | "tarde" | "noite" | undefined => {
+  const plain = (x: string) => norm(withEh(x)).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const all = texts.map(bareText);
+  const pieces = all.flatMap((x) => x.split(/[\n.!?;,]+/)).map(plain).filter((x) => x !== "");
+  const rest = pieces.filter((x) => !CAME_BEFORE.test(x) || PICKS.test(x));
+  const word = (PERIOD_ONLY.exec(plain(all.join(" "))) ?? PERIOD_ONLY.exec(rest.join(" ")))?.[1];
+  return word === undefined ? undefined : word === "manha" || word === "noite" ? word : "tarde";
+};
+/**
+ * O cliente respondeu SÓ o turno ("Tarde")? Com mais de um horário ofertado nele, reservar o primeiro é escolher por ele. Se a resposta
+ * anterior já tinha sido só o turno, a pergunta já foi feita: `undefined`, para não virar laço.
+ */
+export function periodOnlyAnswer(history: ReadonlyArray<{ de: string; texto: string }>): "manha" | "tarde" | "noite" | undefined {
+  const bursts: string[][] = [];
+  history.forEach((m, i) => {
+    if (m.de !== "cliente") return;
+    if (i > 0 && history[i - 1].de === "cliente") bursts.at(-1)!.push(m.texto);
+    else bursts.push([m.texto]);
+  });
+  if (history.at(-1)?.de !== "cliente" || (bursts.length > 1 && periodOf(bursts.at(-2)!) !== undefined)) return undefined;
+  return periodOf(bursts.at(-1)!);
 }
 
 /** O cliente citou um serviço que NÃO é o do agendamento que já tem? (tem corte marcado e pede horário de barba: não é remarcar.) */

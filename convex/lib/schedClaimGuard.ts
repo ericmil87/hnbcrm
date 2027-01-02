@@ -1028,7 +1028,7 @@ const HOURS_RANGE = /\b\d{1,2}(?:h|:\d{2})?(?:\d{2})?\s+(?:as|a)\s+\d{1,2}(?:h|:
 const ASKS_OTHER_DAY = /\b(?:qual|que|outr[oa])\s+(?:dia|data|turno|periodo)\b/;
 /** Cumprimento de volta: "Tudo certo por aqui 😊". Depois dele só pontuação, emoji, fim, ou "aqui é o atendimento da…". */
 const GREETING_OK = /^\s*(tudo\s+cert(?:o|inho)\s+por\s+aqui)(?=([^a-z0-9]*)(.*)$)/;
-const SELF_INTRO = /^(?:aqui\s+(?:e|quem fala e)\s+(?:o|a|do|da)\b.*|que\s+bom\s+(?:ter|ver|falar\s+com)\s+(?:voce|vc)(?:\s+(?:por\s+)?aqui)?(?:\s+(?:de\s+novo|em\s+[a-z]+))?\W*|sim\W*)?$/;
+const SELF_INTRO = /^(?:aqui\s+(?:e|quem fala e)\s+(?:o|a|do|da)\b.*|que\s+bom\s+(?:ter|ver|falar\s+com)\s+(?:voce|vc)(?:\s+(?:por\s+)?aqui)?(?:\s+(?:de\s+novo|(?:em|de|do|da)\s+[a-z]+(?:\s+mesmo)?))?\W*|(?:aqui\s+)?(?:(?:na|no)\s+[a-z]+\s+)?a\s+gente\s+(?:trabalha|cuida|ajuda)\s+(?:com|de)\b[a-z ,-]*\W*|sim\W*)?$/;
 /** Saudação antes do "tudo certo": "Boa noite, Otávio!" (até três palavras de nome). */
 const SALUTATION = /^\W*(?:oi+e?|ola|opa|bom dia|boa tarde|boa noite)(?:\W+[a-z]+){0,3}\W*$/;
 /** Convite a contar o que precisa, mesmo sem "?". */
@@ -1090,9 +1090,42 @@ const GROUP_ITEM = new RegExp(
 const isGroupItem = (n: string) => GROUP_ITEM.test(n) && isBareTimeSentence(n.replace(GROUP_ITEM, " "));
 /** "Já é de vocês", "guardei": posse ou reserva que o léxico de marcadores não cobre. */
 const HELD_FOR_YOU = /\b(?:e|eh|sao|ficou|esta)\s+(?:de|para|pra|com)\s+(?:voces?|vcs?)\b|\b(?:guard|segur|bloque|deix|coloqu|bot)(?:ei|amos)\b/;
+/**
+ * Resposta ao comprovante com pedido PENDENTE: "recebi seu comprovante do sinal da sessão de sexta, às 11h", "o Otávio confere o pagamento e te
+ * confirma o horário de sexta às 11h por aqui". A frase INTEIRA só pode ter estas palavras, dia, hora e nomes próprios; quem chama garante que toda
+ * hora citada é a do pedido pendente e que nenhum marcador ("confirmada", "é sua") casou.
+ */
+const RECEIPT_WORDS = new Set(
+  ("recebi recebemos chegou li vi aqui e um uma o a os as seu sua esse essa este esta outro tambem segundo comprovante comprovantes pix r reais valor valores sinal pagamento feito enviado " +
+    "de do da dos das no na para pra dia hoje ontem amanha depois segunda terca quarta quinta sexta sabado domingo feira sessao consulta atendimento horario vaga pedido " +
+    "mae pai irma irmao filho filha esposa esposo marido amiga amigo namorada namorado voces duas dois " +
+    "equipe ele ela dele dela confere conferir que veio mais ve te confirma responde avisa por mesmo com ok final so fica confirmado confirmada assim quando lembrando lembrete chega tudo").split(" ")
+);
+const RECEIPT_NOUN = /\b(?:comprovantes?|pix|sinal|pagamento)\b/;
+const TEAM_CHECKS = /\b(?:confere|conferir)\b.*\b(?:confirma|responde|avisa)\b/;
+const ONLY_AFTER_OK = /\bfica\s+confirmad[oa]\s+(?:so\s+)?(?:depois|assim|quando)\b/;
+const NOT_A_NAME = /^(?:marc|agend|reserv|confirm|garant|aprov|liber|combin|fech|encaix|registr|anot|cert|ok|tudo|pod|venh|vem|feit|pront|ja|sim|esta|ta|era)/;
+function isReceiptReply(raw: string, n: string): boolean {
+  const flat = n.replace(/[*_]/g, " ");
+  if (!(RECEIPT_NOUN.test(flat) || TEAM_CHECKS.test(flat) || ONLY_AFTER_OK.test(flat)) || /[✅✔🎉]/u.test(raw)) return false;
+  // "fica" e "confirmado" só na regra; "confirma" só de quem confere; "te" só antes do retorno; o OK é de gente, não do Pix
+  const rest = flat.replace(new RegExp(ONLY_AFTER_OK.source, "g"), " ");
+  if (/\bfica\b|\bconfirmad/.test(rest) || (/\bconfirma\b/.test(rest) && !TEAM_CHECKS.test(rest) && !/\b(?:ele|ela|equipe)\s+te\s+confirma\b/.test(rest))) return false;
+  if (/\bte\b(?!\s+(?:confirma|responde|avisa)\b)|\be\s+(?:seu|sua)\b|\b(?:sessao|consulta|atendimento|horario|vaga)\s+e\b|\be\s+(?:de\s+)?voces\b|\btudo\b(?!\s+por\s+aqui)/.test(flat)) return false;
+  if (/\bok\b(?!\s+(?:final\b|dele\b|dela\b|d[oa]\s))|\bok\s+(?:final\s+)?d[oa]\s+(?:pix|sinal|pagamento|comprovante|valor)\b|(?<!\b[od]o?\s)\bok\b/.test(flat)) return false;
+  let names = 0;
+  const words = raw.normalize("NFC").match(/[\p{L}\d]+/gu) ?? [];
+  return words.every((w, i) => {
+    const x = norm(w);
+    if (/^\d+h?\d*$/.test(x) || /^(?:h|hs)$/.test(x) || RECEIPT_WORDS.has(x)) return true;
+    // nome próprio: inicial maiúscula; abrindo a frase, só como vocativo ("Otávio, recebi…")
+    if (!/^\p{Lu}\p{Ll}{2,}$/u.test(w) || NOT_A_NAME.test(x) || (i === 0 && !new RegExp(`^\\W*${x}\\s*,`).test(flat))) return false;
+    return ++names <= 3;
+  });
+}
 const ASKS_CHOICE = /\b(?:qual|quais|prefere\w*|melhor|algum|alguma|serve|pode ser)\b/;
 /** Frase com palavra de agenda que só informa: preço, duração, funcionamento, apresentação, oferta. */
-const INFORMS = /r\$|\b\d+\s*min\w*|\baqui\s+e\s+o\s+atendimento\b|\bquem\s+confirma\s+os\s+horarios\b|\b(?:tenho|temos|consigo|vejo|ver)\b[^.!?\n]{0,30}\bhorarios?\b|\bhorarios\s+livres\b|\bvejo\s+a\s+agenda\b|\bsobre\s+os?\s+horarios?\b|\b(?:ultimo|primeiro)\s+(?:horario|atendimento)\b|\bcom\s+hora\s+marcada\b|\btem\s+vagas?\b/;
+const INFORMS = /r\$|\b\d+\s*min\w*|\baqui\s+e\s+o\s+atendimento\b|\bquem\s+confirma\s+os\s+horarios\b|\b(?:tenho|temos|consigo|vejo|ver)\b[^.!?\n]{0,30}\bhorarios?\b|\bhorarios\s+livres\b|\bvejo\s+a\s+agenda\b|\bsobre\s+os?\s+horarios?\b|\b(?:ultimo|primeiro)\s+(?:horario|atendimento)\b|\bcom\s+hora\s+marcada\b|\btem\s+vagas?\b|^\W*(?:atendimento|horarios?)\s*:[a-z ,-]{0,40}\b\d{1,2}(?:h|:\d{2})?\s+(?:as|a)\s+\d/;
 /**
  * "O último atendimento do dia começa às 18h e termina às 19h", "(o último do dia, termina às 19h)": fato de funcionamento. Só a hora DENTRO do trecho, e só quando ele fecha a oração.
  */
@@ -1122,6 +1155,9 @@ function isClosedHoursSentence(n: string): boolean {
 
 type Talk = {
   booking: boolean;
+  /** Só despedida ou posse (`SURE_TALK`): é o que faz "as duas" voltar a contar como hora. */
+  farewell: boolean;
+  /** `farewell`, ou mudança/marcação dita como feita por outra pessoa. */
   sure: boolean;
   /** Alguma frase afirmativa fala de pedido ou de algo registrado. */
   registered: boolean;
@@ -1166,6 +1202,7 @@ function talkOf(parts: Array<{ raw: string; term: string }>, text: string, st: C
   }
   return {
     booking: BOOKING_TALK.test(whole),
+    farewell: SURE_TALK.test(whole),
     sure: SURE_TALK.test(whole) || ns.some((n, k) => !asks(k) && (saysDone(n) || (st.handoff === true && saysBooked(n)))),
     registered: /\bpedido\b|\b(?:registr|anot|reserv|solicit|encaminh|envi|mand|avis|pass|lev)(?:ei|amos|ad[oa]s?)\b|\b(?:pedi|pedimos|recebi|recebemos|recebid[oa]s?)\b/.test(said),
     policy: !timed && !HELD_FOR_YOU.test(whole) && /\b(?:qual|que)\s+dia\b/.test(whole) ? policy : [],
@@ -1214,7 +1251,7 @@ function blankDescriptions(p: { raw: string; term: string }, i: number, t: Talk)
   if (shut && !t.looseTime) out = blank(out, shut[1]);
   if (times.length > 0) return out;
   const hello = GREETING_OK.exec(n);
-  if (hello && i === t.first && t.fresh && t.question && !t.wrapsUp && !t.looseTime && SELF_INTRO.test(hello[3]) && (hello[2].trim() !== "" || hello[3] === "") && !DAY_CITED.test(n)) out = blank(out, hello[1]);
+  if (hello && i === t.first && t.fresh && t.question && !t.wrapsUp && !t.looseTime && SELF_INTRO.test(hello[3]) && (/^aqui\s+(?:e|quem)\b/.test(hello[3]) || !SCHEDULE_NOUN.test(hello[3])) && (hello[2].trim() !== "" || hello[3] === "") && !DAY_CITED.test(n)) out = blank(out, hello[1]);
   const heard = HEARD.exec(n);
   if (heard && !t.looseTime && !SCHEDULE_NOUN.test(withoutHeard(n)) && !DAY_CITED.test(n)) out = blank(out, heard[1]);
   const rest = REST_FICA.exec(n);
@@ -1238,13 +1275,19 @@ type Sentence = {
 
 export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimViolation | null {
   if (typeof text !== "string" || !text.trim()) return null;
+  return detectClaim(text, st, false) ?? detectClaim(text, st, true);
+}
+
+/** `doneAsHour`: a 2ª leitura, só quando alguém "já marcou/remarcou" na mensagem. "As duas" pode ser gente ou hora, e qualquer das duas que barre, barra. */
+function detectClaim(text: string, st: ClaimState, doneAsHour: boolean): ClaimViolation | null {
   const stripped = (st.catalog ? joinPlaceholders(text) : text).replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, " ");
   const itemTalk = st.catalog ? catalogTalk(stripped, st, st.catalog) : null;
   const today = todayOf(st.now, st.tz);
   const parts = splitSentences(stripped);
   const talk = talkOf(parts, stripped, st);
+  if (doneAsHour && (talk.farewell || !talk.sure)) return null;
   // Despedida ou posse sem NADA marcado: "a uma hora" e "as duas" voltam a contar como hora (barra, como antes de existirem as máscaras).
-  const all = extractAiTimes(stripped, { keepTimeLike: talk.sure && st.booked.length === 0 && st.existing.length === 0 });
+  const all = extractAiTimes(stripped, { keepTimeLike: (talk.farewell || doneAsHour) && st.booked.length === 0 && st.existing.length === 0 });
   const starts: number[] = [];
   parts.reduce((acc, p) => {
     starts.push(acc);
@@ -1511,6 +1554,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
         s.question ||
         (!talk.sure && confirmedAfter(norm(s.raw)) !== null) ||
         PENDING_OK.test(s.n) ||
+        (!talk.sure && !HELD_FOR_YOU.test(whole) && own.every((x) => x === "pendente") && isReceiptReply(s.raw, norm(s.raw))) ||
         (st.changeTools === true && PENDING_OK_CHANGE.test(s.n)) ||
         (st.changeTools === true && aboutProposal && PENDING_OK_PROPOSAL.test(s.n) && !APPROVAL_PROMISE.test(s.n)) ||
         OFFER_HEDGE.test(s.n) ||

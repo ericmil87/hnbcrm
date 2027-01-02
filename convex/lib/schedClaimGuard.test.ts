@@ -944,6 +944,56 @@ describe("schedClaimGuard: técnica combinada, despedida, preferência e último
     expect(detectUnbackedBookingClaim("Passei seu recado para a equipe. O Marcos já confirmou seu horário.", scheduled)).toBeNull();
   });
 
+  test("repasse aberto: \"está confirmado\" ao lado de \"as duas\" (gente) continua barrado", () => {
+    const handoff = mk(NOW_JUN, { handoff: true });
+    for (const claim of ["Está confirmado.", "Está marcado.", "Já está aprovado.", "Ele já confirmou."]) {
+      const text = `As duas ficam na mesma sala. ${claim}`;
+      for (const st of [handoff, empty]) expect(detectUnbackedBookingClaim(text, st), text).not.toBeNull();
+    }
+    // e as duas leituras de "as duas" (gente ou hora) continuam valendo quando alguém "já marcou"
+    for (const text of ["Como as duas são primeira vez, tem sinal. Ele já marcou.", "A sessão leva de 45 minutos a uma hora. Ele já remarcou."]) expect(detectUnbackedBookingClaim(text, handoff), text).not.toBeNull();
+    for (const text of ["As duas ficam na mesma sala.", "As duas ficam na mesma sala. Ele confirma por aqui."]) expect(detectUnbackedBookingClaim(text, handoff), text).toBeNull();
+  });
+
+  test("primeiro contato: \"tudo certinho por aqui\" com apresentação, funcionamento e preço passa", () => {
+    const rest = "\n\n📅 Atendimento: segunda a sexta, 9h às 12h e 14h às 19h; sábado, 9h às 12h. Domingo fechado.\n💰 Sessão: *R$ 130*, de 45 minutos a 1 hora.\n\nQual dia e turno fica melhor pra você? E você já foi atendido aqui antes?";
+    for (const intro of ["Aqui na clínica a gente trabalha com massagem, ventosa e várias terapias, para alívio de dor e bem-estar.", "Que bom ter você aqui de Olinda mesmo."])
+      expect(detectUnbackedBookingClaim(`Boa noite, Otávio! Tudo certinho por aqui 😊 ${intro}${rest}`, empty), intro).toBeNull();
+    for (const intro of ["Aqui na clínica a gente trabalha com a sua sessão.", "Que bom ter você aqui de quinta.", "Com a sua sessão.", "Aqui na clínica a gente trabalha com massagem. Te espero!"])
+      expect(detectUnbackedBookingClaim(`Boa noite, Otávio! Tudo certinho por aqui 😊 ${intro}${rest}`, empty), intro).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Boa noite, Otávio! Tudo certinho por aqui 😊\n\nAtendimento: quinta às 10h.\n\nQual seu nome?", empty)).not.toBeNull();
+  });
+
+  test("resposta ao comprovante: cita o dia e a hora do pedido PENDENTE sem dizer que está confirmado", () => {
+    for (const text of [
+      "Recebi seu comprovante do sinal da sessão de quinta, às 10h.",
+      "Recebi seu comprovante, Lívia 😊 É um Pix de R$ 65 de hoje, para o sinal da sessão de quinta, 18/06, às 10h.",
+      "Recebi o Pix de R$ 65 para a sessão da sua mãe na quinta, às 10h. Assim que a equipe conferir, te confirma por aqui.",
+      "O Otávio confere o pagamento e te confirma o horário de quinta, 18/06, às 10h, por aqui. O horário só fica confirmado depois do OK final dele.",
+      "O Otávio confere o pagamento e o horário de quinta às 10h para vocês duas só fica confirmado depois do OK final dele — ele te responde por aqui.",
+      "O Otávio confere os dois valores e te responde por aqui com o OK final do horário de quinta, 18/06, às 10h.",
+    ]) {
+      expect(detectUnbackedBookingClaim(text, pend), text).toBeNull();
+      expect(detectUnbackedBookingClaim(text, empty), text).not.toBeNull();
+    }
+    for (const text of [
+      "Recebi seu comprovante do sinal da sessão de quinta, às 14h.",
+      "Recebi seu comprovante do sinal da sessão de sexta, às 10h.",
+      "Recebi seu comprovante e a sessão de quinta, às 10h está confirmada.",
+      "Recebi seu comprovante, a sessão de quinta às 10h está garantida.",
+      "Recebi seu comprovante da sessão de quinta às 10h, tudo ok.",
+      "Recebi seu comprovante da sessão de quinta às 10h. Te espero!",
+      "Recebi o sinal da sessão de quinta às 10h. Já é de vocês.",
+      "Recebi seu comprovante e o horário é quinta às 10h.",
+      "Recebi seu comprovante e a vaga de quinta às 10h fica com você.",
+      "O Otávio já confirmou o horário de quinta às 10h.",
+      "O comprovante confirma o horário de quinta às 10h.",
+      "Só o horário de quinta às 10h fica confirmado com o Pix.",
+      "O Otávio confere o pagamento e te confirma o horário de quinta às 15h por aqui.",
+    ])
+      expect(detectUnbackedBookingClaim(text, pend), text).not.toBeNull();
+  });
+
   test("item de lista com a colocação do grupo: só a hora ofertada, com a pergunta de qual prefere e nada fechado", () => {
     const list = (head: string, item: string, tail = "Qual fica melhor pra vocês? Assim que escolher eu já registro o pedido.") => `${head}\n\n${item}\n\n${tail}`;
     const head = "Quinta, 18/06, tenho estes horários livres:";

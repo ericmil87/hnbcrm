@@ -63,7 +63,7 @@ describe("parseFindArgs", () => {
   test("válido, com padrões", () => {
     expect(parseFindArgs('{"service":" Consulta ","dateRef":"amanha"}')).toEqual({
       ok: true,
-      args: { service: "Consulta", dateRef: "amanha", period: undefined, people: 1 },
+      args: { service: "Consulta", dateRef: "amanha", period: undefined, people: 1, peopleOmitted: true },
     });
     expect(parseFindArgs('{"service":"Consulta","dateRef":"2026-11-26","period":"tarde","people":3}')).toMatchObject({
       ok: true,

@@ -61,11 +61,13 @@ import {
   type SchedDecided,
   type SchedUpcoming,
   serviceListText,
+  ambiguousPeriod,
   askIfCameBefore,
   isCoupleUnit,
   type DepositNote,
   formatTimeLabel,
   newPeopleOf,
+  noticeLimitLabel,
   offerTooSmall,
   type ToolText,
   toolError,
@@ -740,9 +742,12 @@ export type FindSearchOutcome =
 export async function runFindSearch(
   ctx: ReadCtx,
   access: Extract<SchedAiAccess, { ok: true }>,
-  args: FindArgs,
-  now: number
+  asked: FindArgs,
+  now: number,
+  /** O tamanho que o cliente disse com certeza (`statedPartySize`): vale quando a IA omitiu `people`. */
+  groupSize?: number
 ): Promise<FindSearchOutcome> {
+  let args = asked;
   const idPicked = ctx.db.normalizeId("schedServices", args.service);
   const byId = idPicked ? access.services.find((s) => s._id === idPicked) : undefined;
   const service =
@@ -763,6 +768,8 @@ export async function runFindSearch(
       ),
     };
   }
+  // Na vaga de casal, 1 já são os dois.
+  if (args.peopleOmitted && groupSize !== undefined && !(groupSize === 2 && coupleUnitOf(access, service._id))) args = { ...args, people: groupSize };
   const maxAdvanceDays = service.maxAdvanceDays ?? access.settings.maxAdvanceDays;
   const when = resolveDateRef(args.dateRef, now, access.tz, { maxAdvanceDays });
   if (!when.ok) return { kind: "error", result: toolError("data_invalida", when.error) };
@@ -981,7 +988,7 @@ export async function chargeFindCall(
 
 export async function findAvailableTimesCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string }
+  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string; groupSize?: number }
 ): Promise<SchedToolOutcome> {
   const now = Date.now(); // a tool lê o relógio UMA vez
   const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
@@ -992,11 +999,11 @@ export async function findAvailableTimesCore(
 
   const parsed = parseFindArgs(args.argsJson);
   if (!parsed.ok) return outcome(toolError(parsed.error, parsed.proximo_passo));
-  const searched = await runFindSearch(ctx, access, parsed.args, now);
+  const searched = await runFindSearch(ctx, access, parsed.args, now, args.groupSize);
   if (searched.kind !== "slots") return outcome(searched.result);
 
   const fresh = await loadConversationState(ctx, args.conversationId);
-  const issued = issueOffers(offersStateOf(fresh), picksOf(searched.service, searched.slots, parsed.args.people, searched.named), now);
+  const issued = issueOffers(offersStateOf(fresh), picksOf(searched.service, searched.slots, searched.args.people, searched.named), now);
   await saveConversationState(ctx, {
     organizationId: args.organizationId,
     conversationId: args.conversationId,
@@ -1009,12 +1016,13 @@ export async function findAvailableTimesCore(
     findSlotsResult({
       echo: searched.echo,
       period: searched.args.period,
-      people: parsed.args.people,
+      people: searched.args.people,
       lines,
       ...(searched.periodMissed ? { periodMissed: searched.periodMissed } : {}),
       ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
       ...(searched.noticeCut ? { noticeCut: true } : {}),
       noticeMin: searched.noticeMin,
+      noticeLimit: noticeLimitLabel(now, searched.tz, searched.noticeMin),
       hasMore: searched.hasMore,
       total: searched.total,
       placement: issued.issued.some((o) => o.placement !== undefined),
@@ -1073,6 +1081,8 @@ export async function bookOfferedTimeCore(
     mode: "commit" | "preview";
     /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`); ver `offerTooSmall`. */
     groupSaid?: PartySignal;
+    /** O cliente respondeu só o turno (`periodOnlyAnswer`): com mais de um horário ofertado nele, a IA pergunta qual. */
+    periodSaid?: "manha" | "tarde" | "noite";
     approvedBy?: Id<"teamMembers">;
     agentRunId?: string;
     /** Relógio do chamador (a aprovação do rascunho lê UMA vez e passa adiante). */
@@ -1135,6 +1145,8 @@ export async function bookOfferedTimeCore(
     await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { groupAskedAt: now }, now });
     return outcome(tooSmall);
   }
+  const ambiguous = args.approvedBy === undefined ? ambiguousPeriod(offer, currentOffers(offers, now), args.periodSaid, now, access.tz) : null;
+  if (ambiguous) return outcome(ambiguous);
   // Prazo do sinal (`schedSettings.deposit`): só pessoa nova paga. O servidor decide quem é novo; a IA só repassa o que o cliente disse.
   const sinal = access.settings.deposit;
   let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;

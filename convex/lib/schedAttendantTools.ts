@@ -17,6 +17,7 @@ import { MAX_OFFERS } from "./schedConstants";
 import type { PartySignal } from "./schedIntent";
 import type { UnavailableReason } from "./schedSearch";
 import { type LocalDate, localDateOf, minutesOfDay, weekdayOf } from "./schedTime";
+import { periodWindow } from "./schedRelativeDates";
 
 export const FIND_TOOL = "findAvailableTimes";
 export const BOOK_TOOL = "bookOfferedTime";
@@ -272,15 +273,30 @@ function formatNotice(min: number): string {
 }
 
 /**
+ * Até que hora local vale o "em cima da hora". Sem o limite às claras o modelo aplicava o aviso às próprias ofertas ("18h está muito em
+ * cima", às 16:23). `undefined` = o limite cai em outro dia.
+ */
+export function noticeLimitLabel(now: number, tz: string, noticeMin: number): string | undefined {
+  const at = now + noticeMin * 60_000;
+  return localDateOf(at, tz) === localDateOf(now, tz) ? formatTimeLabel(minutesOfDay(at, tz)) : undefined;
+}
+const LISTED_OK = "Os horários listados abaixo PODEM ser marcados normalmente: ofereça-os.";
+const squeezeIn = (limit: string | undefined): string =>
+  `${LISTED_OK} Só se o cliente insistir em algo ${limit ? `antes das ${limit}` : "mais cedo que eles"}, chame requestHandoff (motivo: encaixe em cima da hora) e diga que a equipe vai ver se consegue; não prometa o encaixe.`;
+
+/**
  * Por que não deu, e o que dizer. Sem isto o modelo lia "INDISPONÍVEL" e respondia "já está ocupado" com a agenda vazia, quando o que barrava
  * era a antecedência mínima (simulação com nota). `exact` = o cliente pediu uma hora; senão, um dia ou turno. `noticeMin` = a antecedência configurada.
  */
-function reasonText(reason: UnavailableReason | undefined, exact: boolean, noticeMin?: number): string {
+function reasonText(reason: UnavailableReason | undefined, exact: boolean, noticeMin?: number, listed?: { limit: string | undefined }): string {
   const what = exact ? "esse horário" : "esse pedido";
   switch (reason) {
     case "antecedencia":
       if (isHouseRule(noticeMin)) {
         return `MOTIVO: antecedência mínima. NÃO está ocupado nem cheio: nunca diga isso. Diga que para marcar por aqui é preciso pelo menos ${formatNotice(noticeMin)} de antecedência e ofereça os próximos horários. É a regra da casa: não repasse para a equipe por causa disso.`;
+      }
+      if (listed) {
+        return `MOTIVO: em cima da hora: para marcar por aqui, só ${listed.limit ? `o que começa antes das ${listed.limit} está em cima da hora (limite para você, não diga essa hora ao cliente)` : "o que foi pedido está em cima da hora"}. NÃO está ocupado nem cheio: nunca diga isso. ${squeezeIn(listed.limit)}`;
       }
       return `MOTIVO: em cima da hora (antecedência mínima). NÃO está ocupado nem cheio: nunca diga isso. Diga que está muito em cima da hora para marcar por aqui e que a equipe vai ver se consegue um encaixe; chame requestHandoff (motivo: encaixe em cima da hora, com o que ele pediu) na mesma rodada da resposta e ofereça também os próximos horários, se houver. Não prometa o encaixe.`;
     case "longe":
@@ -334,6 +350,8 @@ export type FindArgs = {
   timeMin: number | undefined;
   /** Nome do profissional/sala como o cliente escreveu (o servidor resolve; nunca é id). */
   professional: string | undefined;
+  /** A chamada não trouxe `people` (o 1 é o padrão): o servidor pode usar o tamanho que o cliente já disse. */
+  peopleOmitted?: true;
 };
 
 /** "14:00", "14h", "14h30", "9", "9:30", "às 14h": minutos desde 00:00, ou `null` se não for uma hora. */
@@ -378,7 +396,8 @@ export function parseFindArgs(argsJson: string): { ok: true; args: FindArgs } | 
     period = o.period as SchedPeriod;
   }
   let people = 1;
-  if (o.people !== undefined && o.people !== null) {
+  const peopleOmitted = o.people === undefined || o.people === null;
+  if (!peopleOmitted) {
     if (typeof o.people !== "number" || !Number.isInteger(o.people) || o.people < MIN_PEOPLE || o.people > MAX_PEOPLE) {
       return bad("pessoas_invalido", `O número de pessoas vai de ${MIN_PEOPLE} a ${MAX_PEOPLE}. Acima disso, chame requestHandoff.`);
     }
@@ -397,7 +416,7 @@ export function parseFindArgs(argsJson: string): { ok: true; args: FindArgs } | 
     if (name.length > MAX_PROFESSIONAL_ARG_LEN) return bad("profissional_invalido", "Passe só o nome do profissional ou da sala, como o cliente escreveu, ou omita o campo.");
     if (name) professional = name;
   }
-  return { ok: true, args: { service, dateRef, period, people, timeMin, professional } };
+  return { ok: true, args: { service, dateRef, period, people, timeMin, professional, ...(peopleOmitted ? { peopleOmitted: true as const } : {}) } };
 }
 
 const OFFER_CODE_RE = /^h[1-9]\d{0,3}$/;
@@ -467,6 +486,29 @@ export function offerTooSmall(input: { people: number; said: number | undefined;
     size > MAX_PEOPLE
       ? `Nada foi registrado: este código foi consultado para ${count} e são ${size}. Mais de ${MAX_PEOPLE} é com a equipe: chame requestHandoff.`
       : `Nada foi registrado: este código foi consultado para ${count}, e o cliente quer para mais gente. Chame findAvailableTimes de novo com people = ${size > people ? size : "o número de pessoas que ele disse"} e a mesma data e hora (time). Se couber, diga que cabe para todos e peça o ok dele; se não couber, ofereça o que voltar. Se você não tem certeza de que vai mais alguém, ou de quantas são, pergunte SÓ isso antes, sem citar dia nem hora. ${people === 1 ? alone : ""}`.trim()
+  );
+}
+
+/**
+ * O cliente só disse o turno ("Tarde") e mais de um horário do MESMO lote de ofertas cabe nele: a IA reservava o primeiro. `null` = pode seguir.
+ */
+export function ambiguousPeriod(
+  offer: { batch: number },
+  shown: ReadonlyArray<{ batch: number; startTime: number }>,
+  period: "manha" | "tarde" | "noite" | undefined,
+  now: number,
+  tz: string
+): ToolText | null {
+  if (!period) return null;
+  const win = periodWindow(period);
+  const fits = shown.filter((o) => {
+    const m = minutesOfDay(o.startTime, tz);
+    return o.batch === offer.batch && m >= win.startMin && m < win.endMin;
+  });
+  if (fits.length < 2) return null;
+  return toolError(
+    "escolha_de_horario",
+    `Nada foi registrado: o cliente só disse o período (${PERIOD_LABEL[period]}) e mais de um horário oferecido cabe nele: ${fits.map((o) => formatSlotText(o.startTime, now, tz)).join("; ")}. NÃO escolha por ele: pergunte qual desses ele prefere e espere a resposta. Depois reserve com o código do escolhido.`
   );
 }
 
@@ -629,6 +671,8 @@ export function findSlotsResult(input: {
   noticeCut?: boolean;
   /** Antecedência mínima do serviço (ver `SQUEEZE_IN_MAX_NOTICE_MIN`). Ausente = tratada como curta. */
   noticeMin?: number;
+  /** Hora local em que a antecedência termina (`noticeLimitLabel`). */
+  noticeLimit?: string;
   /** Grupo em serviço que pode dividir: cada linha diz se ficam juntos ou separados. */
   placement?: boolean;
 }): ToolText {
@@ -637,21 +681,21 @@ export function findSlotsResult(input: {
   // com a hora pedida livre não há o que procurar em outro turno
   if (!input.wanted?.available) body.push(...periodUnseenLines(input.period));
   if (input.periodMissed) {
-    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`, reasonText(input.missedReason, false, input.noticeMin));
+    body.push(`Não há horário livre ${PERIOD_LABEL[input.periodMissed]} nesse dia, mas há em OUTRO turno do mesmo dia (abaixo). O dia NÃO está cheio: ofereça estes.`, reasonText(input.missedReason, false, input.noticeMin, { limit: input.noticeLimit }));
   }
   if (input.wanted) {
     const label = formatTimeLabel(input.wanted.timeMin);
     body.push(
       input.wanted.available
         ? `Horário pedido (${label}) DISPONÍVEL: é o primeiro da lista.`
-        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista. ${reasonText(input.wanted.reason, true, input.noticeMin)}`
+        : `Horário pedido (${label}) INDISPONÍVEL neste pedido. Diga isso ao cliente e ofereça as alternativas mais próximas da lista. ${reasonText(input.wanted.reason, true, input.noticeMin, { limit: input.noticeLimit })}`
     );
   }
   if (input.noticeCut && !input.wanted?.available && input.wanted?.reason !== "antecedencia" && input.missedReason !== "antecedencia") {
     body.push(
       isHouseRule(input.noticeMin)
-        ? `Há vaga antes destes horários, mas para marcar por aqui é preciso pelo menos ${formatNotice(input.noticeMin)} de antecedência: não diga que o começo está cheio nem ocupado. Se o cliente quiser mais cedo, explique essa regra.`
-        : "Há vaga antes destes horários, só que em cima da hora para marcar por aqui: não diga que o começo está cheio nem ocupado. Se o cliente quiser mais cedo, chame requestHandoff para a equipe ver um encaixe."
+        ? `Há vaga antes destes horários, mas para marcar por aqui é preciso pelo menos ${formatNotice(input.noticeMin)} de antecedência: não diga que o começo está cheio nem ocupado. ${LISTED_OK} Se o cliente quiser mais cedo, explique essa regra.`
+        : `Há vaga mais cedo, mas ${input.noticeLimit ? `só o que começa antes das ${input.noticeLimit} está em cima da hora para marcar por aqui (limite para você, não diga essa hora ao cliente)` : "em cima da hora para marcar por aqui"}: não diga que o começo está cheio nem ocupado. ${squeezeIn(input.noticeLimit)}`
     );
   }
   if (input.people > 1) body.push(ROOM_PREFERENCE_TEXT);

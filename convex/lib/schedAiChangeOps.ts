@@ -57,6 +57,7 @@ import {
   type ToolText,
   toolError,
   whichAppointmentResult,
+  noticeLimitLabel,
 } from "./schedAttendantTools";
 import {
   accessError,
@@ -264,7 +265,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: fresh, patch: { offers: issued.state }, now });
   const lines = issued.issued.map((o) => formatOfferLine(o.code, o.startTime, now, access.tz));
   const total = Math.max(found.totalFree - (found.slots.length - notCurrent(found.slots).length), lines.length);
-  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, noticeMin: found.noticeMin, ...(found.noticeCut ? { noticeCut: true } : {}), ...(wanted ? { wanted } : {}) });
+  const base = findSlotsResult({ echo: when.echo, period: parsed.args.period, people: 1, lines, hasMore: total > lines.length, total, noticeMin: found.noticeMin, noticeLimit: noticeLimitLabel(now, access.tz, found.noticeMin), ...(found.noticeCut ? { noticeCut: true } : {}), ...(wanted ? { wanted } : {}) });
   return outcome(
     {
       ...base,

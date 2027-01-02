@@ -408,15 +408,26 @@ describe("simulador", () => {
     const b = await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Quero a massagem de casal no primeiro"]], a.schedState, AI_NOW + 60_000);
     expect(b.actions.some((x) => x.startsWith("Simulou a reserva"))).toBe(books);
   });
+  test("turno solto e tamanho certo: o simulador decide como a produção", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    await sim(s, [["customer", "Eu e meu marido queremos ir segunda"]]);
+    expect(String(toolResults(m.calls()[1]).at(-1)?.resultado)).toContain("para 2 pessoas");
+    stubModel([find("Consulta", "2026-06-15", { time: "14:00", period: "tarde" }), offering]);
+    const a = await sim(s, [["customer", "Oi, tem horário segunda?"]]);
+    const b = stubModel([bookFirst, reply("Qual desses da tarde você prefere?")]);
+    await sim(s, [["customer", "Oi, tem horário segunda?"], ["agent", a.reply!], ["customer", "Tarde"]], a.schedState, AI_NOW + 60_000);
+    expect(toolResults(b.calls()[1]).at(-1)).toMatchObject({ error: "escolha_de_horario" });
+  });
   test("busca de grupo sem tamanho é recusada também no simulador, e a marca vai para a próxima fala", async () => {
     const s = await seedAiAgenda(t);
     const m = stubModel([find("Massagem casal", "2026-06-15"), reply("Quantas pessoas são ao todo?")]);
-    const a = await sim(s, [["customer", "Queria uma massagem segunda, eu e minha irmã"]]);
+    const a = await sim(s, [["customer", "Queria uma massagem segunda, minha irmã vai comigo"]]);
     expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ error: "pedido_de_grupo" });
     expect(a.schedState).toMatchObject({ groupAsked: true });
     // a resposta vale na próxima fala: a busca com o tamanho é aceita
     const next = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
-    await sim(s, [["customer", "Queria uma massagem segunda, eu e minha irmã"], ["agent", a.reply!], ["customer", "duas"]], a.schedState, AI_NOW + 60_000);
+    await sim(s, [["customer", "Queria uma massagem segunda, minha irmã vai comigo"], ["agent", a.reply!], ["customer", "duas"]], a.schedState, AI_NOW + 60_000);
     expect(toolResults(next.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
   });
   test("modelo que só consulta e nunca responde: sai o texto seguro, como na produção", async () => {
@@ -441,6 +452,80 @@ describe("simulador", () => {
     assertMatchesReturns(raw, schedulingAiModule.internalSimulateFind);
     expect(raw.found).toMatchObject({ periodMissed: "noite" });
     expect(raw.found).not.toHaveProperty("period");
+  });
+});
+
+describe("o cliente só diz o turno e mais de um horário ofertado cabe nele", () => {
+  const answer = async (s: AiSeed, text: string, next: LlmTurn = reply("Qual desses da tarde você prefere?")) => {
+    const m = stubModel([bookFirst, next]);
+    await turn(s, s.ana, text);
+    return m;
+  };
+  const openTwo = async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15", { time: "14:00", period: "tarde" }), offering]);
+    await turn(s, s.ana, "Oi, queria ver um horário na segunda");
+    expect((await stateOffers(s.ana)).filter((o) => o.shownAt !== undefined)).toHaveLength(2);
+    return s;
+  };
+  test("recusa UMA vez e manda perguntar qual; a escolha reserva", async () => {
+    const s = await openTwo();
+    const m = await answer(s, "Tarde");
+    const r = lastResult(m);
+    expect(r).toMatchObject({ status: "erro", error: "escolha_de_horario" });
+    expect(String(r?.proximo_passo).match(/às \d{2}:\d{2}/g)).toHaveLength(2);
+    expect(await appointments()).toHaveLength(0);
+    await answer(s, "à tarde mesmo", afterBooking); // repetiu o turno: não vira laço
+    expect(await appointments()).toHaveLength(1);
+  });
+  test("na mesma rodada, a segunda tentativa não é recusada de novo", async () => {
+    const s = await openTwo();
+    const m = stubModel([bookFirst, bookFirst, afterBooking]);
+    await turn(s, s.ana, "Tarde");
+    expect(toolResults(m.calls().at(-1)!).map((r) => r.error ?? r.status)).toEqual(["escolha_de_horario", "reservado_aguardando_equipe"]);
+  });
+  test.each(["Tarde, às 14h", "à tarde, o primeiro que tiver", "qualquer um da tarde"])("disse qual: %s", async (text) => {
+    const s = await openTwo();
+    await answer(s, text, afterBooking);
+    expect(await appointments()).toHaveLength(1);
+  });
+  test("só um cabe no turno: reserva", async () => {
+    const s = await openTwo();
+    await t.run(async (ctx) => {
+      const st = (await ctx.db.query("schedConversationState").collect())[0];
+      await ctx.db.patch(st._id, { offers: st.offers.map((o, i) => (i === 1 ? { ...o, startTime: aiAt(9, 0, 15) } : o)) });
+    });
+    await answer(s, "Tarde", afterBooking);
+    expect(await appointments()).toHaveLength(1);
+  });
+});
+
+describe("tamanho dito com certeza e busca sem `people`: o servidor busca com ele, sem perguntar", () => {
+  const SAID = "Eu e meu marido queremos ir segunda";
+  test("produção: as ofertas são para 2 e a reserva registra os dois", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    await turn(s, s.ana, SAID);
+    expect(lastResult(m)).toMatchObject({ status: "ok" });
+    expect(String(lastResult(m)?.resultado)).toContain("para 2 pessoas");
+    stubModel([bookFirst, afterBooking]);
+    await turn(s, s.ana, "o primeiro");
+    expect(await appointments()).toHaveLength(2);
+  });
+  test("casal em UMA vaga: a busca segue de 1 (a vaga já é dos dois)", async () => {
+    const s = await seedAiAgenda(t);
+    await coupleAsOnePlace(s);
+    await t.run((ctx) => ctx.db.patch(s.sala1!, { capacity: 1 }));
+    const m = stubModel([find("Massagem casal", "2026-06-15"), offering]);
+    await turn(s, s.ana, SAID);
+    expect(lastResult(m)).toMatchObject({ status: "ok" });
+    expect(String(lastResult(m)?.resultado)).not.toContain("para 2 pessoas");
+  });
+  test("um depois do outro: continua recusada", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Massagem casal", "2026-06-15"), reply("Vou ver com a equipe.")]);
+    await turn(s, s.ana, "Eu e meu marido queremos ir segunda, um depois do outro");
+    expect(lastResult(m)).toMatchObject({ error: "pedido_de_grupo" });
   });
 });
 
@@ -597,6 +682,15 @@ describe("por que não dá para marcar: o motivo vai à IA (produção e simulad
       expect((await outbound(s.ana)).map((x) => x.content)).toEqual([TEXT]);
       expect(await handoffs()).toHaveLength(0);
     });
+  });
+  test("encaixe: diz o limite e que as ofertas abaixo dele PODEM ser marcadas; repasse só se o cliente insistir", async () => {
+    const s = await seedNotice(); // 09:00 + 1 h
+    for (const args of [{ dateRef: "hoje" }, { dateRef: "hoje", time: "09:30" }]) {
+      const r = await both(s, args);
+      expect(r.text).toContain("antes das 10:00");
+      expect(r.text).toContain("PODEM ser marcados normalmente");
+      expect(r.text).toMatch(/[Ss]ó se o cliente insistir em algo antes das 10:00, chame requestHandoff/);
+    }
   });
   test("parte do dia cortada: as ofertas vêm com o aviso de que o começo não está cheio; amanhã em diante, sem aviso", async () => {
     const s = await seedNotice();

@@ -48,6 +48,7 @@ export const internalFindAvailableTimes = internalMutation({
     agentMemberId: v.id("teamMembers"),
     conversationId: v.id("conversations"),
     argsJson: v.string(),
+    groupSize: v.optional(v.number()),
   },
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => findAvailableTimesCore(ctx, args),
@@ -63,6 +64,7 @@ export const internalBookOfferedTime = internalMutation({
     mode: v.optional(v.union(v.literal("commit"), v.literal("preview"))),
     /** O que a conversa diz sobre quantas pessoas vão (`partySignalOf`): número, grupo sem tamanho (`true`), só ele (`false`) ou dúvida. */
     groupSaid: v.optional(v.union(v.number(), v.boolean(), v.literal("duvida"), v.literal("casal"))),
+    periodSaid: v.optional(v.union(v.literal("manha"), v.literal("tarde"), v.literal("noite"))),
     agentRunId: v.optional(v.string()),
   },
   returns: schedToolOutcomeValidator,
@@ -152,6 +154,7 @@ export const internalSimulateFind = internalQuery({
     agentMemberId: v.id("teamMembers"),
     argsJson: v.string(),
     now: v.number(),
+    groupSize: v.optional(v.number()),
   },
   returns: v.object({
     result: v.optional(toolTextValidator),
@@ -185,7 +188,7 @@ export const internalSimulateFind = internalQuery({
     }
     const parsed = parseFindArgs(args.argsJson);
     if (!parsed.ok) return { result: { status: "erro", error: parsed.error, proximo_passo: parsed.proximo_passo } };
-    const searched = await runFindSearch(ctx, access, parsed.args, args.now);
+    const searched = await runFindSearch(ctx, access, parsed.args, args.now, args.groupSize);
     if (searched.kind !== "slots") return { result: searched.result };
     return {
       found: {
@@ -199,7 +202,7 @@ export const internalSimulateFind = internalQuery({
         ...(searched.missedReason ? { missedReason: searched.missedReason } : {}),
         ...(searched.noticeCut ? { noticeCut: true } : {}),
         noticeMin: searched.noticeMin,
-        people: parsed.args.people,
+        people: searched.args.people,
         startTimes: searched.slots.map((s) => s.startTime),
         ...(searched.slots.some((s) => s.partyPlacement) ? { placements: searched.slots.map((s) => s.partyPlacement ?? "together") } : {}),
         total: searched.total,

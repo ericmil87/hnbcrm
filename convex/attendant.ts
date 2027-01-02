@@ -116,6 +116,8 @@ import {
   askIfCameBefore,
   BOOK_TOOL,
   newPeopleOf,
+  ambiguousPeriod,
+  noticeLimitLabel,
   offerTooSmall,
   withDepositParam,
   CONFIRM_CANCEL_TOOL,
@@ -150,7 +152,7 @@ import { type JudgeCallResult, runClaimJudge } from "./lib/schedClaimJudgeRun";
 import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf, minutesOfDay } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
-import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, type PartySignal, partySignalOf, saysAloneNow, withoutOfferHour } from "./lib/schedIntent";
+import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, type PartySignal, partySignalOf, periodOnlyAnswer, saysAloneNow, statedPartySize, withoutOfferHour } from "./lib/schedIntent";
 import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
@@ -2472,6 +2474,16 @@ function partySignalInTalk(history: ReadonlyArray<{ de: string; texto: string }>
   return partySignalOf(history.slice(afterLastBooking(history)), { asked, offerHours });
 }
 
+/**
+ * A busca veio SEM `people` e o cliente já disse quantas são, para o mesmo horário: o servidor busca com esse tamanho em vez de recusar e a
+ * IA perguntar o que ele já respondeu. `people` informado (inclusive 1) segue pela recusa de sempre.
+ */
+export function omittedGroupSize(argsJson: string, history: ReadonlyArray<{ de: string; texto: string }>, asked: boolean, offerHours: readonly number[]): number | undefined {
+  if (peopleArg(argsJson) !== undefined) return undefined;
+  const talk = history.slice(afterLastBooking(history));
+  return statedPartySize(talk, partySignalOf(talk, { asked, offerHours }), MAX_PEOPLE);
+}
+
 /** Horas locais das ofertas que o cliente viu (para "pode marcar pra 2" respondendo às 14:00). */
 function offerHoursOf(offers: ReadonlyArray<{ startTime: number }>, tz: string): number[] {
   return offers.map((o) => Math.floor(minutesOfDay(o.startTime, tz) / 60));
@@ -2503,6 +2515,11 @@ function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string 
   return answered === "grupo" || (typeof answered === "number" && answered >= 2);
 }
 
+const groupSizeArg = (size: number | undefined): { groupSize?: number } => (size === undefined ? {} : { groupSize: size });
+const periodArg = (history: ReadonlyArray<{ de: string; texto: string }>): { periodSaid?: "manha" | "tarde" | "noite" } => {
+  const period = periodOnlyAnswer(history);
+  return period === undefined ? {} : { periodSaid: period };
+};
 const partyArg = (party: PartySignal): { groupSaid?: PartySignal } => (party === undefined ? {} : { groupSaid: party });
 
 function peopleArg(argsJson: string): number | undefined {
@@ -5518,6 +5535,7 @@ export const internalProcessQueueItem = internalAction({
       let schedSafeFallback = false;
       /** Recusas de `pedido_de_grupo` nesta run e chamadas de agenda além do teto: o laço tem fim e o cliente sempre recebe resposta. */
       let groupRefusals = 0;
+      let periodRefused = false;
       let schedLimitHits = 0;
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
@@ -5935,6 +5953,7 @@ export const internalProcessQueueItem = internalAction({
         for (const tc of roundCalls) {
           const name = tc.function.name;
           let groupRefusal: GroupRefusal | null = null;
+          const groupSize = () => omittedGroupSize(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone));
           if (roundFlagsBot && (name !== "flagAutomatedSender" || botFlaggedThisRun)) {
             // Só para o log da run: o turno termina sem nova chamada ao modelo.
             messages.push({
@@ -6032,7 +6051,7 @@ export const internalProcessQueueItem = internalAction({
                       "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
                   };
               // Duas recusas na mesma run: o modelo não vai perguntar. A busca passa (quem confere o tamanho é a RESERVA, `offerTooSmall`).
-            } else if (name === FIND_TOOL && groupRefusals < 2 && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone)))) {
+            } else if (name === FIND_TOOL && groupRefusals < 2 && groupSize() === undefined && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone)))) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
               schedRoundExecuted = true;
@@ -6114,6 +6133,7 @@ export const internalProcessQueueItem = internalAction({
                         agentMemberId: context.agentMemberId,
                         conversationId: context.conversationId,
                         argsJson: tc.function.arguments,
+                        ...groupSizeArg(groupSize()),
                       })
                     : await ctx.runMutation(internal.schedulingAi.internalBookOfferedTime, {
                         organizationId: context.organizationId,
@@ -6124,6 +6144,8 @@ export const internalProcessQueueItem = internalAction({
                         // Modo sugestão: a reserva NUNCA grava na hora (rascunho descartado deixaria agendamento órfão);
                         // vira ação proposta e só roda quando o humano aprova o rascunho. Autopilot grava na hora.
                         mode: effectiveMode === "suggest" ? "preview" : "commit",
+                        // "Tarde" com dois horários à tarde: a IA pergunta qual (uma recusa por run; `periodOnlyAnswer` cuida das seguintes)
+                        ...(periodRefused ? {} : periodArg(context.history)),
                         // "São 2 meninos" dito DEPOIS da oferta para 1: a porta recusa o código e a IA consulta de novo
                         ...partyArg(partySignalInTalk(context.history, context.sched?.groupAskedAt !== undefined, offerHoursOf(context.sched?.offers ?? [], context.sched?.timezone ?? context.timezone))),
                       });
@@ -6147,6 +6169,7 @@ export const internalProcessQueueItem = internalAction({
                     label: describeAttendantAction(name, tc.function.arguments, out.control.slotText),
                   });
                 }
+                if (out.result.error === "escolha_de_horario") periodRefused = true;
                 result = projectToolResult(schedSpec, out.result);
               } catch (e) {
                 console.warn(JSON.stringify({ event: "schedToolFailed", tool: name, error: e instanceof Error ? e.message.slice(0, 160) : "erro" }));
@@ -8088,6 +8111,7 @@ export const simulateAttendant = action({
     let simAskedBefore = simGroupAsked;
     let simAskedNow = false;
     let simGroupRefusals = 0;
+    let simPeriodRefused = false;
     const simHistory = args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "ia", texto: m.content }));
     let simClaimedOnce = false;
     let simAgendaLeakedOnce = false;
@@ -8282,9 +8306,11 @@ export const simulateAttendant = action({
             } else {
               simRoundSched = true;
               simSched.calls += 1;
+              const simHours = offerHoursOf(currentOffers(simOffers, simulatedNow), simTz);
+              const groupSize = name === FIND_TOOL ? omittedGroupSize(tc.function.arguments, simHistory, simGroupAsked, simHours) : undefined;
               const groupRefusal =
-                name === FIND_TOOL && simGroupRefusals < 2
-                  ? isGroupRefusal(tc.function.arguments, simHistory, simGroupAsked, offerHoursOf(currentOffers(simOffers, simulatedNow), simTz))
+                name === FIND_TOOL && groupSize === undefined && simGroupRefusals < 2
+                  ? isGroupRefusal(tc.function.arguments, simHistory, simGroupAsked, simHours)
                   : null;
               if (groupRefusal) {
                 simGroupRefusals += 1;
@@ -8298,6 +8324,7 @@ export const simulateAttendant = action({
                   agentMemberId: args.agentMemberId,
                   argsJson: tc.function.arguments,
                   now: simulatedNow,
+                  ...groupSizeArg(groupSize),
                 });
                 if (found.found) {
                   const f = found.found;
@@ -8324,6 +8351,7 @@ export const simulateAttendant = action({
                       ...(f.missedReason ? { missedReason: f.missedReason } : {}),
                       ...(f.noticeCut ? { noticeCut: true } : {}),
                       noticeMin: f.noticeMin,
+                      noticeLimit: noticeLimitLabel(simulatedNow, f.timezone, f.noticeMin),
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
@@ -8371,7 +8399,12 @@ export const simulateAttendant = action({
                       serviceId: resolved.offer.serviceId as Id<"schedServices">,
                     });
                     const tooSmall = offerTooSmall({ people, said: parsedBook.newPeople, party, coupleUnit });
-                    if (tooSmall) {
+                    const ambiguous = tooSmall || simPeriodRefused ? null : ambiguousPeriod(resolved.offer, currentOffers(simOffers, simulatedNow), periodOnlyAnswer(simHistory), simulatedNow, simTz);
+                    if (ambiguous) {
+                      simPeriodRefused = true;
+                      simResult = projectToolResult(toolSpecByName(name)!, ambiguous);
+                      actions.push("Não reservou: o cliente só disse o período e mais de um horário cabe nele");
+                    } else if (tooSmall) {
                       simAskedNow = true;
                       simResult = projectToolResult(toolSpecByName(name)!, tooSmall);
                       actions.push("Não reservou: conferir quantas pessoas vão (a consulta era para menos)");
