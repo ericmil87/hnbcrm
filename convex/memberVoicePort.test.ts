@@ -11,7 +11,7 @@ import path from "node:path";
 
 const CONVEX_DIR = __dirname;
 const OWNER = "transcription.ts";
-const MEMBER_PORT_CALLERS = ["telegramCopilot.ts"];
+const MEMBER_PORT_CALLERS = ["copilotAttachments.ts", "telegramCopilot.ts"];
 /** Áudio do usuário no `/comecar`: não é voz ao Copiloto, só Whisper local. */
 const STORED_AUDIO_CALLERS = ["lib/onboardingTurn.ts"];
 

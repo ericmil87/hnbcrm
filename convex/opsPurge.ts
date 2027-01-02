@@ -138,6 +138,7 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "orgSecrets", index: "by_organization" },
   { table: "pendingActions", index: "by_organization_and_status" },
   { table: "copilotThreads", index: "by_organization_and_member" },
+  { table: "copilotUploads", index: "by_organization_and_member" },
   { table: "agentEvals", index: "by_organization" },
   { table: "leadDocuments", index: "by_organization" },
   { table: "exportJobs", index: "by_organization" },

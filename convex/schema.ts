@@ -5219,12 +5219,24 @@ const applicationTables = {
       v.array(v.object({ id: v.string(), name: v.string(), arguments: v.string() }))
     ),
     toolCallId: v.optional(v.string()), // para role:"tool"
+    // Panel attachment sent with a user message: only the kind (no file, no storageId).
+    attachment: v.optional(v.object({ kind: v.literal("image") })),
     status: v.optional(
       v.union(v.literal("streaming"), v.literal("done"), v.literal("error"))
     ),
     agentRunId: v.optional(v.id("agentRuns")),
     createdAt: v.number(),
   }).index("by_thread_and_created", ["threadId", "createdAt"]),
+
+  // Ownership ticket of a panel Copilot upload (Convex storage has no owner);
+  // `storageId` is set when the upload is claimed (`copilotAttachments.ts`).
+  copilotUploads: defineTable({
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    storageId: v.optional(v.id("_storage")),
+  })
+    .index("by_organization_and_member", ["organizationId", "memberId"])
+    .index("by_storage_id", ["storageId"]),
 
   // Golden conversations para regressão de persona (F5).
   agentEvals: defineTable({

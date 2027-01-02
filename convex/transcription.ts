@@ -635,7 +635,7 @@ export const internalGetMemberVoiceContext = internalQuery({
 });
 
 /**
- * Porta única da voz de um MEMBRO ao Copiloto (Telegram hoje). Mesmo roteamento
+ * Porta única da voz de um MEMBRO ao Copiloto (Telegram e painel). Mesmo roteamento
  * do áudio de conversa (`runEngines`): Groq só com `GROQ_API_KEY` + IA ativa com
  * LGPD + orçamento; local de reserva. Não depende de `autoTranscribeAudio`.
  * Ninguém aqui é "cliente esperando". `prompt` só chega ao Whisper local.

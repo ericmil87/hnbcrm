@@ -292,6 +292,8 @@ export type CopilotTurnOptions = {
   canonicalModel: string;
   threadId?: Id<"copilotThreads">;
   text: string;
+  /** Marks the stored user message as sent with an image (its description is already inside `text`). */
+  attachment?: { kind: "image" };
   /** `agentRuns.kind` (default "copilot"). */
   kind?: CopilotTurnKind;
   /** Default `buildSystemPrompt(session, now)`. */
@@ -354,6 +356,7 @@ export async function runCopilotTurn(
     organizationId,
     role: "user",
     content: userText,
+    ...(opts.attachment ? { attachment: opts.attachment } : {}),
   });
 
   const runId = await ctx.runMutation(internal.agentRuns.internalStartRun, {

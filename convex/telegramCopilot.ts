@@ -29,6 +29,7 @@ import { isLinkMemberAlive } from "./lib/telegramLinks";
 import { canSeeConversationDoc, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
 import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
+import { voicePrompt } from "./lib/voiceVocabulary";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
 import { escapeHtml, htmlToPlainText, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
@@ -71,19 +72,6 @@ import { getLeadRef } from "./lib/leadRef";
 /** ≥ 1 s between `sendMessageDraft` calls (D10; editing faster gets 429). */
 export const DRAFT_THROTTLE_MS = 1000;
 
-/**
- * v0.78.1: Whisper vocabulary for the MEMBER's voice to the bot (PROD: "leads"
- * was heard as "líderes"). Plus the org name and the member's first name.
- * Never used for customer audio (the inbound path sends no prompt).
- */
-export const VOICE_VOCABULARY = [
-  "HNBCRM", "CRM", "leads", "lead", "funil", "etapa", "repasse", "Copiloto", "Atendente", "WhatsApp", "Telegram",
-  "Pix", "follow-up", "tarefa", "pipeline", "Maracaípe", "Porto de Galinhas",
-];
-export function voicePrompt(orgName: string, memberName: string | undefined): string {
-  const first = memberName?.trim().split(/\s+/)[0];
-  return [...VOICE_VOCABULARY, orgName, ...(first ? [first] : [])].filter(Boolean).join(", ");
-}
 export const DOWNLOAD_TIMEOUT_MS = 15_000;
 export const THINKING_TEXT = "Pensando…";
 
