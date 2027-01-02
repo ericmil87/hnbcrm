@@ -72,7 +72,12 @@ function stubEngines(local: Reply, groq: Reply) {
       const engine = String(input).includes("api.groq.com") ? "groq" : "local";
       const body =
         init?.body instanceof FormData
-          ? JSON.stringify([...init.body.entries()].map(([k, v]) => [k, typeof v === "string" ? v : "(blob)"]))
+          ? JSON.stringify((() => {
+              // `forEach` existe no tipo FormData de todos os ambientes; `entries` não.
+              const pairs: [string, string][] = [];
+              init.body.forEach((v, k) => pairs.push([k, typeof v === "string" ? v : "(blob)"]));
+              return pairs;
+            })())
           : String(init?.body);
       calls.push({ engine, body });
       return engine === "groq" ? groq() : local();
